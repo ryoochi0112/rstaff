@@ -18,9 +18,7 @@ that option as a silent no-op. Otherwise require exactly one `--to <path>` targe
    docs, manifests, and configuration. Before any Gemini call, Claude writes a
    scratch brief outside the repository using
    `${CLAUDE_PLUGIN_ROOT}/templates/brief-doc.md` as its shape. Fill in Audience, Purpose,
-   numbered Facts, Decisions, Constraints, Style, and Do-not-invent. Keep the
-   template's first Constraints bullet (one-shot, non-interactive: nobody can
-   answer questions; return only the document). Every fact
+   numbered Facts, Decisions, Constraints, Style, and Do-not-invent. Every fact
    must cite the file and line Claude read, where relevant. Count the facts and
    decisions for the draft header. This is evidence gathering, not a Claude
    prose draft; do not call Gemini yet and do not write the destination.
@@ -33,17 +31,9 @@ that option as a silent no-op. Otherwise require exactly one `--to <path>` targe
    session-state pattern in this repository, so “once per session” is
    implemented as once per `/rstaff-delegation:write` invocation.
 
-3. **Check Gemini and get the draft.** Run `command -v gemini` before invoking
-   the adapter. If it is unavailable, print exactly the health install fix and
-   stop:
-
-   ```text
-   gemini unavailable — FIX: npm i -g @google/gemini-cli
-   ```
-
-   Never fall back to Claude prose. If Gemini is available, choose a scratch
-   `$draftFile` outside the repository and run the following command with the
-   temporary brief and a slug made from `<what>`:
+3. **Check Gemini and get the draft.** Choose a scratch `$draftFile` outside
+   the repository and run the following command with the temporary brief and a
+   slug made from `<what>`:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/delegate.js" gemini draft \
@@ -54,10 +44,13 @@ that option as a silent no-op. Otherwise require exactly one `--to <path>` targe
 
    Capture the command's stdout in `$resultFile`, a temporary file outside the
    repository. The command may exit 1 because the normalized result has
-   `ok: false`; still read and parse its JSON line. Require `ok: true` from the
-   envelope, then read the draft text from `$draftFile`. If the result is not
-   usable, show `stderrTail`, `timedOut`, and `exitCode`, then stop without
-   writing. For an ADC or authentication failure, include this exact health fix:
+   `ok: false`; still read and parse its JSON line. If the envelope has
+   `ok: false` and `stderrTail` has a line containing `unavailable — FIX:`,
+   print that line verbatim and stop. Never fall back to Claude prose.
+   Otherwise require `ok: true` from the envelope, then read the draft text
+   from `$draftFile`. If the result is not usable, show `stderrTail`,
+   `timedOut`, and `exitCode`, then stop without writing. For an ADC or
+   authentication failure, include this exact health fix:
 
    ```text
    FIX: gcloud auth application-default login
@@ -67,10 +60,11 @@ that option as a silent no-op. Otherwise require exactly one `--to <path>` targe
    failure. Never select a fallback model. Remove temporary files when done.
 
 4. **Show the draft verbatim.** Count the numbered Facts and Decisions in the
-   brief, then print this header with those counts and the fixed model name:
+   brief, then print this header with those counts and the envelope's `model`
+   field:
 
    ```text
-   Draft from gemini-3.8-flash (brief: 6 facts, 2 decisions). Not yet written.
+   Draft from <model> (brief: N facts, M decisions). Not yet written.
    ---
    ```
 

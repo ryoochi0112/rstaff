@@ -2,6 +2,7 @@
 description: Spend — show captured Claude and delegated token use by adapter, model, and role. Reads local JSONL emitted by hooks and delegate.js; never guesses API cost or subscription quota.
 argument-hint: [--days N] [--json]
 allowed-tools: Bash, Read
+disable-model-invocation: true
 ---
 
 Run `/rstaff-usage:spend [--days N] [--json]`:

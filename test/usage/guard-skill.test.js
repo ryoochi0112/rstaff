@@ -354,13 +354,13 @@ test('any internal throw fails open, with the normal implementation as positive 
     'positive control: the normal filesystem reaches the deny');
 });
 
-test('denial names the session-hygiene delegation escape', () => {
+test('denial tells the coordinator to load the skill in a subagent', () => {
   const project = tempDir('message-project');
   const ctrl = controlRepo('message');
   projectBody(project, 'heavy', guard.THRESHOLD_BYTES);
   const result = guard.decide(event('heavy', 'message'), options(project, ctrl));
   assert.equal(result.action, 'deny');
-  assert.match(result.reason, /session-hygiene\.md/);
+  assert.doesNotMatch(result.reason, /session-hygiene/);
   assert.match(result.reason, /Agent\(general-purpose/);
   assert.match(result.reason, /load heavy/);
   assert.match(result.reason, /only once/);
@@ -836,10 +836,10 @@ test('installer and health syntax-check deny-capable hooks in both plugins', () 
   try {
     const healthy = health();
     assert.equal(healthy.status, 0, healthy.stdout + healthy.stderr);
-    assert.match(healthy.stdout, /manifests \+ hook syntax\s+PASS\s+5 manifests, 10 hooks OK/);
+    assert.match(healthy.stdout, /manifests \+ hook syntax\s+PASS\s+7 manifests, 14 hooks OK/);
     const installed = installer();
     assert.equal(installed.status, 0, installed.stdout + installed.stderr);
-    for (const [plugin, hook] of [['rstaff-usage', 'guard-skill'], ['rstaff', 'guard-bash'], ['rstaff', 'secret-scan']]) {
+    for (const [plugin, hook] of [['rstaff-usage', 'guard-skill'], ['rstaff', 'guard-bash'], ['rstaff', 'secret-scan'], ['rstaff-engineer', 'guard-research']]) {
       const file = path.join(fixture, 'plugins', plugin, 'hooks', `${hook}.js`);
       const original = fs.readFileSync(file);
       fs.writeFileSync(file, 'function { syntax error');

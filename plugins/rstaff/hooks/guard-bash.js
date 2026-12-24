@@ -4,9 +4,11 @@
 // Mirrors ECC's "no --no-verify" guard. Conservative: deny only the bypass,
 // "ask" (not deny) for destructive patterns so the human stays sovereign.
 'use strict';
-// Fail closed on any internal error, including a failure to load ./lib: an
-// uncaught throw exits 1, which Claude Code treats as non-blocking and runs the
-// tool unchecked. Written without ./lib so it works when ./lib is the failure.
+// Fail closed on an error thrown at run time, including a failure to load ./lib:
+// an uncaught throw exits 1, which Claude Code treats as non-blocking and runs
+// the tool unchecked. Written without ./lib so it works when ./lib is the failure.
+// A syntax error in this file, or a throw inside the handler, still fails open
+// (SECURITY.md).
 process.on('uncaughtException', (e) => {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: {
     hookEventName: 'PreToolUse', permissionDecision: 'ask',
@@ -107,9 +109,16 @@ function dequoteRmTargets(text) {
 // `unquoted` bodies, so a quoted `git` never reached GIT_PUSH_RE. Unwrap it
 // wherever it stands as a whole word, the way dequoteRmTargets arms on a quoted
 // `rm` (A58).
-const GIT_WORD_RE = /(^|[\s;&|(])(?:"git"|'git')(?=[\s;&|)]|$)/g;
+const GIT_GLOBAL_OPT = String.raw`\s+-\S+(?:\s+(?!push\b)(?:"(?:\\.|[^"\\])*"|'[^']*'|[^-\s]\S*))?`;
+const GIT_PUSH_RE = new RegExp(String.raw`\bgit(?:${GIT_GLOBAL_OPT}){0,16}\s+push\b`);
+// A quoted push verb after git and its global options reads as the bare verb.
+const GIT_QUOTED_PUSH_RE = new RegExp(String.raw`(\bgit(?:${GIT_GLOBAL_OPT}){0,16}\s+)(?:"push"|'push')(?![^\s;&|)])`, 'g');
+function unwrapPushWord(text) {
+  return text.replace(GIT_QUOTED_PUSH_RE, '$1push');
+}
+const GIT_WORD_RE = /(^|[\s;&|(`])(?:"git"|'git')(?=[\s;&|)]|$)/g;
 function dequoteGitWord(text) {
-  return text.replace(GIT_WORD_RE, '$1git');
+  return unwrapPushWord(text.replace(GIT_WORD_RE, '$1git'));
 }
 
 // This is deliberately a regex extractor, not a shell parser. Quoted strings
@@ -202,7 +211,7 @@ const BYPASS = [
   // Single-pass on purpose: the one-regex form
   // `\bgit\b[^&|;\n]*\bcommit\b[^&|;\n]*\s-[a-z]*n` rescanned to the end of
   // the segment from every `git` token, so a 200 KB `git push …` line cost 2-4 s
-  // against the 5 s fail-open.
+  // against the 5 s hook timeout (expected to fail open; not measured).
   { test: hasCommitShortNoVerify, why: 'git commit -n (short --no-verify)' },
   // Inline `-c core.hooksPath=…` disables all git hooks for one command.
   // The `=` distinguishes the inline override from a legit `git config
@@ -228,163 +237,14 @@ function denyBypasses(commands) {
   }
 }
 
-// Always run the cheap top-level scan before recursive extraction. The hook is
-// configured fail-open at five seconds, so extraction cost must never starve a
+// Always run the cheap top-level scan before recursive extraction. The hook has a
+// five-second timeout (expected to fail open; not measured), so extraction cost must never starve a
 // deny that is already visible in the top-level command text.
 const top = normalize(cmd);
 denyBypasses([top]);
 
 const commands = normalizedCommands(cmd, top);
 denyBypasses(commands.slice(1));
-
-// Reviewed ledger checkpoints use the tree-checked CLI, not a raw Git commit.
-// Only commits that land in the reviewed worktree are denied: other worktrees,
-// other repositories and the primary checkout keep working during a dispatch.
-
-// Split command text into segments of dequoted words. `(` and `)` are their own
-// segments so a subshell's `cd` can be undone.
-function shellSegments(text) {
-  const segments = [];
-  const substitutions = [];
-  let words = [];
-  let word = null;
-  const endWord = () => { if (word !== null) words.push(word); word = null; };
-  const endSegment = () => { endWord(); if (words.length) segments.push(words); words = []; };
-  const source = joinContinuations(text);
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i];
-    if (char === "'" || char === '"') {
-      let end = i + 1;
-      while (end < source.length && source[end] !== char) end += char === '"' && source[end] === '\\' ? 2 : 1;
-      const body = source.slice(i + 1, end);
-      word = (word ?? '') + (char === '"' ? decodeDoubleQuoted(body) : body.replaceAll('$', '\0'));
-      i = end;
-    } else if (char === '\\') {
-      word = (word ?? '') + (source[++i] ?? '');
-    } else if (char === '$' && source[i + 1] === '(') {
-      word = (word ?? '') + '$'; // Marks the word as unresolvable; the body is scanned as a subshell.
-      endWord();
-      const outer = words;
-      words = [];
-      segments.push('(');
-      i++;
-      substitutions.push(outer);
-    } else if (char === '(' || char === ')') {
-      endSegment();
-      segments.push(char);
-      if (char === '(') substitutions.push(null);
-      else {
-        words = substitutions.pop() || [];
-        if (words.length) word = words.pop(); // `$(dir)/sub` is still one word.
-      }
-    } else if (char === '#' && word === null) {
-      while (i + 1 < source.length && source[i + 1] !== '\n') i++;
-    } else if (/[;&|\n]/.test(char)) endSegment();
-    else if (/\s/.test(char)) endWord();
-    else word = (word ?? '') + char;
-  }
-  endSegment();
-  while (substitutions.length) { const outer = substitutions.pop(); if (outer?.length) segments.push(outer); }
-  return segments;
-}
-
-const COMMAND_PREFIX = new Set(['env', 'command', 'exec', 'sudo', 'time', 'timeout', 'nice', 'nohup', 'xargs',
-  'if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', '{']);
-const GIT_VALUE_OPTIONS = new Set(['-c', '--git-dir', '--namespace', '--config-env', '--super-prefix']);
-
-// Directories that raw `git commit` calls would commit in; null means the
-// command does not say which (an unknown variable or command substitution).
-function commitTargets(cwd) {
-  const targets = [];
-  let outerCwd = cwd;
-  commands.forEach((command, index) => {
-    let dir = index === 0 ? cwd : outerCwd;
-    const vars = Object.assign(Object.create(null), { HOME: process.env.HOME });
-    const saved = [];
-    const expand = (word) => {
-      let known = true;
-      const value = word.replace(/^~(?=\/|$)/, () => process.env.HOME || '~')
-        .replace(/\$(?:\{(\w+)\}|([A-Za-z_]\w*))?/g, (_, braced, plain) => {
-          const found = vars[braced || plain];
-          if (found === undefined || found === null) known = false;
-          return found ?? '';
-        });
-      return known && !value.includes('`') ? value.replaceAll('\0', '$') : null;
-    };
-    const move = (from, word) => {
-      const to = word === undefined ? null : expand(word);
-      if (to === null) return null;
-      return path.isAbsolute(to) ? to : from && path.join(from, to);
-    };
-    for (const words of shellSegments(command.stripped)) {
-      if (words === '(') { saved.push(dir); continue; }
-      if (words === ')') { if (saved.length) dir = saved.pop(); continue; }
-      let at = 0;
-      let prefixed = false;
-      for (; at < words.length; at++) {
-        const assignment = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(words[at]);
-        if (assignment) vars[assignment[1]] = expand(assignment[2]);
-        else if (COMMAND_PREFIX.has(words[at])) prefixed = true;
-        else if (!prefixed || !/^(?:-|\d)/.test(words[at])) break;
-      }
-      if (words[at] === 'cd' || words[at] === 'pushd') {
-        const to = words.slice(at + 1).find(word => !/^-./.test(word) && word !== '--');
-        dir = to === '-' ? null : move(dir, to ?? '~');
-        continue;
-      }
-      if (words[at] === 'popd') { dir = null; continue; }
-      if (path.basename(words[at] || '') !== 'git') continue;
-      let target = dir;
-      for (at++; at < words.length && words[at].startsWith('-'); at++) {
-        const tree = /^--work-tree=([\s\S]*)$/.exec(words[at]);
-        if (words[at] === '-C' || words[at] === '--work-tree') target = move(target, words[++at]);
-        else if (tree) target = move(target, tree[1]);
-        else if (GIT_VALUE_OPTIONS.has(words[at])) at++;
-      }
-      if (words[at] === 'commit') targets.push(target);
-    }
-    if (index === 0) outerCwd = dir;
-  });
-  return targets;
-}
-
-function realPath(target) {
-  try { return fs.realpathSync(target); } catch (_) { return path.resolve(target); }
-}
-const inside = (dir, target) => target === dir || target.startsWith(dir + path.sep);
-
-function guardDispatchCheckpoint() {
-  if (!/\bcommit\b/.test(cmd)) return;
-  const cwd = realPath(ev.cwd || process.cwd());
-  const targets = commitTargets(cwd).map(target => target && realPath(target));
-  if (!targets.length) return;
-  const home = resolveHome(cwd);
-  const dir = path.join(home, 'var', 'dispatch');
-  if (!fs.existsSync(dir)) return;
-  let unknown = false;
-  for (const relative of fs.globSync('*/*.md', { cwd: dir })) {
-    const [repo, file] = relative.split('/');
-    const status = fs.readFileSync(path.join(dir, relative), 'utf8');
-    // The last state wins: an operator closes a run by appending a block.
-    if ([...status.matchAll(/^state:[ \t]*(\S+)/gm)].at(-1)?.[1] !== 'building') continue;
-    const recorded = status.match(/^worktree:[ \t]*(.+?)(?:[ \t]{2,}branch:.*)?$/m)?.[1].trim();
-    if (!recorded || !path.isAbsolute(recorded)) continue;
-    const worktree = realPath(recorded);
-    const hit = targets.some(target => target && inside(worktree, target));
-    const near = targets.includes(null) && (inside(worktree, cwd)
-      || inside(path.join(path.dirname(path.dirname(worktree)), repo), cwd));
-    if (!hit && !near) continue;
-    const ledgerFile = path.join(home, 'var', 'specs', repo, file.replace(/\.md$/, '.tasks.md'));
-    if (!fs.existsSync(ledgerFile)) continue;
-    const sections = fs.readFileSync(ledgerFile, 'utf8').split(/^## \S+:/m).slice(1);
-    const reviewed = sections.some(section => /^- status:[ \t]*in_progress\b/m.test(section)
-      && !/^- class:[ \t]*(?:docs|config)\b/m.test(section));
-    if (reviewed && hit) denyTool('rstaff: use lib-review-rounds.js checkpoint for this reviewed dispatch task; plain git commit cannot check the reviewed worktree.');
-    unknown ||= reviewed;
-  }
-  if (unknown) askTool('rstaff: a reviewed dispatch task is in progress and this command does not show which directory it commits in. Confirm it is not that task\'s worktree, which must use lib-review-rounds.js checkpoint.');
-}
-guardDispatchCheckpoint();
 
 // Hard deny: dispatching an external writer for a ledger task whose route was
 // never resolved. `route.js` is what turns a risk band into a real backend/model/
@@ -393,7 +253,7 @@ guardDispatchCheckpoint();
 // carries `<repo>/<slug>/<task-id>/implement`, which is exactly the ledger
 // coordinates needed to check — and a shell dispatch is the one writer path a
 // PreToolUse hook can see. Fails OPEN when the ledger can't be located (a label
-// that isn't a parallel-build task); CLOSED once it can, because at that point a
+// that isn't a ledger task); CLOSED once it can, because at that point a
 // missing route is unambiguous.
 if (/delegate\.js/.test(cmd) && /\bexecute\b/.test(cmd)) {
   const m = /--label[=\s]\s*(?:'([^']*)'|"([^"]*)"|(\S+))/.exec(cmd);
@@ -436,12 +296,80 @@ if (/delegate\.js/.test(cmd) && /\bexecute\b/.test(cmd)) {
 // `git -c git -c …` consumed the rest of the line before failing, which was
 // quadratic (14.7 s at 140 KB) — the repeated-scan case. Beyond the bound the
 // scan cannot see the verb, so a 17th option is itself an ask (fail closed,
-// still linear) rather than a silent pass. That rule is gated on
-// a `push` word being present at all (`when`), so the 200 KB `git -c git -c …
-// nopush` perf fixture stays a pass and non-push git commands never trip it.
-const GIT_GLOBAL_OPT = String.raw`\s+-\S+(?:\s+(?!push\b)[^-\s]\S*)?`;
-const GIT_PUSH_RE = new RegExp(String.raw`\bgit(?:${GIT_GLOBAL_OPT}){0,16}\s+push\b`);
+// still linear) rather than a silent pass. That rule is gated on a `push` word
+// after the chain in the SAME `[&|;\n]` segment, so the 200 KB `git -c git -c …
+// nopush` perf fixture stays a pass and a git command without a push never
+// trips it. A separator inside a quoted string is not a segment boundary.
 const GIT_OPTION_OVERFLOW_RE = new RegExp(String.raw`\bgit(?:${GIT_GLOBAL_OPT}){17}`);
+const QUOTED_SPAN_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g;
+const segmentsOf = (input) => {
+  const masked = input.replace(QUOTED_SPAN_RE, (span) => span.replace(/[&|;]/g, ' '));
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i <= masked.length; i++) {
+    if (i === masked.length || '&|;\n'.includes(masked[i])) {
+      parts.push(input.slice(start, i));
+      start = i + 1;
+    }
+  }
+  return parts;
+};
+const overflowBeforePush = (input) => segmentsOf(input).some((seg) => {
+  const m = GIT_OPTION_OVERFLOW_RE.exec(seg);
+  return m !== null && /\bpush\b/.test(seg.slice(m.index + m[0].length));
+});
+
+// The var/store backlog lives only in the rstaff control repo (the folder with
+// rstaff.json). Both rules below scan text first and touch the filesystem only
+// after a match, so ordinary commands pay nothing. Tokens come from a whitespace
+// split, not a regex over the segment, to stay linear on 200 KB inputs.
+const cwd = ev.cwd || process.cwd();
+const hasMarker = (dir) => { try { fs.statSync(path.join(dir, 'rstaff.json')); return true; } catch (_) { return false; } };
+const inControlRepo = (start) => {
+  let dir = start;
+  for (let i = 0; i < 8 && dir; i++) {
+    if (hasMarker(dir)) return true;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return false;
+};
+const VAR_SEGMENT_SPLIT = /[&|;\n()`]/;
+const tokensAfter = (segment, word) => {
+  const m = word.exec(segment);
+  return m ? segment.slice(m.index + m[0].length).split(/\s+/) : null;
+};
+// Shape-only: the command names some dir other than its cwd, by any spelling the
+// rule knows. No path is resolved, so the answer cannot depend on reading a path right.
+const NAMES_OTHER_DIR = /(?:^|[\s;&|(`'"\\])(?:cd|pushd)(?=[\s'"]|$)|(?:^|[\s'"])(?:-C|--git-dir|--work-tree)(?=[\s='"]|$)|\bGIT_(?:DIR|WORK_TREE)=/;
+const STASH_ALL_FLAG = (t) => t === '--all' || (/^-[a-zA-Z]+$/.test(t) && t.includes('a'));
+function stashAllInControlRepo(text) {
+  const hit = joinContinuations(text).split(VAR_SEGMENT_SPLIT).some((segment) => {
+    const git = GIT_TOKEN.exec(segment);
+    const tokens = git && tokensAfter(segment.slice(git.index + git[0].length), /\bstash\b/);
+    return Boolean(tokens && tokens.some(STASH_ALL_FLAG));
+  });
+  return hit && (inControlRepo(cwd) || NAMES_OTHER_DIR.test(cmd));
+}
+const RECURSIVE_FLAG = (t) => t === '--recursive' || (/^-[a-zA-Z]+$/.test(t) && /[rR]/.test(t));
+// The target's last parts are var or var/store, whatever stands before them.
+// Trailing quotes and a glued redirection are not part of the path.
+const VAR_TARGET_RE = /^(.*?)(?:^|\/)var(?:\/store(?:\/[^<>]*)?)?(?:\/\.?|\/\*)?['"]?(?:[<>].*)?$/;
+function rmVarStore(text) {
+  let relative = false;
+  for (const segment of joinContinuations(text).split(VAR_SEGMENT_SPLIT)) {
+    const tokens = tokensAfter(segment, /\brm\b/);
+    if (!tokens || !tokens.some(RECURSIVE_FLAG)) continue;
+    for (const t of tokens) {
+      const m = VAR_TARGET_RE.exec(t);
+      if (!m) continue;
+      if (m[1] && m[1] !== '.') return true;
+      relative = true;
+    }
+  }
+  return relative && (hasMarker(cwd) || NAMES_OTHER_DIR.test(cmd));
+}
 
 const destructive = [
   // recursive delete of root/home — match a flag cluster containing r/R in any
@@ -455,8 +383,10 @@ const destructive = [
   { push: /\s(--force\b|-f\b)/, stripLease: true, why: 'force-push (can overwrite remote history)' },
   { push: /\s\+\S/, why: 'force-push via +refspec (can overwrite remote history)' },
   { push: /\s:\S/, why: 'delete-refspec push (removes a remote branch)' },
-  { re: GIT_OPTION_OVERFLOW_RE, git: true, when: /\bpush\b/, why: 'git with more than 16 global options before a push (too many for the push scan to parse; split the command)' },
+  { test: overflowBeforePush, git: true, why: 'git with more than 16 global options before a push (too many for the push scan to parse; split the command)' },
   { re: /\bgit\s+reset\s+--hard\b/, why: 'hard reset (discards uncommitted work)' },
+  { test: stashAllInControlRepo, unquoted: true, why: 'git stash --all that may reach the rstaff control repo (stashes and removes the gitignored var/store backlog)' },
+  { test: rmVarStore, rm: true, why: 'recursive delete of var/ that may reach the rstaff control repo (removes the gitignored var/store backlog)' },
   { re: /\bgit\s+clean\s+-[a-z]*f/, why: 'git clean -f (deletes untracked files)' },
   { re: /\bchmod\s+-R\s+0?777\b/, why: 'world-writable recursive chmod' },
   { re: /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba)?sh\b/, why: 'piping a remote script straight into a shell' },
@@ -479,6 +409,7 @@ const rmInputs = [dequoteRmTargets(cmd), ...commands.slice(1).map((command) => c
 const pushInputs = [dequoteGitWord(cmd), ...commands.slice(1).map((command) => command.unquoted)]
   .map((input) => foldQuotedNewlines(joinContinuations(input)));
 const plainInputs = [cmd, ...commands.slice(1).map((command) => command.unquoted)];
+const unquotedInputs = commands.map((command) => command.unquoted);
 for (const d of destructive) {
   // Preserve the existing raw top-level behaviour. Extracted bodies use their
   // recursively normalized form, keeping quoted message data out of the rules.
@@ -486,7 +417,7 @@ for (const d of destructive) {
   // normalised form — dequoted command word, continuations joined, quoted
   // newlines folded — so a quoted `git` or a backslash-continued option chain
   // cannot slip past one rule while the other would have caught it.
-  const inputs = d.rm ? rmInputs : (d.push || d.git ? pushInputs : plainInputs);
+  const inputs = d.rm ? rmInputs : (d.push || d.git ? pushInputs : (d.unquoted ? unquotedInputs : plainInputs));
   const matched = d.push
     ? inputs.some((input) => input.split('\n').some((line, i, lines) => {
       const m = GIT_PUSH_RE.exec(line);
@@ -500,7 +431,7 @@ for (const d of destructive) {
       }
       return d.push.test(remainder);
     }))
-    : inputs.some((input) => (!d.when || d.when.test(input)) && d.re.test(input));
+    : inputs.some((input) => (d.test ? d.test(input) : d.re.test(input)));
   if (matched) {
     askTool(`rstaff: this looks destructive — ${d.why}. Confirm you intend to run it.`);
   }

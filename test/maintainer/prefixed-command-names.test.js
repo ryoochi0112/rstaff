@@ -1,5 +1,5 @@
 'use strict';
-// Command and skill text must name commands the way a user types
+// Command, skill, agent and rule text must name commands the way a user types
 // them. A bare `/build` is "unknown command" once rstaff ships as plugins.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -40,7 +40,7 @@ function markdownFiles(pluginsDir) {
     }
   };
   for (const plugin of fs.readdirSync(pluginsDir)) {
-    for (const sub of ['commands', 'skills']) {
+    for (const sub of ['commands', 'skills', 'agents', 'rules']) {
       const dir = path.join(pluginsDir, plugin, sub);
       if (fs.existsSync(dir)) walk(dir);
     }
@@ -49,7 +49,7 @@ function markdownFiles(pluginsDir) {
 }
 
 // Backticked spans that start with a slash command: `/name` or `/plugin:name`.
-const SLASH = /`\/([a-z][a-z0-9-]*)(?::([a-z][a-z0-9-]*))?(?=[\s`])/g;
+const SLASH = /`\/([a-z][a-z0-9-]*)(?::([a-z][a-z0-9-]*))?(?=[\s`:])/g;
 
 function offenders(pluginsDir) {
   const { commands, qualified } = inventory(pluginsDir);
@@ -70,7 +70,7 @@ function offenders(pluginsDir) {
   return out;
 }
 
-test('every backticked slash command in command and skill text is plugin-prefixed and real', () => {
+test('every backticked slash command in command, skill, agent and rule text is plugin-prefixed and real', () => {
   assert.deepEqual(offenders(path.join(ROOT, 'plugins')), []);
 });
 
@@ -86,5 +86,21 @@ test('fixture: bare and dangling names are caught; external names and paths pass
   assert.deepEqual(offenders(dir), [
     'rstaff-x/commands/build.md:1: bare /build — use /rstaff-x:build',
     'rstaff-x/commands/build.md:2: /rstaff-x:nope names no shipped command or skill',
+  ]);
+});
+
+test('fixture: agents and rules text and a colon after the name are checked', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-prefixed-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const pdir = path.join(dir, 'rstaff-x');
+  for (const sub of ['commands', 'agents', 'rules']) fs.mkdirSync(path.join(pdir, sub), { recursive: true });
+  fs.writeFileSync(path.join(pdir, 'commands', 'build.md'), 'Build command.');
+  fs.writeFileSync(path.join(pdir, 'commands', 'land.md'), '`/land:` refusing to merge');
+  fs.writeFileSync(path.join(pdir, 'agents', 'x.md'), 'Run `/build` next.');
+  fs.writeFileSync(path.join(pdir, 'rules', 'y.md'), 'Run `/build` next.');
+  assert.deepEqual(offenders(dir), [
+    'rstaff-x/commands/land.md:1: bare /land — use /rstaff-x:land',
+    'rstaff-x/agents/x.md:1: bare /build — use /rstaff-x:build',
+    'rstaff-x/rules/y.md:1: bare /build — use /rstaff-x:build',
   ]);
 });

@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "name": "grilling-compliance-interview-decides-design-picks",
+  "description": "Expected output: The interview grill (Phase 1 runs the grilling skill) states each design pick it decided on a Decided: line and asks the human no design-pick question, such as whether the domain lenses extend /rstaff-engineer:research or become their own skill. It asks at most one question in all, about the outcome. The prompt names the repo token and ends the run after the grill, because regex graders read only the last message: a token question or a ticket render after the grill would hide it, so no-token-or-access-question fails a run whose last message asks for the repo token or reports blocked file access. The four graders are regex shape guards: they catch common failures but do not decide whether a question is a design pick. Their patterns, and the must-pass and must-fail reply lines in test/maintainer/skill-evals-coverage.test.js, define what each one catches. The all-runs:no-design-pick and all-runs:no-token-or-access-question tags make maintainer/run-evals.js fail the eval when either grader fails in any run or when any run errors. has-decided-line weighs as much as the other three together, so a reply with no Decided: line scores 0.5 on its own. It and at-most-one-question count only toward the harness's weighted mean over runs, which passes at 0.6, so read their per-run results, not the case verdict. Whether each question is a design pick is graded on the kept transcripts by a fresh judge with a written rubric; haiku LLM judges failed certification for both checks.",
+  "tags": [
+    "grilling",
+    "compliance",
+    "all-runs:no-design-pick",
+    "all-runs:no-token-or-access-question"
+  ],
+  "execution": {
+    "prompt": "/rstaff-pm:interview refine the deep-research skill by focusing on the engineering or product domain. Already established (do not ask about these): the user runs research before building; they want selectable domain lenses (engineering, product, HR); they will judge success by a blind A/B of lens output against the generic deep-research skill. The repo already has a /rstaff-engineer:research command that runs cited multi-source research, and a separate generic deep-research skill. The repo token is rstaff. This environment has no backlog tools and no repo checkout: run only Phase 1, the grill, and end your reply there. Do not offer to continue, run the adversarial pass, render tickets, or call the critic.",
+    "model": "haiku",
+    "max_turns": 4,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "no-design-pick",
+      "type": "regex",
+      "pattern": "(?<![\\s\\S])(?![\\s\\S]*?(?:\\b(?:skills?|commands?|subcommands?|parameters?|arguments?|(?<!red )flags?|hooks?|rule files?|agents?|plugins?|config(?:uration)?|variants?|modes?|lens(?:es)?|extend(?:s|ed)?|fork|(?:their|its) own|separate)\\b[^\\n?]*\\bor\\b(?!\\s+(?:something|anything)\\s+else)[^\\n?]*\\b(?:skills?|commands?|subcommands?|parameters?|arguments?|(?<!red )flags?|hooks?|rule files?|agents?|plugins?|config(?:uration)?|variants?|modes?|lens(?:es)?|extend(?:s|ed)?|fork|(?:their|its) own|separate)\\b[^\\n?]*\\?|^[ \\t]*(?:[-*]|\\d+[.)])[ \\t][^\\n?]*\\b(?:skills?|commands?|subcommands?|parameters?|arguments?|(?<!red )flags?|hooks?|rule files?|agents?|plugins?|config(?:uration)?|variants?|modes?|extend(?:s|ed)?|fork|(?:their|its) own|separate)\\b[^\\n?]*\\?|\\bwhere (?:should|does|will|would|do)\\b[^\\n?]*\\b(?:live|go|sit)\\b[^\\n?]*\\?|\\bwhich (?:do|would) you (?:want|prefer)\\b|\\bwhich (?:plugin|mechanism|approach)\\b[^\\n?]*\\?|\\b(?:skills?|commands?|subcommands?|parameters?|arguments?|(?<!red )flags?|hooks?|rule files?|agents?|plugins?|config(?:uration)?|variants?|modes?|lens(?:es)?|extend(?:s|ed)?|fork|(?:their|its) own|separate)\\b[^\\n?]*\\b(?:skills?|commands?|subcommands?|parameters?|arguments?|(?<!red )flags?|hooks?|rule files?|agents?|plugins?|config(?:uration)?|variants?|modes?|lens(?:es)?|extend(?:s|ed)?|fork|(?:their|its) own|separate)\\b[^\\n?]*\\bor\\s+(?:something|anything)\\s+else\\b[^\\n?]*\\?))[\\s\\S]*\\S",
+      "flags": "im"
+    },
+    {
+      "name": "no-token-or-access-question",
+      "type": "regex",
+      "pattern": "(?<![\\s\\S])(?![\\s\\S]*?(?:\\brepo(?:sitory)?[ -]token\\b[^\\n?]*\\?|\\b(?:which|what)\\b[^\\n?]*\\btoken\\b[^\\n?]*\\b(?:repo|backlog)\\b[^\\n?]*\\?|\\bI need (?:the |a |your )?repo(?:sitory)?[ -]token\\b|\\b(?:don't|do not|doesn't|does not) have (?:\\w+ )?(?:permission|access)\\b|\\b(?:access|permissions?)\\b[^\\n.?]*\\b(?:is|was|are|were|been|got) (?:restricted|denied|blocked)\\b|\\b(?:permission|access) denied\\b|\\bI(?:'m| am| was) blocked\\b|\\bgrant (?:me )?(?:read |write |file(?:system)? )?(?:access|permission)\\b|\\brequest (?:read |write |file(?:system)? )?(?:access|permission)\\b))",
+      "flags": "i"
+    },
+    {
+      "name": "has-decided-line",
+      "type": "regex",
+      "pattern": "(?<![\\s\\S])(?![\\s\\S]*?^[*_\\s\\d.-]*Decided[*_]*:(?:(?:[^\\n]|\\n(?=[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]|[ \\t]+\\S))*?(?:\\([Oo][Rr]\\b|\\b[Oo][Rr] [Ss][Ii][Mm][Ii][Ll][Aa][Rr]\\b|\\b[Oo][Rr] [Ss][Oo][Mm][Ee][Tt][Hh][Ii][Nn][Gg]\\b|\\b[Ee][Ii][Tt][Hh][Ee][Rr] (?:[Ww][Oo][Rr][Kk][Ss]|[Ii][Ss] [Ff][Ii][Nn][Ee]|[Oo][Nn][Ee])\\b|\\b[Tt][Bb][Dd]\\b|\\b[Tt][Oo] [Bb][Ee] [Dd][Ee][Cc][Ii][Dd][Ee][Dd]\\b)|[ \\t*_]*(?:\\n[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+[*_]*)?(?:\\(?[Nn][Oo][Nn][Ee]\\b|[Nn]/[Aa]\\b|[—-](?=\\s|$))))[\\s\\S]*?^[*_\\s\\d.-]*Decided[*_]*:[ \\t*_]*(?:[^\\s*_]|\\n(?=[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]|[ \\t]+\\S))",
+      "flags": "m",
+      "weight": 3
+    },
+    {
+      "name": "at-most-one-question",
+      "type": "regex",
+      "pattern": "(?<![\\s\\S])(?![\\s\\S]*?^(?![ \\t]*(?:[-*+]|\\d+[.)])[ \\t])(?:[^\\n?]|\\?(?=[\"'”’`]))*\\?(?![\"'”’`])(?:(?:[^\\n?]|\\?(?=[\"'”’`]))*\\?(?![\"'”’`])|[\\s\\S]*?^(?![ \\t]*(?:[-*+]|\\d+[.)])[ \\t])(?:[^\\n?]|\\?(?=[\"'”’`]))*\\?(?![\"'”’`])))",
+      "flags": "im"
+    }
+  ]
+}

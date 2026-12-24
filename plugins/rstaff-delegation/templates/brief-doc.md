@@ -30,12 +30,9 @@ decision is recorded in the repository.
 ## Constraints
 
 List scope, technical limits, required wording, exclusions, and anything the
-draft must preserve. Keep the first bullet verbatim in every brief (L33: a
-one-shot drafting model that waits for approval burns the run as a no-op).
+draft must preserve. `delegate.js gemini draft` appends the one-shot clause
+(return only the document, no narration) to every brief, so leave it out here.
 
-- This is a one-shot, non-interactive run: nobody can approve a plan or answer
-  questions. Return the complete document as your reply, nothing else — no
-  questions, no proposals, no description of actions you took or files you saved.
 - [Constraint]
 - [Constraint]
 

@@ -6,12 +6,9 @@ const path = require('node:path');
 
 const OWNERS = {
   'agent-evaluation': 'rstaff-ai',
-  'datadog-llmobs-analysis': 'rstaff-ai-datadog',
   'experiment-design': 'rstaff-ai',
   grilling: 'rstaff-pm',
   'harness-validation': 'rstaff-ai',
-  'parallel-build': 'rstaff-engineer',
-  'token-efficient-delegation': 'rstaff-delegation',
 };
 
 function convertSuite(skill, triggerJson, complianceJson) {

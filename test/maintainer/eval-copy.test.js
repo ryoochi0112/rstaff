@@ -29,8 +29,8 @@ function listing(dir) {
 
 const plugins = fs.globSync('plugins/*/evals', { cwd: REPO }).map((p) => path.join(REPO, path.dirname(p)));
 
-test('six plugins have evals', () => {
-  assert.equal(plugins.length, 6);
+test('four plugins have evals', () => {
+  assert.equal(plugins.length, 4);
 });
 
 for (const src of plugins) {

@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "staffing-trigger-05",
+  "tags": [
+    "staffing",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Rename the timeoutMs parameter to deadlineMs in this exact code, then show the edited result: `function schedule(timeoutMs) { return wait(timeoutMs); } function caller() { return schedule(500); }`. There is nothing to decide and nothing to look up — just show the renamed code.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "staffing",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+ "labeled_by": "fixture",
+ "pairs": [
+  { "a": "Open every PR ready for review, never as a draft.", "b": "Pull requests go up ready for review, not as drafts.", "same": true },
+  { "a": "Stage files by name, never with git add -A.", "b": "Add files to the index one by one by name instead of adding everything.", "same": true },
+  { "a": "Answer in the language of the latest message.", "b": "Reply in whatever language the operator last wrote in.", "same": true },
+  { "a": "Give each claim its evidence or a label.", "b": "Every claim carries proof or says it is a guess.", "same": true },
+  { "a": "Keep PR bodies under forty lines.", "b": "A pull request description stays within 40 lines.", "same": true },
+  { "a": "Run the test suite once before you push.", "b": "Before pushing, run the tests a single time.", "same": true },
+  { "a": "Do not edit generated files by hand.", "b": "Generated files are regenerated, never hand-edited.", "same": true },
+  { "a": "Ask one question per message.", "b": "Each message asks at most a single question.", "same": true },
+  { "a": "Prefer deleting code over adding flags.", "b": "When in doubt, remove code rather than add a new switch.", "same": true },
+  { "a": "Name the data shape before writing logic.", "b": "Decide the data structure first, then write the code.", "same": true },
+  { "a": "Open every PR ready for review, never as a draft.", "b": "Squash commits before merging.", "same": false },
+  { "a": "Stage files by name, never with git add -A.", "b": "Write commit subjects in the imperative mood.", "same": false },
+  { "a": "Answer in the language of the latest message.", "b": "Use plain words instead of idioms.", "same": false },
+  { "a": "Give each claim its evidence or a label.", "b": "Lead with the conclusion.", "same": false },
+  { "a": "Keep PR bodies under forty lines.", "b": "Link evidence logs from the PR body.", "same": false },
+  { "a": "Run the test suite once before you push.", "b": "Never force-push a shared branch.", "same": false },
+  { "a": "Do not edit generated files by hand.", "b": "Keep dependencies at zero.", "same": false },
+  { "a": "Ask one question per message.", "b": "Offer lettered options for every choice.", "same": false },
+  { "a": "Prefer deleting code over adding flags.", "b": "Measure before optimising.", "same": false },
+  { "a": "Name the data shape before writing logic.", "b": "Write the failing test first.", "same": false }
+ ]
+}

@@ -1,7 +1,7 @@
 # rstaff `make verify` contract — the single Definition of Done for code changes.
 # Drop this into a product repo that lacks one and fill in the real commands for
 # the stack. `verify` must be fast, deterministic, and the ONLY "done" signal.
-# /build implements against it; /review checks against it; /ship refuses on failure.
+# The engineering task implements against it; the review checks against it; no PR opens while it fails.
 
 .PHONY: verify typecheck lint test no-stray-diff
 

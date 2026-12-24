@@ -1,6 +1,6 @@
 {
   "name": "rstaff-pm",
-  "version": "0.13.8",
+  "version": "0.20.14",
   "description": "Product/PM toolkit: interview ideas into falsifiable tickets and tickets into specs, each judged by a fresh-context critic.",
   "author": {
     "name": "ryo.ochi"

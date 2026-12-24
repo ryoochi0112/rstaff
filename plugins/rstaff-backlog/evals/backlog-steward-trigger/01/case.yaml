@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-trigger-01",
+  "tags": [
+    "backlog-steward",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "What should I work on next in this repo? The backlog has grown long and I no longer trust the priorities on it.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    }
+  ]
+}

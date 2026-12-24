@@ -11,28 +11,28 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const I = require(path.join(__dirname, '..', '..', 'maintainer', 'lib-install.js'));
 
-test('installer validates the add-on but leaves it out of default install commands', t => {
+test('installer prints one install command per marketplace plugin', t => {
   const root = path.join(__dirname, '..', '..');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-addon-install-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-install-cmds-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.symlinkSync(process.execPath, path.join(dir, 'node'));
   const output = execFileSync('/bin/bash', [path.join(root, 'install/install-apply.sh')], {
     encoding: 'utf8', env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir },
   });
-  assert.match(output, /✓ plugins\/rstaff-ai-datadog\/\.claude-plugin\/plugin\.json/);
   const commands = output.split('\n').filter(line => line.trim().startsWith('/plugin install '));
   const marketplace = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin/marketplace.json'), 'utf8'));
   assert.deepEqual(commands.map(line => line.trim()).sort(), marketplace.plugins
-    .filter(plugin => plugin.name !== 'rstaff-ai-datadog')
     .map(plugin => `/plugin install ${plugin.name}@${marketplace.name}`).sort());
 });
 
-test('e2e step C accepts default installs and rejects an installed add-on', () => {
+test('e2e step C accepts the default installs and rejects one missing marketplace plugin', () => {
   const root = path.join(__dirname, '..', '..');
   const script = fs.readFileSync(path.join(root, 'maintainer/e2e-install.sh'), 'utf8');
   const step = script.slice(script.indexOf('echo "== step C:'), script.indexOf('echo "== step D:'));
   assert.ok(step.length > 0, 'step C must be present');
-  const defaults = 'rstaff rstaff-engineer rstaff-ai rstaff-delegation rstaff-backlog rstaff-usage rstaff-pm superpowers';
+  const marketplace = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin/marketplace.json'), 'utf8'));
+  const names = marketplace.plugins.map(plugin => plugin.name);
+  const peers = ['superpowers', 'pstack'];
   const harness = `
     set -euo pipefail
     root=unused; stub=unused
@@ -42,14 +42,23 @@ test('e2e step C accepts default installs and rejects an installed add-on', () =
     claude() { :; }
     list_installed() { for p in $TEST_PLUGINS; do echo "$p enabled $p@rstaff"; done; }
   `;
-  for (const [plugins, expected] of [[defaults, 0], [`${defaults} rstaff-ai-datadog`, 1]]) {
-    const { spawnSync } = require('node:child_process');
-    const result = spawnSync('/bin/bash', ['-c', harness + step], {
-      encoding: 'utf8', env: { PATH: '/usr/bin:/bin', TEST_PLUGINS: plugins },
-    });
-    assert.equal(result.status, expected, result.stdout + result.stderr);
-    if (expected === 1) assert.match(result.stderr, /rstaff-ai-datadog is installed without an explicit request/);
+  const { spawnSync } = require('node:child_process');
+  const run = plugins => spawnSync('/bin/bash', ['-c', harness + step], {
+    encoding: 'utf8', env: { PATH: '/usr/bin:/bin', TEST_PLUGINS: plugins.join(' ') },
+  });
+  const all = run([...names, ...peers]);
+  assert.equal(all.status, 0, all.stdout + all.stderr);
+  for (const missing of names) {
+    const result = run([...names.filter(name => name !== missing), ...peers]);
+    assert.equal(result.status, 1, `step C passed without ${missing}`);
+    assert.match(result.stderr, new RegExp(`${missing} is not listed as enabled`));
   }
+  // A listing larger than the pipe buffer: `echo "$list" | grep -q` under pipefail
+  // fails here every time, because grep -q exits on the first match and echo takes
+  // SIGPIPE. Here-strings have no writer process to kill.
+  const filler = Array.from({ length: 3000 }, (_, i) => `filler-plugin-${i}`);
+  const long = run([...names, ...peers, ...filler]);
+  assert.equal(long.status, 0, long.stdout.slice(-200) + long.stderr);
 });
 
 function assertVersionsAgree(root) {
@@ -60,7 +69,6 @@ function assertVersionsAgree(root) {
     ['plugins/rstaff-ds/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-engineer/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-ai/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-ai-datadog/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-usage/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-backlog/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-delegation/.claude-plugin/plugin.json', (json) => json.version],
@@ -100,10 +108,9 @@ function assertVersionsAgree(root) {
     'exported JSON version locations must equal checked version locations');
   assert.equal(I.VERSION_LOCATIONS.heading.file, 'docs/ARCHITECTURE.md');
   for (const text of [
-    locations.count === 12 ? 'TWELVE' : 'ELEVEN',
+    locations.count === 11 ? 'ELEVEN' : 'TEN',
     'plugins/rstaff/.claude-plugin/plugin.json',
     'plugins/rstaff-ai/.claude-plugin/plugin.json',
-    'plugins/rstaff-ai-datadog/.claude-plugin/plugin.json',
     '.claude-plugin/marketplace.json',
     ...locations.json.filter(file => file === 'rstaff.json'),
     'docs/ARCHITECTURE.md',
@@ -169,29 +176,29 @@ function fixtureBumpNote(root) {
   return verdict.note;
 }
 
-test('version agreement passes without a tracked control manifest and checks eleven locations', t => {
+test('version agreement passes without a tracked control manifest and checks ten locations', t => {
   const root = mkVersionFixture(t);
   assertVersionsAgree(root);
-  assert.equal(I.versionLocations(root).count, 11);
+  assert.equal(I.versionLocations(root).count, 10);
   const note = fixtureBumpNote(root);
-  assert.match(note, /all ELEVEN declared locations/);
+  assert.match(note, /all TEN declared locations/);
   assert.doesNotMatch(note, /rstaff\.json/);
   assert.doesNotMatch(I.versionLocations(root).text, /rstaff\.json/);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '9.9.9' }));
   assertVersionsAgree(root);
-  assert.equal(I.versionLocations(root).count, 11);
+  assert.equal(I.versionLocations(root).count, 10);
 });
 
-test('version agreement rejects a mismatched tracked control manifest and checks twelve locations', t => {
+test('version agreement rejects a mismatched tracked control manifest and checks eleven locations', t => {
   const root = mkVersionFixture(t);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '9.9.9' }));
   execFileSync('git', ['add', 'rstaff.json'], { cwd: root });
-  assert.equal(I.versionLocations(root).count, 12);
-  assert.match(I.versionLocations(root).text, /TWELVE.*rstaff\.json/);
+  assert.equal(I.versionLocations(root).count, 11);
+  assert.match(I.versionLocations(root).text, /ELEVEN.*rstaff\.json/);
   assert.throws(() => assertVersionsAgree(root), /version mismatch:.*rstaff\.json=9\.9\.9/);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '1.2.3' }));
   assertVersionsAgree(root);
-  assert.match(fixtureBumpNote(root), /all TWELVE declared locations.*rstaff\.json/);
+  assert.match(fixtureBumpNote(root), /all ELEVEN declared locations.*rstaff\.json/);
 });
 
 test('driftVerdict: differing versions are a FAIL an update can fix', () => {
@@ -210,7 +217,8 @@ test('driftVerdict: same version + moved plugins/rstaff/ is the silent case — 
   assert.equal(v.action, 'bump');
   assert.match(v.note, /differs from the installed copy \(ae8b513\) across 24 commit\(s\)/);
   assert.match(v.note, /version is bumped/);
-  assert.match(v.note, /TWELVE/);
+  assert.match(v.note, /Run: make release/);
+  assert.match(v.note, /ELEVEN/);
   assert.match(v.note, /docs\/ARCHITECTURE\.md/);
 });
 
@@ -239,6 +247,48 @@ test('driftVerdict: a missing side is WARN, not a false PASS', () => {
     assert.equal(v.action, null);
     assert.match(v.note, /could not compare/);
   }
+});
+
+test('driftVerdict: a plugin that is not installed at all is PASS with a note, not drift', () => {
+  const v = I.driftVerdict({ sourceVersion: '0.7.0', installedVersion: null, notInstalled: true, pluginId: 'rstaff-pm@rstaff' });
+  assert.equal(v.status, 'PASS');
+  assert.equal(v.action, null);
+  assert.match(v.note, /not installed/);
+});
+
+test('checkInstall: an uninstalled plugin beside byte-identical ones keeps the overall status PASS', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-ni-home-'));
+  const homedir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-ni-hd-'));
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-ni-cache-'));
+  fs.mkdirSync(path.join(home, '.claude-plugin'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude-plugin', 'marketplace.json'), JSON.stringify({
+    name: 'rstaff', plugins: [
+      { name: 'rstaff', source: './plugins/rstaff' },
+      { name: 'rstaff-pm', source: './plugins/rstaff-pm' },
+    ],
+  }));
+  for (const name of ['rstaff', 'rstaff-pm']) {
+    fs.mkdirSync(path.join(home, 'plugins', name, '.claude-plugin'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'plugins', name, '.claude-plugin', 'plugin.json'), JSON.stringify({ name, version: '1.2.3' }));
+  }
+  fs.cpSync(path.join(home, 'plugins', 'rstaff'), cache, { recursive: true });
+  const write = plugins => {
+    fs.mkdirSync(path.join(homedir, '.claude', 'plugins'), { recursive: true });
+    fs.writeFileSync(path.join(homedir, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins }));
+  };
+  write({ 'rstaff@rstaff': [{ version: '1.2.3', installPath: cache }] });
+  const ok = I.checkInstall(home, homedir);
+  assert.equal(ok.status, 'PASS');
+  assert.match(ok.note, /rstaff-pm: .*not installed/);
+
+  // A plugin that IS installed and really differs still raises.
+  fs.writeFileSync(path.join(cache, 'extra.md'), 'x');
+  assert.equal(I.checkInstall(home, homedir).status, 'WARN');
+  fs.rmSync(path.join(cache, 'extra.md'));
+
+  // An unreadable install record is unknown, not "not installed".
+  fs.writeFileSync(path.join(homedir, '.claude', 'plugins', 'installed_plugins.json'), '{not json');
+  assert.equal(I.checkInstall(home, homedir).status, 'WARN');
 });
 
 test('readSourceVersion / readInstalled parse the real file shapes and tolerate absence', () => {
@@ -368,6 +418,7 @@ test('driftVerdict: differing bytes are drift even when git looks clean', () => 
   assert.equal(v.action, 'bump');
   assert.match(v.note, /differs from plugins\/rstaff\/ in 2 file\(s\) \(hooks\/guard-bash\.js, scripts\/health\.js\)/);
   assert.match(v.note, /version is bumped/);
+  assert.match(v.note, /Run: make release/);
 });
 
 test('pluginDrift reports real content movement in this repo', () => {
@@ -426,9 +477,10 @@ test('session-start stays quiet when the install is current', () => {
     encoding: 'utf8',
     env: { PATH: process.env.PATH, HOME: fakeHome, RSTAFF_HOME: dir },
   });
-  // No profile, no learnings, no checkpoints in a bare temp repo — so a matching
-  // version must leave nothing at all to say. Anything here would be a false alarm.
-  assert.equal(r.trim(), '', `expected silence, got: ${r}`);
+  // A matching version must raise no drift alarm. The recipe map prints in
+  // every session, so the output is not empty; it must not name drift.
+  const ctx = JSON.parse(r).hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(ctx, /install drift/i, `expected no drift alarm, got: ${ctx}`);
 });
 
 test('health never reports "all green" while a WARN is present', () => {

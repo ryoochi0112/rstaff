@@ -5,7 +5,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const ROOT = path.resolve(__dirname, '../..');
 const inv = JSON.parse(fs.readFileSync(path.join(ROOT, 'maintainer/inventory.json'), 'utf8'));
-const PLUGIN_NAMES = ['rstaff', 'rstaff-pm', 'rstaff-ds', 'rstaff-engineer', 'rstaff-ai', 'rstaff-ai-datadog', 'rstaff-delegation', 'rstaff-backlog', 'rstaff-usage'];
+const PLUGIN_NAMES = ['rstaff', 'rstaff-pm', 'rstaff-ds', 'rstaff-engineer', 'rstaff-ai', 'rstaff-delegation', 'rstaff-backlog', 'rstaff-usage'];
 const DESTS = new Set([...PLUGIN_NAMES, 'maintainer', 'installer', 'deleted']);
 // Build-only overlays replace public files; their source directory is never shipped.
 const BUILD_ONLY_PREFIX = 'maintainer/public-overlay/';
@@ -13,11 +13,12 @@ const BUILD_ONLY_PREFIX = 'maintainer/public-overlay/';
 // Spec 9 core inventory: the only files `dest: "rstaff"` may contain.
 const CORE_ALLOWED = new Set([
   '.claude-plugin/plugin.json', 'hooks/hooks.json',
-  ...['lib', 'guard-bash', 'completion-gate', 'verify-recorder', 'session-start', 'secret-scan'].map(n => `hooks/${n}.js`),
-  ...['lib-backlog', 'lib-gate', 'lib-review-rounds', 'verify-run', 'health', 'locate', 'setup', 'nbgate'].map(n => `scripts/${n}.js`),
-  ...['review', 'ship', 'health', 'setup'].map(n => `commands/${n}.md`),
-  'agents/reviewer.md', 'rules/review-severity.md', 'rules/security.md',
+  ...['lib', 'guard-bash', 'session-start', 'session-end', 'secret-scan', 'route', 'store-snapshot'].map(n => `hooks/${n}.js`),
+  ...['lib-backlog', 'lib-review-rounds', 'lib-memory', 'lib-recipes', 'health', 'locate', 'setup', 'nbgate', 'nbgate-expand', 'hook-bridge'].map(n => `scripts/${n}.js`),
+  ...['health', 'setup', 'prune'].map(n => `commands/${n}.md`),
+  'rules/security.md',
   'templates/Makefile.sample', 'templates/profile.sample.md',
+  'hooks/secret-patterns.js', 'recipes.md', 'route-corpus.tsv',
 ]);
 
 function walk(dir) {
@@ -70,7 +71,7 @@ test('inventory covers every pre-split and current file exactly once', () => {
   assert.deepEqual(problems(inv, current, exists), []);
 });
 
-test('the inventory lists itself and the marketplace names exactly nine plugins that exist (AC1)', () => {
+test('the inventory lists itself and the marketplace names exactly eight plugins that exist (AC1)', () => {
   assert.ok(inv.entries.some(e => e.to === 'maintainer/inventory.json'));
   const market = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin/marketplace.json'), 'utf8'));
   assert.deepEqual(market.plugins.map(p => p.name).sort(), [...PLUGIN_NAMES].sort());

@@ -31,15 +31,16 @@ test('interview belongs to PM and resolves backlog through core', () => {
   const commands = 'plugins/rstaff-backlog/commands';
   const interview = 'plugins/rstaff-pm/commands/interview.md';
   assert.ok(fs.existsSync(path.join(ROOT, interview)));
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, commands)).sort(), ['cockpit.md']);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, commands)).sort(), ['cockpit.md', 'ticket.md']);
   const content = read(interview).toString();
   assert.ok(content.includes('$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-backlog.js'));
   assert.ok(!content.includes('${CLAUDE_PLUGIN_ROOT}/scripts/lib-backlog.js'));
 });
 
-test('PM owns spec, grilling and its evals; engineer depends on PM', () => {
+test('PM owns spec, grilling, staffing and their evals; engineer depends on PM', () => {
   for (const relative of ['commands/spec.md', 'skills/grilling/SKILL.md',
-    'evals/grilling-trigger', 'evals/grilling-compliance']) {
+    'evals/grilling-trigger', 'evals/grilling-compliance', 'skills/staffing/SKILL.md',
+    'evals/staffing-trigger', 'evals/staffing-compliance']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'plugins/rstaff-pm', relative)), `PM missing ${relative}`);
     assert.equal(fs.existsSync(path.join(ROOT, 'plugins/rstaff-engineer', relative)), false,
       `engineer still ships ${relative}`);

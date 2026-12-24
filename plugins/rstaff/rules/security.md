@@ -10,7 +10,7 @@
 
 ## When a security issue is found
 1. Stop. Don't keep building on top of it.
-2. Run the security gate (`/review` security pass, or `/secaudit` at PR time).
+2. Run the security gate (`/rstaff-engineer:review`, or `/rstaff-engineer:secaudit` at PR time).
 3. Fix CRITICAL/HIGH before continuing; rotate any exposed secret.
 4. Note it in the PR (or an ADR) if it changes a design choice.
 

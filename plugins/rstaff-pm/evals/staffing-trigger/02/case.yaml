@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "staffing-trigger-02",
+  "tags": [
+    "staffing",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "We should make release notes less painful to write. I don't know yet what that means in practice — turn it into work for the team and get it moving.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "staffing"
+    }
+  ]
+}

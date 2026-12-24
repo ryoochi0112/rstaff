@@ -1,15 +1,14 @@
 # rstaff — contributor guide for Claude Code
 
 rstaff is a set of Claude Code plugins that give a repo a small virtual
-engineering team: on-demand roles (planner, implementer, reviewer, QA, release,
-docs, researcher) plus a few always-on safety hooks. This file tells Claude how
+engineering team: on-demand roles (reviewer, QA, release, security, docs,
+researcher) plus a few always-on memory and safety hooks. The `pstack` and
+`superpowers` peer plugins do the engineering. This file tells Claude how
 to work in this repository.
 
 ## Operating thesis
-Invest in loops, memory, and quality gates, not in a roster of always-loaded
-personas. The gates are enforced mechanically, not only prompted: a completion
-gate blocks a stop when the tree changed without a green verify, and review
-always runs in a fresh context. Keep context lean.
+rstaff is memory, security hooks, and human gates; pstack and superpowers do the
+engineering. Review always runs in a fresh context. Keep context lean.
 
 ## Plugin routing
 Each plugin lives under `plugins/<name>/` with its own `.claude-plugin/plugin.json`.
@@ -17,24 +16,26 @@ Commands, skills, agents, hooks, and rules sit inside the plugin that owns them.
 
 - `rstaff` — core: shared hooks and scripts.
 - `rstaff-pm` — product-management commands (interview, backlog flow).
-- `rstaff-engineer` — the build loop: spec, build, dispatch, QA, land, review.
+- `rstaff-engineer` — QA, land, security audit, research, and the engineering rules.
 - `rstaff-delegation` — delegating work to external writers.
 - `rstaff-ds`, `rstaff-ai` — data-science and AI workflow helpers.
 - `rstaff-usage` — usage reporting.
 - `rstaff-backlog` — the ticket backlog store and cockpit view.
-- `rstaff-ai-datadog` — Datadog-backed AI observability helpers.
 
 Commands invoke skills; skills do not invoke each other. Generic engineering
 disciplines (TDD, systematic debugging, verification before completion,
 brainstorming) come from the `superpowers` peer plugin. Commands name
 `superpowers:*` skills directly, so install that plugin alongside rstaff.
+Engineering tasks are driven by the `pstack` peer plugin: a human starts one with
+`/pstack:poteto-mode`. `plugins/rstaff-engineer/rules/pstack-precedence.md` sets
+the limits.
 
 ## Non-negotiables
-- **Writer is not reviewer.** Review runs in a fresh context. The author never
-  approves their own work.
+- **Writer is not reviewer.** `/rstaff-engineer:review` runs `pstack:interrogate`
+  in a fresh context and records the round. The author never approves their own work.
 - **One verify command is the only "done" signal for code.** Run `make verify`.
-  Never bypass it; `--no-verify` is denied by the bash policy hook, and the
-  completion gate blocks a stop without a green verify.
+  Never bypass it; `--no-verify` is denied by the bash policy hook. Run it once
+  on the committed head before opening a PR.
 - **Humans decide.** Claude recommends and drafts. Merge, deploy, and publish
   need an explicit human go.
 - **Surgical changes.** Touch only what the task needs; no drive-by refactors.
@@ -45,7 +46,7 @@ brainstorming) come from the `superpowers` peer plugin. Commands name
 Read the relevant file in `plugins/*/rules/` before changing behavior:
 `security.md`, `testing.md`, `evaluation.md`, `review-severity.md`,
 `git-workflow.md`, `surgical-changes.md`, `session-hygiene.md`,
-`superpowers-precedence.md`, `loop-brakes.md`.
+`superpowers-precedence.md`, `pstack-precedence.md`, `loop-brakes.md`.
 
 Work test-first: write a failing test at a stable seam, watch it fail, then
 write the code. After a new test passes, delete the guarded line once and
@@ -54,5 +55,5 @@ confirm the test goes red.
 ## Using rstaff in another repo
 Install the plugin (`/plugin marketplace add <path-to-this-repo>`, then
 `/plugin install rstaff@rstaff`). Declare the repo's verify command (`make verify`
-by default) so the completion gate knows what "green" means. Run `/health` to
+by default) in its profile so every role knows what "green" means. Run `/health` to
 confirm the hooks are wired.

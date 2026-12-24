@@ -8,12 +8,15 @@ const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
 const { scan, hashTerm, formatHits } = require('../../maintainer/leak-scan.js');
+const { publicFiles } = require('../../maintainer/build-public-tree.js');
 const HASHED_TERMS = require('../../maintainer/leak-terms.json');
 
 const ROOT = path.resolve(__dirname, '../..');
 const CLI = path.join(ROOT, 'maintainer', 'leak-scan.js');
 const identifier = (type, number) => [type, number].join('-');
 const learning = ['LEARNINGS', 'L09'].join(' ');
+// The operator's first name, built so this file never spells it.
+const first = ['R', 'yo'].join('');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-leak-scan-'));
@@ -65,7 +68,7 @@ test('make verify runs leak-scan before the test suite so CI logs show leak line
   const makefile = fs.readFileSync(path.join(ROOT, 'Makefile'), 'utf8');
   const recipe = makefile.split(/^verify:\n/m)[1].split(/\n(?!\t)/)[0].split('\n');
   const leak = recipe.findIndex(line => line.includes('node maintainer/leak-scan.js'));
-  const suite = recipe.findIndex(line => line.includes("node --test 'test/**/*.test.js'"));
+  const suite = recipe.findIndex(line => line.includes("node --test") && line.includes("'test/**/*.test.js'"));
   assert.ok(leak >= 0 && suite >= 0, recipe.join('\n'));
   assert.ok(leak < suite, `leak-scan (line ${leak}) must precede the test suite (line ${suite})`);
 });
@@ -78,7 +81,7 @@ test('hashTerm lowercases before hashing and reports the normalized length', () 
 });
 
 test('seed table contains valid unique digests, sorted distinct lengths, and a word-bounded subset', () => {
-  assert.deepEqual(Object.keys(HASHED_TERMS).sort(), ['lengths', 'sha256', 'wordBounded']);
+  assert.deepEqual(Object.keys(HASHED_TERMS).sort(), ['lengths', 'sha256', 'shipped', 'wordBounded']);
   assert.ok(HASHED_TERMS.sha256.length > 0);
   assert.equal(new Set(HASHED_TERMS.sha256).size, HASHED_TERMS.sha256.length);
   assert.ok(HASHED_TERMS.sha256.every(digest => /^[a-f0-9]{64}$/.test(digest)));
@@ -87,6 +90,47 @@ test('seed table contains valid unique digests, sorted distinct lengths, and a w
   assert.deepEqual(HASHED_TERMS.lengths, [...new Set(HASHED_TERMS.lengths)].sort((a, b) => a - b));
   assert.equal(new Set(HASHED_TERMS.wordBounded).size, HASHED_TERMS.wordBounded.length);
   assert.ok(HASHED_TERMS.wordBounded.every(digest => HASHED_TERMS.sha256.includes(digest)));
+  const { shipped } = HASHED_TERMS;
+  assert.deepEqual(Object.keys(shipped).sort(), ['allowed', 'lengths', 'sha256', 'wordBounded']);
+  assert.deepEqual(shipped.lengths, [...new Set(shipped.lengths)].sort((a, b) => a - b));
+  assert.ok(shipped.wordBounded.every(digest => shipped.sha256.includes(digest)));
+  assert.ok(shipped.allowed.every(entry => Number.isInteger(entry.length) && /^[a-f0-9]{64}$/.test(entry.sha256)));
+});
+
+test('shipped plugin text naming the operator fails the scan, in any case, as a whole word', t => {
+  const root = fixture(t);
+  const lines = [`${first} replies yes.`, `then ${first.toLowerCase()} replies`, `(${first.toUpperCase()})`,
+    `x${first}`, `${first}kan`, 'publisher: ryoochi0112'];
+  fs.writeFileSync(path.join(root, 'plugins', 'sample', 'land.md'), lines.join('\n'));
+  fs.writeFileSync(path.join(root, '.claude-plugin', 'marketplace.json'), `{ "note": "${first} answers" }\n`);
+  const hits = [
+    { file: '.claude-plugin/marketplace.json', line: 1, term: 'shipped-term#0' },
+    ...[1, 2, 3].map(line => ({ file: 'plugins/sample/land.md', line, term: 'shipped-term#0' })),
+  ];
+  assert.deepEqual(scan(root), hits);
+  const result = run(root);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(result.stdout, formatHits(hits));
+});
+
+test('the manifest author field is the only exempt mention of the operator', t => {
+  const root = fixture(t);
+  const author = `"name": "${first}.ochi"`;
+  fs.writeFileSync(path.join(root, '.claude-plugin', 'marketplace.json'),
+    `{\n  "owner": {\n    ${author}\n  },\n  "maintainer": "${first}.ochi",\n  "name": "${first}"\n}\n`);
+  assert.deepEqual(scan(root), [
+    { file: '.claude-plugin/marketplace.json', line: 5, term: 'shipped-term#0' },
+    { file: '.claude-plugin/marketplace.json', line: 6, term: 'shipped-term#0' },
+  ]);
+});
+
+test('the operator name outside shipped plugin text is not a hit, even with --all', t => {
+  const root = fixture(t);
+  fs.mkdirSync(path.join(root, 'test'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'LICENSE'), `Copyright (c) 2026 ${first}\n`);
+  fs.writeFileSync(path.join(root, 'test', 'fixture.json'), `["${first} approves"]\n`);
+  fs.writeFileSync(path.join(root, 'plugins', 'sample', 'spec.md'), `${first} may overrule\n`);
+  assert.deepEqual(scan(root, { all: true }), [{ file: 'plugins/sample/spec.md', line: 1, term: 'shipped-term#0' }]);
 });
 
 for (const [kind, content] of [
@@ -369,29 +413,13 @@ test('CLI rejects incomplete, duplicate, and unknown options', () => {
 });
 
 test('public allowlist paths of the real repo have no leaks', t => {
-  const entries = fs.readFileSync(path.join(ROOT, 'maintainer/public-tree.allow'), 'utf8')
-    .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
-  const allows = [];
-  const overlay = 'maintainer/public-overlay/';
-  const denies = [overlay];
-  for (const entry of entries) {
-    const denied = entry.startsWith('!');
-    const prefix = denied ? entry.slice(1) : entry;
-    const parts = prefix.replace(/\/$/, '').split('/');
-    if (!prefix || path.posix.isAbsolute(prefix) || prefix.includes('\\')
-      || parts.some(part => !part || part === '.' || part === '..' || part === '.git')) {
-      throw new Error('invalid allowlist path');
-    }
-    (denied ? denies : allows).push(prefix);
-  }
-  assert.ok(allows.length > 0, 'allowlist contains no allowed paths');
-  const matches = (file, prefix) => prefix.endsWith('/') ? file.startsWith(prefix)
-    : file === prefix || file.startsWith(prefix + '/');
   const tracked = spawnSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8' });
   assert.equal(tracked.status, 0, tracked.stderr);
   const trackedFiles = tracked.stdout.split('\0').filter(Boolean);
-  const files = trackedFiles.filter(file => allows.some(prefix => matches(file, prefix))
-    && !denies.some(prefix => matches(file, prefix)));
+  const deletedRun = spawnSync('git', ['-C', ROOT, 'ls-files', '--deleted', '-z'], { encoding: 'utf8' });
+  assert.equal(deletedRun.status, 0, deletedRun.stderr);
+  const deleted = new Set(deletedRun.stdout.split('\0').filter(Boolean));
+  const { files, overlays } = publicFiles(ROOT, trackedFiles.filter(file => !deleted.has(file)));
   assert.ok(files.length > 100, `expected more than 100 public files, kept ${files.length}`);
   t.diagnostic(`kept public allowlist files: ${files.length}`);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-public-leak-scan-'));
@@ -401,16 +429,12 @@ test('public allowlist paths of the real repo have no leaks', t => {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.copyFileSync(path.join(ROOT, relative), destination);
   }
-  const overlaySources = trackedFiles.filter(file => file.startsWith(overlay));
+  const overlaySources = overlays;
   let appliedOverlays = 0;
-  for (const relative of overlaySources) {
-    const target = relative.slice(overlay.length);
-    assert.ok(!target.startsWith(overlay), 'overlay cannot contain its source directory');
-    assert.ok(allows.some(prefix => matches(target, prefix))
-      && !denies.some(prefix => matches(target, prefix)), `overlay target is not allowed: ${target}`);
+  for (const { source, target } of overlaySources) {
     const destination = path.join(scratch, target);
     fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, relative), destination);
+    fs.copyFileSync(path.join(ROOT, source), destination);
     appliedOverlays++;
   }
   if (overlaySources.length > 0) {
@@ -427,4 +451,37 @@ test('real plugin tree has no leaks', () => {
   const result = run(ROOT);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /no hits/);
+});
+
+test('public allowlist scan skips a tracked file deleted from the working tree', t => {
+  const tracked = spawnSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8' });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-deleted-tracked-'));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  for (const relative of tracked.stdout.split('\0').filter(Boolean)) {
+    const source = path.join(ROOT, relative);
+    if (!fs.existsSync(source)) continue;
+    const destination = path.join(scratch, relative);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(source, destination);
+  }
+  const env = {
+    ...process.env,
+    NODE_TEST_CONTEXT: undefined,
+    GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'noreply',
+    GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'noreply',
+  };
+  for (const args of [['init'], ['add', '-A'], ['-c', 'commit.gpgsign=false', 'commit', '-m', 'scratch']]) {
+    const step = spawnSync('git', args, { cwd: scratch, env, encoding: 'utf8' });
+    assert.equal(step.status, 0, step.stdout + step.stderr);
+  }
+  fs.rmSync(path.join(scratch, 'LICENSE'));
+  const nested = spawnSync(process.execPath, ['--test', '--test-reporter=tap',
+    '--test-name-pattern=public allowlist paths of the real repo',
+    'test/maintainer/leak-scan.test.js'], { cwd: scratch, env, encoding: 'utf8' });
+  const output = nested.stdout + nested.stderr;
+  assert.equal(nested.status, 0, output);
+  assert.doesNotMatch(output, /ENOENT/);
+  // A pattern that matches nothing still exits 0, so prove the real test ran and passed.
+  assert.match(nested.stdout, /^\s*ok \d+ - public allowlist paths of the real repo have no leaks$/m, output);
 });

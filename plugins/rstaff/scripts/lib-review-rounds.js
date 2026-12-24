@@ -8,13 +8,13 @@
 const path = require('path');
 const os = require('os');
 const { spawnSync } = require('child_process');
-const { gateGitEnv, shellquote } = require('./lib-gate.js');
 const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
+const { render } = require('./lib-recipes.js');
 const usageRoot = require('./locate.js').locate('rstaff-usage');
 const usage = usageRoot ? require(path.join(usageRoot, 'scripts', 'usage.js')) : null;
 const fs = lib.fs;
 
-const COMMANDS = new Set(['status', 'record', 'reset', 'snapshot', 'checkpoint']);
+const COMMANDS = new Set(['status', 'record', 'reset', 'stepback']);
 const MODES = new Set(['whole', 'task']);
 const VERDICTS = new Set(['pass', 'block']);
 const MEMO_PLACEHOLDERS = Object.freeze({
@@ -28,8 +28,7 @@ const MEMO_FLAGS = Object.freeze({
 const CLI_FLAGS = Object.freeze({
   '--repo': 'repo', '--branch': 'branch', '--mode': 'mode', '--verdict': 'verdict',
   '--p0': 'p0', '--p1': 'p1', '--reason': 'reason', '--home': 'home', '--cwd': 'cwd',
-  '--label': 'label', '--attempt': 'attempt',
-  '--expected-head': 'expectedHead', '--expected-tree': 'expectedTree', '--message-file': 'messageFile',
+  '--label': 'label', '--attempt': 'attempt', '--receipt': 'receipt',
   ...MEMO_FLAGS,
 });
 
@@ -48,7 +47,7 @@ function zeroState(repo, branch) {
 }
 
 // A missing counter is normal on the first review, while a malformed one is a
-// recoverable local-state problem. Both must leave /review usable; silently
+// recoverable local-state problem. Both must leave the review usable; silently
 // swallowing either case would make the breaker look more reliable than it is.
 function read(home, repo, branch) {
   const file = statePath(home, repo, branch);
@@ -135,21 +134,15 @@ function fingerprint(cwd) {
     const index = path.resolve(top, checked(git(top, ['rev-parse', '--git-path', 'index'])));
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-review-index-'));
     const tempIndex = path.join(tempDir, 'index');
-    const indexEnv = { ...gateGitEnv(top, env), GIT_INDEX_FILE: tempIndex };
-    if (fs.existsSync(index)) {
-      // Git re-reads a file whose timestamp is not older than the index. A copy
-      // is newer than the original, which would hide a same-size edit, so date
-      // the copy no later than the original, rounded down to a whole second.
-      const written = Math.floor(fs.statSync(index).mtimeMs / 1000);
-      fs.copyFileSync(index, tempIndex);
-      fs.utimesSync(tempIndex, written, written);
-    }
+    // Leave the path absent for an unborn repo: git rejects a zero-byte index.
+    if (fs.existsSync(index)) fs.copyFileSync(index, tempIndex);
+    const indexEnv = { GIT_INDEX_FILE: tempIndex };
     checked(git(top, ['add', '-A'], indexEnv));
     const wtree = checked(git(top, ['write-tree'], indexEnv));
     if (!/^[0-9a-f]{40}$/.test(wtree)) throw new Error('invalid working-tree hash');
     const status = checked(git(top, ['status', '--porcelain'], { GIT_OPTIONAL_LOCKS: '0' }));
     const dirty = status.split('\n').filter((line) => line.trim()).length;
-    result = { head, tree, wtree, dirty, worktree: fs.realpathSync(top) };
+    result = { head, tree, wtree, dirty };
   } catch (e) {
     failure = e;
   } finally {
@@ -173,7 +166,7 @@ function currency(state, cwd) {
   const result = { round: round.n, verdict: round.verdict, current: null, moved: null };
   const stored = round.tree;
   if (!stored || !stored.wtree) {
-    return { ...result, reason: `round ${round.n} has no tree stamp; re-run /review` };
+    return { ...result, reason: `round ${round.n} has no tree stamp; re-run the review` };
   }
   const now = fingerprint(cwd);
   if (!now) return { ...result, reason: 'cwd is not a git repo' };
@@ -190,7 +183,7 @@ function currency(state, cwd) {
     ? spawnSync('git', ['-C', top.stdout.trim(), 'diff', '--name-only', stored.wtree, now.wtree], { encoding: 'utf8', env })
     : top;
   if (diff.status !== 0) {
-    return { ...result, current, reason: 'stored tree object unavailable; re-run /review' };
+    return { ...result, current, reason: 'stored tree object unavailable; re-run the review' };
   }
   const moved = diff.stdout.split('\n').filter((line) => line.length);
   return { ...result, current, moved, reason: `working tree changed since round ${round.n}` };
@@ -211,96 +204,6 @@ function verdictTag({ mode, label, attempt }) {
   return { label: label.trim(), attempt: n };
 }
 
-function checkpointGit(cwd, args, input) {
-  const env = { ...process.env };
-  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key];
-  const result = spawnSync('git', ['-C', cwd, ...args], { input, env, encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(result.error?.message || result.stderr.trim() || 'git command failed');
-  return result.stdout.trim();
-}
-
-// Check the immutable commit Git proposes to publish, even if a repository
-// hook modified the index after the initial check. Preserve existing hooks.
-function commitWithTreeGuard(cwd, branch, reviewed, message) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-checkpoint-'));
-  try {
-    const original = checkpointGit(cwd, ['rev-parse', '--path-format=absolute', '--git-path', 'hooks']);
-    const hookName = 'reference-transaction';
-    if (fs.existsSync(original)) {
-      for (const name of fs.readdirSync(original)) {
-        const hook = path.join(original, name);
-        const stat = fs.statSync(hook, { throwIfNoEntry: false });
-        if (name === hookName || !stat?.isFile() || !(stat.mode & 0o111)) continue;
-        // Run each hook by its own path: Husky and others find their scripts from $0.
-        fs.writeFileSync(path.join(temp, name), `#!/bin/sh\nexec ${shellquote(hook)} "$@"\n`, { mode: 0o700 });
-      }
-    }
-    const guard = path.join(temp, 'tree-guard.cjs');
-    fs.writeFileSync(guard, `const fs = require('node:fs');
-const { spawnSync } = require('node:child_process');
-const { reviewed, ref, original } = ${JSON.stringify({
-      reviewed, ref: 'refs/heads/' + branch, original: path.join(original, hookName),
-    })};
-const phase = process.argv[2];
-const input = fs.readFileSync(0, 'utf8');
-if (phase === 'prepared') {
-  for (const line of input.trim().split('\\n')) {
-    const [old, next, name] = line.split(' ');
-    if (name !== ref && name !== 'HEAD') continue;
-    const actual = spawnSync('git', ['show', '-s', '--format=%T %P', next], { encoding: 'utf8' });
-    if (old !== reviewed.head || actual.status !== 0
-      || actual.stdout.trim() !== reviewed.wtree + ' ' + reviewed.head) {
-      console.error('rstaff: checkpoint ref update blocked; actual commit differs from reviewed tree or parent');
-      process.exit(1);
-    }
-  }
-}
-if (fs.existsSync(original) && (fs.statSync(original).mode & 0o111)) {
-  const result = spawnSync(original, [phase], { input, stdio: ['pipe', 'inherit', 'inherit'] });
-  process.exit(result.status ?? 1);
-}
-`);
-    fs.writeFileSync(path.join(temp, hookName),
-      `#!/bin/sh\nexec ${shellquote(process.execPath)} ${shellquote(guard)} "$@"\n`, { mode: 0o700, flag: 'wx' });
-    checkpointGit(cwd, ['-c', 'core.hooksPath=' + temp, 'commit', '-F', '-'], message);
-    return checkpointGit(cwd, ['rev-parse', 'HEAD']);
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
-}
-
-function checkpoint(home, repo, branch, { cwd, label, attempt, messageFile }) {
-  if (!cwd || !path.isAbsolute(cwd) || !messageFile) throw new Error('checkpoint requires an absolute --cwd and a --message-file');
-  const tag = verdictTag({ mode: 'task', label, attempt });
-  if (!tag || !tag.label.startsWith(repo + '/') || tag.label.split('/').length !== 3) {
-    throw new Error('checkpoint requires --label repo/feature/task and --attempt');
-  }
-  const reviewed = read(home, repo, branch).rounds.findLast(round => round.mode === 'task' && round.label === tag.label);
-  if (!reviewed || reviewed.attempt !== tag.attempt || reviewed.verdict !== 'pass' || reviewed.p0 !== 0 || reviewed.p1 !== 0) {
-    throw new Error('checkpoint blocked: the latest review for this task and attempt must be an unblocked PASS');
-  }
-  const current = fingerprint(cwd);
-  if (!current || !current.head || !reviewed.tree?.worktree || reviewed.tree.worktree !== current.worktree) {
-    throw new Error('checkpoint blocked: review was not recorded in this worktree');
-  }
-  if (reviewed.snapshotVerified !== true) {
-    throw new Error('checkpoint blocked: review has no verified pre-review snapshot');
-  }
-  if (checkpointGit(cwd, ['symbolic-ref', '--quiet', 'HEAD']) !== 'refs/heads/' + branch
-    || current.head !== reviewed.tree.head || current.wtree !== reviewed.tree.wtree
-    || checkpointGit(cwd, ['write-tree']) !== reviewed.tree.wtree) {
-    throw new Error('checkpoint blocked: branch, HEAD, working tree, or staged tree differs from the reviewed snapshot');
-  }
-  const message = fs.readFileSync(messageFile, 'utf8');
-  const trailers = checkpointGit(cwd, ['interpret-trailers', '--parse'], message).split('\n')
-    .filter(line => /^rstaff-task:/i.test(line));
-  if (trailers.length !== 1 || trailers[0] !== 'rstaff-task: ' + tag.label.slice(repo.length + 1)) {
-    throw new Error('checkpoint message requires exactly one matching rstaff-task trailer');
-  }
-  const commit = commitWithTreeGuard(cwd, branch, reviewed.tree, message);
-  return { commit, tree: reviewed.tree.wtree, worktree: current.worktree };
-}
-
 function record(home, repo, branch, details, options = {}) {
   const { mode, verdict, p0, p1 } = details || {};
   validateRound({ mode, verdict, p0, p1 });
@@ -315,14 +218,10 @@ function record(home, repo, branch, details, options = {}) {
     tag = null;
   }
   const state = read(home, repo, branch);
+  if (mode === 'whole' && stepBackDue(state)) throw new Error(stepBackRefusal(home, repo, branch));
   const round = { n: state.rounds.length + 1, mode, verdict, p0, p1, ts: new Date().toISOString() };
   if (tag) Object.assign(round, tag);
   round.tree = fingerprint(options.cwd || process.cwd());
-  if (options.expectedTree && (!round.tree || round.tree.head !== options.expectedTree.head
-    || round.tree.wtree !== options.expectedTree.wtree)) {
-    throw new Error('review target changed before the verdict could be recorded');
-  }
-  if (mode === 'task' && options.expectedTree) round.snapshotVerified = true;
   state.rounds.push(round);
 
   if (mode === 'whole' && verdict === 'block') state.streak += 1;
@@ -342,6 +241,74 @@ function record(home, repo, branch, details, options = {}) {
     }
   }
   return written;
+}
+
+// A tripped breaker owes a step-back: a figure-it-out decision log (stepback)
+// logged after the last whole round, or a human reset, which clears tripped.
+function stepBackDue(state) {
+  if (!state.tripped) return false;
+  const lastWhole = state.rounds.findLastIndex((round) => round.mode === 'whole');
+  return !state.rounds.slice(lastWhole + 1).some((round) => round.mode === 'stepback');
+}
+
+// The docs name var/audit/<repo> with the raw repo directory name, so the name
+// is a path segment and stepBack refuses anything that is not exactly one.
+function auditDir(home, repo) {
+  return path.join(home, 'var', 'audit', repo);
+}
+
+// figure-it-out logs through pstack's show-me-your-work, whose log starts with
+// this header. The header and one row prove a log was kept, not who kept it.
+const DECISION_LOG_HEADER = 'ts\tphase\tdecision\twhy\tevidence\tresult';
+// A row as log.sh writes it: a UTC timestamp, then the five other cells.
+const isDecisionRow = (line) => {
+  const cells = line.split('\t');
+  return cells.length === 6 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(cells[0]);
+};
+
+// --home makes the printed commands act on this record's state file from any
+// directory; the receipt path is absolute, so stepback needs no --cwd.
+function stepBackRefusal(home, repo, branch) {
+  const skill = render('~/.claude/plugins/cache/*/pstack/*/skills/figure-it-out/SKILL.md');
+  const abs = path.resolve(home);
+  return [
+    `review circuit breaker is tripped on ${repo}/${branch}; nothing was recorded.`,
+    `Step back first: Read ${skill} and follow it, then log its decision trail:`,
+    `  node ${__filename} stepback --repo ${repo} --branch ${branch} --receipt ${auditDir(abs, repo)}/<file>.tsv --home ${abs}`,
+    'Or a human overrides the breaker:',
+    `  node ${__filename} reset --repo ${repo} --branch ${branch} --reason "<why>" --home ${abs}`,
+  ].join('\n');
+}
+
+function stepBack(home, repo, branch, { receipt, cwd = process.cwd() } = {}) {
+  if (!repo || repo === '.' || repo === '..' || repo.includes('/') || repo.includes(path.sep)) {
+    throw new Error(`stepback --repo must be one plain directory name, not ${JSON.stringify(repo)}`);
+  }
+  const state = read(home, repo, branch);
+  if (!state.tripped) throw new Error(`review circuit breaker is not tripped on ${repo}/${branch}; no step-back is due`);
+  if (typeof receipt !== 'string' || !receipt.trim()) throw new Error('stepback requires --receipt <decision log>');
+  let file;
+  let root;
+  try {
+    file = fs.realpathSync(path.resolve(cwd, receipt));
+    root = fs.realpathSync(auditDir(home, repo));
+  } catch (e) {
+    throw new Error(`step-back receipt unavailable: ${e.message}`);
+  }
+  const stat = fs.statSync(file);
+  if (!file.startsWith(root + path.sep) || !stat.isFile()) {
+    throw new Error(`step-back receipt must be a file under ${root}: ${receipt}`);
+  }
+  const lastWhole = state.rounds.findLast((round) => round.mode === 'whole');
+  if (lastWhole && stat.mtimeMs < Date.parse(lastWhole.ts)) {
+    throw new Error(`step-back receipt ${file} predates round ${lastWhole.n}; log the step-back for this trip`);
+  }
+  const [header, ...rows] = fs.readFileSync(file, 'utf8').split('\n');
+  if (header !== DECISION_LOG_HEADER || !rows.some(isDecisionRow)) {
+    throw new Error(`step-back receipt ${file} is not a decision log: it needs the show-me-your-work header (${DECISION_LOG_HEADER.split('\t').join(' ')}) and at least one row that log.sh wrote (a UTC timestamp and six cells)`);
+  }
+  state.rounds.push({ n: state.rounds.length + 1, mode: 'stepback', receipt: file, ts: new Date().toISOString() });
+  return write(state, home, repo, branch);
 }
 
 function reset(home, repo, branch, options) {
@@ -386,8 +353,8 @@ function memo(state, options) {
   }
   lines.push(
     'Options:',
-    '  A. /replan — re-derive the plan from the spec + receipts (recommended)',
-    `  B. Continue round ${nextRound} as-is (override; resets nothing)`,
+    '  A. /pstack:figure-it-out — step back and re-derive the plan from the spec + receipts, then log its decision trail with stepback --receipt (recommended)',
+    `  B. Override: a human runs reset with --reason, which clears the streak and allows round ${nextRound}`,
     '  C. Descope: accept the listed P1s as backlog tickets and ship the P0 fix only',
   );
   return lines.join('\n');
@@ -447,23 +414,17 @@ function cliCount(value, name) {
 if (require.main === module) {
   try {
     const opts = parseArgs(process.argv.slice(2));
-    if (!COMMANDS.has(opts.command) || (opts.command !== 'snapshot' && (!opts.repo || !opts.branch))) {
-      throw new Error('usage: lib-review-rounds.js <status|record|reset|snapshot|checkpoint> [--repo <r> --branch <b>] [--cwd <dir>] [options]');
+    if (!COMMANDS.has(opts.command) || !opts.repo || !opts.branch) {
+      throw new Error('usage: lib-review-rounds.js <status|record|reset|stepback> --repo <r> --branch <b> [--cwd <dir>] [options]');
     }
     const home = opts.home || lib.resolveHome(process.cwd());
     const memoOptions = Object.fromEntries(
       Object.keys(MEMO_PLACEHOLDERS).map((field) => [field, opts[field]]),
     );
     let state;
-    if (opts.command === 'snapshot') {
-      if (!opts.cwd || !path.isAbsolute(opts.cwd)) throw new Error('snapshot requires an absolute --cwd');
-      state = fingerprint(opts.cwd);
-      if (!state?.head) throw new Error('snapshot requires a worktree with a committed HEAD');
-    } else if (opts.command === 'checkpoint') {
-      state = checkpoint(home, opts.repo, opts.branch, opts);
-    } else if (opts.command === 'status') {
+    if (opts.command === 'status') {
       state = read(home, opts.repo, opts.branch);
-      state = { ...state, reviewed: currency(state, opts.cwd || process.cwd()) };
+      state = { ...state, reviewed: currency(state, opts.cwd || process.cwd()), stepBackDue: stepBackDue(state) };
     } else if (opts.command === 'record') {
       if (opts.mode === undefined || opts.verdict === undefined) {
         throw new Error('record requires --mode whole|task and --verdict pass|block');
@@ -476,15 +437,9 @@ if (require.main === module) {
         label: opts.label,
         attempt: opts.attempt,
       };
-      let expectedTree;
-      if (opts.expectedHead !== undefined || opts.expectedTree !== undefined) {
-        if (!opts.cwd || !path.isAbsolute(opts.cwd) || !/^[0-9a-f]{40}$/.test(opts.expectedHead)
-          || !/^[0-9a-f]{40}$/.test(opts.expectedTree)) {
-          throw new Error('expected snapshot requires absolute --cwd, --expected-head, and --expected-tree');
-        }
-        expectedTree = { head: opts.expectedHead, wtree: opts.expectedTree };
-      }
-      state = record(home, opts.repo, opts.branch, details, { cwd: opts.cwd || process.cwd(), expectedTree, lenientTag: true });
+      state = record(home, opts.repo, opts.branch, details, { cwd: opts.cwd || process.cwd(), lenientTag: true });
+    } else if (opts.command === 'stepback') {
+      state = stepBack(home, opts.repo, opts.branch, { receipt: opts.receipt, cwd: opts.cwd || process.cwd() });
     } else {
       state = reset(home, opts.repo, opts.branch, { reason: opts.reason });
     }
@@ -528,9 +483,9 @@ module.exports = {
   statePath,
   read,
   record,
-  checkpoint,
-  commitWithTreeGuard,
   reset,
+  stepBack,
+  stepBackDue,
   memo,
   memoObligation,
   parseArgs,

@@ -219,7 +219,7 @@ function denialMessage(skill, inspection) {
     ? 'it is a measured oversized built-in whose body is not resolvable on disk'
     : `its ${inspection.size}-byte body meets the ${THRESHOLD_BYTES}-byte limit`;
   return `Blocked oversized skill "${skill}" in the coordinator because ${measured}. `
-    + `Use the delegation escape from session-hygiene.md: Agent(general-purpose, `
+    + `Load it in a subagent instead: Agent(general-purpose, `
     + `"load ${skill}, answer the question, return ≤2K of facts") so the body loads outside `
     + 'the coordinator. This denial happens only once for this skill in this session.';
 }

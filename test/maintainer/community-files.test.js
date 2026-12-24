@@ -6,6 +6,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../..');
+const { FORBIDDEN_CONTENT } = require(path.join(ROOT, 'maintainer', 'community-content.js'));
 const TOP_LEVEL_FILES = [
   'LICENSE',
   'CONTRIBUTING.md',
@@ -15,7 +16,6 @@ const TOP_LEVEL_FILES = [
 ];
 const PULL_REQUEST_TEMPLATE = '.github/PULL_REQUEST_TEMPLATE.md';
 const ISSUE_TEMPLATE_DIRECTORY = '.github/ISSUE_TEMPLATE';
-const FORBIDDEN_CONTENT = /backlog\/|profiles\/|specs\/|docs\/research|HANDOFF|LEARNINGS/;
 
 function issueTemplateFiles(directory = path.join(ROOT, ISSUE_TEMPLATE_DIRECTORY)) {
   if (!fs.existsSync(directory)) return [];
@@ -105,4 +105,29 @@ test('CHANGELOG.md starts its release history with a dated semantic version', ()
   const firstReleaseHeading = contents.split(/\r?\n/).find(line => /^## \[/.test(line));
   assert.ok(firstReleaseHeading, `${relativePath} must contain a release heading`);
   assert.match(firstReleaseHeading, /^## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}$/);
+});
+
+test('SECURITY.md keeps a Reporting a vulnerability section with a private advisory route', () => {
+  const lines = fs.readFileSync(path.join(ROOT, 'SECURITY.md'), 'utf8').split(/\r?\n/);
+  const start = lines.findIndex(line => line.trim() === '## Reporting a vulnerability');
+  assert.ok(start >= 0, 'SECURITY.md must contain a "## Reporting a vulnerability" heading');
+
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex(line => line.startsWith('## '));
+  const body = (end === -1 ? rest : rest.slice(0, end)).join('\n');
+  assert.ok(body.trim().length > 0, 'the Reporting a vulnerability section must not be empty');
+  assert.ok(body.includes('private GitHub security advisory'), 'section must name the private GitHub security advisory route');
+  assert.ok(body.includes('public issues'), 'section must say not to report in public issues');
+});
+
+test('CONTRIBUTING.md names make verify as the done signal', () => {
+  const contents = fs.readFileSync(path.join(ROOT, 'CONTRIBUTING.md'), 'utf8');
+  assert.ok(contents.includes('make verify'), 'CONTRIBUTING.md must name `make verify`');
+});
+
+test('LICENSE starts with the MIT License header', () => {
+  const lines = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8').split(/\r?\n/);
+  assert.strictEqual(lines[0], 'MIT License');
+  const second = lines.slice(1).find(line => line.trim() !== '');
+  assert.ok(second && second.startsWith('Copyright (c)'), 'LICENSE must follow the header with a Copyright (c) line');
 });

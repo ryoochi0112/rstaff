@@ -6,7 +6,7 @@ rstaff is a **virtual engineering team**, shipped as one repo with two parts:
    role commands, on-demand subagents, methodology skills, and the always-on
    memory + security hooks. This is company-agnostic and shareable.
 2. **Control repo** — this directory, marked by `rstaff.json`. Holds the operator
-   state the loop reads via `$RSTAFF_HOME`: product profiles and gitignored
+   state the hooks and commands read via `$RSTAFF_HOME`: product profiles and gitignored
    working state. None of it is company-specific.
 
 > Company/product **strategy** used to live here too. It was split into a separate
@@ -28,48 +28,82 @@ rstaff/
     scripts/                           # collectors (health, cockpit, usage) +
                                         #   delegate.js (delegation + usage capture)
     rules/                             # always-follow conventions
-    commands/                          # role commands (/spec /plan /build … /land)
-    agents/                            # on-demand subagents (implementer, reviewer, …)
-    skills/                            # rstaff-SPECIFIC methodology skills (parallel-build,
-                                        #   grilling, experiment set); generic disciplines are
+    commands/                          # role commands (/spec /qa … /land)
+    agents/                            # on-demand subagents (eval-runner, critic, …)
+    skills/                            # rstaff-SPECIFIC methodology skills (grilling,
+                                        #   experiment set); generic disciplines are
                                         #   delegated to the superpowers peer plugin
-                                        #   (rules/superpowers-precedence.md)
+                                        #   (rules/superpowers-precedence.md); engineering
+                                        #   tasks to pstack (rules/pstack-precedence.md)
     templates/                         # Makefile.sample (the verify contract)
-  plugins/<owner>/evals/<name>-{trigger,compliance}/<case>/case.yaml # skill behavior eval suites (7-skill roster)
+  plugins/<owner>/evals/<name>-{trigger,compliance}/<case>/case.yaml # skill behavior eval suites (8-skill roster)
   profiles/<repo>.md                   # product profiles (verify/run/QA per repo) — tracked
-  backlog/<repo>.md                    # per-repo ticket store — tracked
-  var/                                 # gitignored: sessions/, dispatch/, specs/,
+  var/store/                           # the live store, never committed; ignored, but a
+                                        #   commit old enough does not ignore var/
+    backlog/<repo>.md                  # per-repo ticket store
+    roadmaps/<repo>.md                 # per-repo roadmap (goal, steps, scores, pri rule)
+    .migrated                          # migrate-store marker (source commit + time); on the
+                                        #   first run, written just after <git dir>/rstaff-store-migrated
+  backlog/<repo>.md                    # frozen legacy copy, still tracked; nothing reads it
+                                        #   (lib-backlog.js migrate-store copied it into var/store/)
+  var/                                 # gitignored: sessions/, specs/, audit/,
                                         #   experiments/<repo>/<slug>.md (experiment
-                                        #   records), review-rounds/, codex-home/
-                                        #   (delegate's own CODEX_HOME), usage.jsonl, cache, .STOP
-  specs/                               # rstaff's OWN specs + ledgers — tracked
+                                        #   records), research/<repo>/ (/research
+                                        #   reports), review-rounds/, codex-home/
+                                        #   (delegate's own CODEX_HOME), usage.jsonl, cache
+  specs/                               # rstaff's OWN specs — tracked
                                         #   (product-repo specs go to var/specs/)
   Makefile  install/  docs/  test/  THIRD_PARTY.md
 ```
-Review rounds in `var/review-rounds/` stamp the reviewed tree; `/ship` and `/land` check that it is current.
+Review rounds in `var/review-rounds/` stamp the reviewed tree; `/land` checks that it is current.
 The backlog parser and validator, `plugins/rstaff/scripts/lib-backlog.js`, live in
-core so the completion gate and PM tools use the same implementation.
+core so every plugin uses the same implementation.
 The notebook gate, `plugins/rstaff/scripts/nbgate.js`, also lives in core: the
 `rstaff:nbgate` verify alias runs it, and `rstaff-ds` (analysis review) relies on it as the done signal.
 
 ## The memory spine
-Always-on hooks (`plugins/rstaff/hooks/`, `plugins/rstaff-usage/hooks/`), clean-room adaptations of ECC's patterns:
+Always-on hooks (`plugins/rstaff/hooks/`, `plugins/rstaff-usage/hooks/`, `plugins/rstaff-backlog/hooks/`, `plugins/rstaff-engineer/hooks/`), clean-room adaptations of ECC's patterns:
 
 - **SessionStart → `session-start.js`** injects the repo's **product profile**
   (verify/run/QA commands) as additional context (profile injection only; there are no checkpoints). It also runs a non-blocking
   **credential preflight**: warns when a dev token in the profile's `## credentials`
   section (metadata only — persona / refresh / optional `expires:`, never the value)
   is past/near expiry. No company strategy.
+- **SessionStart and a prompt saying "merged" → `steward.js`** (rstaff-backlog) runs
+  `scripts/lib-steward-pass.js` in a managed repo: PRs merged into the repo's default
+  branch since the last pass whose body has a `Closes <ID>` line close that ticket
+  (a stacked PR merged into its parent's branch does not; PR URL as receipt; a repo's first
+  pass looks back 7 days), and `lib-roadmap apply` re-sets pri. Nothing is committed:
+  each edit is checked against the hash of the text it was planned on (a file another
+  session wrote meanwhile is skipped and named) and journaled in
+  `var/steward/journal.jsonl`; the summary names the journal id that
+  `lib-journal.js undo <id>` reverts. Under another pass's lock (`var/steward/lock`) it
+  only reads. The user sees ≤3 lines as `systemMessage`: what
+  changed, then the current roadmap step's next ready tickets with their staffed skill.
+  `gh` gets 4 s; no model calls; judgment work stays in the backlog-steward skill.
 - The frozen review contract has reviewers read the profile's `## configuration facts` section for repo-specific reachability after SessionStart injects the profile.
 - **PreToolUse(Bash) → `guard-bash.js`** denies `--no-verify`/hook-bypass as a policy guard (not a security boundary; see `SECURITY.md`); *asks*
   before clearly destructive commands.
+- **PreToolUse(Bash) → `store-snapshot.js`** copies a changed `var/store/` into `<git dir>/rstaff-store-snapshots/`
+  (newest 30 generations kept) before each Bash call, so a lost store can be copied back; it decides nothing and fails open.
 - **PreToolUse(Skill) → `guard-skill.js`** denies oversized skill bodies in the
   coordinator, once per (session, skill) — enforcing since 2026-08-22, when a
   live coordinator probe confirmed no `agent_id`. It can only see model invocations of
   the `Skill` tool: it cannot see `/skill-name` typed by a human, and it silently
   does not fire when the main thread was started with `claude --agent <name>`.
-- **PreToolUse(Write|Edit|Bash) + UserPromptSubmit → `secret-scan.js`** blocks known
+- **UserPromptSubmit + PreToolUse(Skill, Write|Edit|MultiEdit|NotebookEdit|Bash) → `guard-research.js`**
+  (rstaff-engineer) keeps a `/rstaff-engineer:research` run inside its run directory. A `/research`
+  prompt or the research Skill writes a per-session marker in the OS tmp dir. From then until the
+  session ends, write tools outside `$CTRL/var/research/<repo>/` are denied (a path with `..` is
+  denied as given; symlinks on its existing part are resolved), and Bash runs only the exact commands
+  of `/research` step 2. Nothing disarms it. The marker is keyed by `session_id`, which every event
+  of the session carries, so it covers the coordinator and every subagent, nested or resumed.
+  Arming again in the same session moves the guard to the newest run's directory.
+- **PreToolUse(Write|Edit|MultiEdit|Bash) + UserPromptSubmit → `secret-scan.js`** blocks known
   secret formats from being written, run, or sent.
+- **UserPromptSubmit → `route.js`** names the one recipe row that fits the prompt
+  (word weights learned from `route-corpus.tsv`; no model call; silent when nothing fits,
+  never blocks). `RSTAFF_ROUTER=off` turns it off.
 
 ### Two delivery paths (and why it matters which one a guard is on)
 Guards reach a machine two ways, with **opposite freshness semantics**. The
@@ -89,6 +123,16 @@ The cache is keyed by **version**, so a same-version edit is never picked up —
 hooks you wrote sit unused. `session-start.js` therefore announces install drift
 every session (`maintainer/lib-install.js`), and `/rstaff:health` reports it as
 `installed copy current`.
+
+**When a policy blocks plugin hooks.** A managed `allowManagedHooksOnly` stops every
+plugin hook, so no rstaff guard runs. Some organizations' managed hooks run the hooks in
+`settings.json`. There, one entry per event calls `plugins/rstaff/scripts/hook-bridge.js`,
+which runs what the installed rstaff plugins' `hooks.json` files declare for that event. The entry
+finds the installed copy through the plugin registry (it needs `jq`) and lists no tools, so a version bump needs no edit
+unless it adds a new event, which health then reports.
+`/rstaff:health` reports the policy as `hook policy`; `hook-bridge.js check` prints the block
+to add. The human adds it; nothing in rstaff writes hooks into settings. An event the
+managed hook does not forward stays off.
 
 Two traps this creates, both now mechanically closed:
 - **`.git/hooks` is untracked**, so a fresh clone has *no* worktree-delivered
@@ -110,24 +154,41 @@ profiles from here. If no control repo is found, hooks warn loudly
 (silent memory loss was v1's failure mode) unless `RSTAFF_QUIET=1`.
 
 ## Backlog: the layer above a feature
-`backlog/<repo>.md` is the tracked ticket store. Tickets sit **above** a feature:
+`var/store/backlog/<repo>.md` is the ticket store, a gitignored local file. Tickets sit **above** a feature:
 `/interview` can file several falsifiable tickets with different routes, and a
 selected ticket can later become a feature through `/spec`. The feature's spec
-and task ledger remain below that layer in
-`var/specs/<repo>/<slug>.{md,tasks.md}`. A ticket may point at a ledger; it never
-becomes one.
+remains below that layer in `var/specs/<repo>/<slug>.md`.
+
+`var/store/roadmaps/<repo>.md` orders that backlog. The `backlog-steward` skill (rstaff-backlog)
+asks the repo goal once, scores each ticket (feature or engineering, impact, effort,
+unblocks), places the tickets in steps with ready tickets in the current one, and sets each pri from the file's pri rule through
+`scripts/lib-roadmap.js`, which calls lib-backlog's `set`. The current step is the
+first step with a ticket that is not done or wontfix. `/rstaff-backlog:cockpit`
+ranks a repo with a roadmap by that order, current step first, unless `check`
+finds a problem in it.
+
+The same skill prunes the backlogs through `scripts/lib-prune.js`. Every close needs
+one of four receipts: the URL of a PR merged into the repo's default branch (a stacked
+PR merged into its parent's branch is refused), `repo retired <date>`, `duplicate of <ID>`, or
+`no roadmap step since <date>`. The helper refuses any other resolution and closes
+through lib-backlog's `close`. Stale means open or blocked, in no roadmap step, and
+untouched by a person for the roadmap's `stale-after` days: the ticket's
+`- touched:` date (written by `lib-backlog close|set` and by an undo, never by a
+steward write), else its `filed` date, but never before the roadmap's `- since:`
+date, which `lib-roadmap write` stamps on the first write and keeps after, nor before
+the day the ticket last left a roadmap step: `write` records that day for each live
+ticket the draft drops in a `- off-roadmap: <ID> <date>, ...` header. A `- repo-status: <active|parked|retired>, <date>`
+header stores the one-time answer for an idle repo. Every steward edit is journaled
+under one id per run; `lib-journal.js undo <id>` restores each ticket or roadmap
+that still holds what the steward wrote.
 
 ## The `make verify` contract
 Every target repo defines a single `make verify` that runs typecheck + lint +
 tests + "no stray diff". It is the **only** signal that a code change is done.
-`/build` implements against it; `/review` (fresh context) checks against it;
-`/ship` refuses to cut a PR if it fails. Verify resolution checks the product
-profile first, then `Makefile`'s `verify` target. As a third rule, when neither
-exists, the core completion gate runs the PM validator,
-`node '<core>/scripts/lib-backlog.js' validate`, if the control repo has
-`rstaff.json`, the control repo's real path is the Git top level, and Git ignores
-`var/gate/`; otherwise the PM fallback is inactive. A starter `Makefile` is generated by
-`/plan`/`/build` from `plugins/rstaff/templates/Makefile.sample` when a repo lacks one.
+The engineering task (under pstack) implements against it; `/rstaff-engineer:review`
+runs it and a fresh-context `pstack:interrogate` review that tries to break the change; a pstack run opens no PR while it fails. No hook enforces it at
+stop time. The product profile names the verify command; `make verify` is the
+default. A starter `Makefile` is at `plugins/rstaff/templates/Makefile.sample`.
 A repo without `make` declares its verify command in its product profile.
 
 ### Structural skill lint
@@ -139,21 +200,26 @@ edit the pinned allowlist in `lib-skill-lint.js` — never loosen a check or
 regex to make a violation disappear.
 
 The control repo's skill-eval layer stores `plugins/<owner>/evals/<name>-{trigger,compliance}/<case>/case.yaml`
-for the 7-skill roster. `claude plugin eval plugins/<owner>` grades the repo plugin tree by
+for the 8-skill roster. `claude plugin eval plugins/<owner>` grades the repo plugin tree by
 default, but it cannot load plugin dependencies, so it disables every sub-plugin. `make evals`
 therefore runs the full sweep on a dependency-free copy of each plugin under `var/evals/tmp/`
 and removes the copy afterwards. Results land in `var/evals/<plugin>/<ts>/`. The knobs are
 `SKILL=<name>` (scopes one skill), `CASE=<glob>` (replaces the default case glob; needs
-`SKILL`), `RUNS=<n>` (runs per case), and `KEEP_TEMP=<any non-empty value>` (keeps the copy,
-even for `0`). The dependency skills (rstaff core, rstaff-pm, superpowers) are absent from this
-sandbox, so trigger scores do not reflect competition from those skills. A backlog ticket tracks loading them. `/ship` has a skill-diff gate for touched skills. Native
+`SKILL`), `RUNS=<n>` (runs per case), `KEEP_TEMP=<any non-empty value>` (keeps the copy,
+even for `0`), and `COMPETITORS=off`. Trigger cases run in their own pass, beside the competitor
+set a real install has: every plugin in the marketplace (from this tree) plus every peer any
+manifest lists in `dependencies` (from the Claude plugin cache), minus the plugin under test.
+The runner copies each competitor into the plugin copy and lists it in the case's `plugins`;
+a peer missing from the cache fails the run before any agent starts. Each Skill grader's
+explanation ends with the run's first Skill call, so a lost trigger names the winner.
+Compliance cases run in a second pass with the plugin under test only. Before a PR opens, `make evals-changed` runs the suites of the skills the branch touches, plus each eval case the branch touches or whose prompt invokes a touched command. Native
 migration is tracked in the backlog.
 
 ## Evaluating agent output (`/eval`)
 `make verify` gates *code*; **`/eval`** gates a product's **agent output**. It runs that
 repo's own eval harness (via its profile) and scores the results in a fresh `eval-runner`
 subagent — deterministic checks + a grounded LLM judge, per-dimension `minScore`. Same
-writer ≠ judge discipline as `/review`, applied to the behaviour artifact instead of the
+writer ≠ judge discipline as the `pstack:interrogate` review, applied to the behaviour artifact instead of the
 diff; rstaff stays thin (no eval engine here — it drives the product repo's harness).
 Discipline: `plugins/rstaff-ai/rules/evaluation.md`.
 
@@ -168,36 +234,33 @@ fresh-context ACCEPT|REJECT|INCONCLUSIVE|INVALID-HARNESS decision; agent behavio
 Deterministic Node collectors under `plugins/*/scripts/` (zero-dep, `require`
 `hooks/lib.js`) recompute a dashboard rather than trusting hand-edited state:
 - **`lib-state.js`** — parses the control repo's engineering state: managed repos
-  (from `profiles/*.md`) and active `/dispatch` runs (from `var/dispatch/*`).
+  (from `profiles/*.md`) and any legacy run-status files under `var/dispatch/*`.
 - **`cockpit.js`** — `/cockpit`'s read-only dashboard: a ranked "What to work on
-  next" queue from `backlog/*.md`, active dispatch runs, captured
+  next" queue from `var/store/backlog/*.md`, captured
   Claude/delegated token use, managed repos with open PRs + last CI + last commit
   (`gh`, degrades gracefully), and the existing attention heuristic.
   `--write` caches `var/cockpit-latest.md`.
 - **`usage.js`** — `/usage`'s deterministic token rollup from
   `var/usage.jsonl`, grouped by adapter, model, and role. It deduplicates stable
   session IDs, rotates the active log at 10 MiB, and caches unchanged summaries.
-- **`route.js`** — resolves each ledger task's writer/reviewer/model from
-  `risk`, `impl`, and `reviewer`, then persists the exact route before spawning.
+- **`route.js`** — the delegation layer's model/tier tables (`delegate.js` and
+  `/rstaff:health` read them).
 - **`health.js`** — `/rstaff:health` wiring self-diagnosis (plugin registered/enabled,
   `RSTAFF_HOME` valid, hooks actually fired via the liveness marker, profiles, gh).
 
-## Parallel build
-`/plan` writes the spec + a **task ledger** to the control repo — never the product
-repo (`$RSTAFF_HOME/var/specs/<repo>/<slug>.{md,tasks.md}`); `/build` detects the
-ledger and runs **dispatcher mode** — a fresh `implementer` subagent per task, a fresh
-`reviewer` in **task mode** (two verdicts: spec + quality), then one checkpoint commit
-per task (code only, tagged `rstaff-task: <slug>/<id>`). `/dispatch <slug> …` fans this
-across features, one `git worktree` + branch + `feature-runner` each, so several
-features progress in parallel. Runners keep `var/dispatch/<repo>/<slug>.md` status
-files (read by `/cockpit`) and stop at `ready_for_review` — humans `/review → /ship →
-/land`. Resume reads the ledger from the control repo and reconciles it against the
-branch's `rstaff-task` tags, so a crash never re-runs a committed task. Methodology +
-formats live in `plugins/rstaff-engineer/skills/parallel-build/`. Rails map onto loop-operator's
-(`docs/AUTONOMY.md`).
+## Engineering: the pstack peer plugin
+rstaff ships no engineering loop. A human starts a non-trivial task with
+`/pstack:poteto-mode` (the `pstack` peer plugin, `pstack@cursor-plugins`), and the
+superpowers disciplines apply inside it. rstaff sets the limits in
+`plugins/rstaff-engineer/rules/pstack-precedence.md`: merge, deploy and publish stay
+with the human; the profile's verify command is part of the exit predicate and runs
+once on the committed head before the PR; decision logs go to
+`$RSTAFF_HOME/var/audit/<repo>/<slug>.tsv`; the security hooks stay on; the writer
+never judges its own change.
 
-The review circuit breaker is `plugins/rstaff-engineer/rules/loop-brakes.md`; the `/replan`
-step-back is `plugins/rstaff-engineer/commands/replan.md`.
+The review circuit breaker is `plugins/rstaff-engineer/rules/loop-brakes.md`, and
+`/rstaff-engineer:review` records every round against it; the
+step-back it recommends is `/pstack:figure-it-out`.
 
 ## Model-agnostic delegation
 `plugins/rstaff-delegation/scripts/delegate.js` is the zero-dep delegation core (mirrors
@@ -206,30 +269,15 @@ flags: an adapter registry (`codex`, `gemini`; open to more later), pure
 argv-builder + output-normalizer functions, an availability probe, a sandbox
 guard (refuses `danger-full-access`), and a Node-side timeout-wrapped runner
 (`spawnSync({timeout})`, which kills a hung CLI without depending on a
-`timeout` binary). Two entry points call through it instead of duplicating
+`timeout` binary). These entry points call through it instead of duplicating
 CLI wiring:
-- **`/consult <model> [plan|diff|review|"question"]`** — a read-only,
-  cross-model **advisor**. `/codex` is now a thin alias for `/consult codex`.
-  Claude reconciles AGREE/DIVERGE; the external model gets no vote.
 - **`/write <what> [--to <path> | --notion <parent>]`** — Claude gathers a brief
   for a human-read document, then `delegate.js gemini draft` produces the prose;
   Claude writes the file you choose today, only after approval. Notion page
   creation lands once a Notion MCP is wired.
-- **`/dispatch … --impl <backend>`** / **`/build … --impl <backend>`** — the
-  **executor**: a non-Claude model implements one ledger task in its own
-  working tree (`delegate.js <adapter> execute`). **codex** is mechanically
-  sandboxed to `workspace-write` there (`-s workspace-write -C <worktree>` — a
-  `git worktree` under `/dispatch`, the repo root under `/build`'s dispatcher
-  mode). It then
-  hands off to the persisted independent review gate, `make verify`, and a
-  checkpoint commit. Implementation
-  remains explicit; review is mechanically resolved from task risk and writer.
 
-Both gates — fresh-context review and `make verify` — are model-agnostic and
-mechanically enforced, so writer ≠ reviewer is *strengthened* when an external
-model writes: a different model authored the diff, so Claude's review is a
-genuinely independent check, not a differently-prompted pass by the model that
-wrote the code.
+The fresh-context review is model-agnostic, so writer ≠ reviewer holds whichever
+model wrote the diff.
 
 Codex adapters run with `--json`. `delegate.js` normalizes the final message,
 thread id, and accumulated `turn.completed.usage`; every run is logged
@@ -243,35 +291,37 @@ rstaff is designed to run **alongside** [obra/superpowers](https://github.com/ob
 not to replace it. superpowers owns the generic *how-to-think* disciplines
 (`superpowers:test-driven-development`, `superpowers:systematic-debugging`,
 `superpowers:verification-before-completion`, `superpowers:brainstorming`, …);
-rstaff owns the *loop* (role commands, mechanical gates, control-repo state,
-delegation, eval/experiment). v0.8.0 removed rstaff's vendored copies of the two
+rstaff owns the role commands, the security hooks, control-repo state,
+delegation, and eval/experiment. v0.8.0 removed rstaff's vendored copies of the two
 overlapping disciplines so the plugins compose instead of shadowing each other.
 The composition contract — discipline resolution, degraded mode when superpowers
 is absent, and the precedence rule that keeps superpowers' artifact paths
 (`docs/superpowers/**`, `.superpowers/sdd/**`) out of product repos — is
 `plugins/rstaff-engineer/rules/superpowers-precedence.md`. `/rstaff:health` reports the pairing (WARN when missing).
-Subagents without the Skill tool (implementer, reviewer) carry the discipline
+Subagents without the Skill tool carry the discipline
 essence inline in their agent prompts instead.
 
-## Status (v0.13.8)
+## Peer plugin: pstack
+[pstack](https://github.com/cursor/plugins/tree/main/pstack) (`pstack@cursor-plugins`)
+is a required peer of `rstaff-engineer`. It drives engineering tasks; see
+"Engineering: the pstack peer plugin" above.
+
+## Status (v0.20.14)
 - **Foundation:** ✅ manifests, owned CLAUDE.md/AGENTS.md, memory + security hooks,
   rules, `rstaff.json` control-repo marker, install manifest, docs.
 - **Peer-plugin seam:** ✅ generic disciplines delegated to superpowers
   (`rules/superpowers-precedence.md`), vendored TDD/systematic-debugging skills removed,
   `/rstaff:health` pairing check.
-- **Coding chain:** ✅ `/interview /spec /plan /build /review /replan /secaudit /qa /eval /doc /write /ship /land /research
-  /consult` (`/codex` alias), the read-only `reviewer` + `eval-runner` subagents, the `make verify` contract.
+- **Engineering:** ✅ driven by the pstack peer plugin (`/pstack:poteto-mode`); rstaff's own
+  loop, runner and completion gate were removed in 0.14.0.
+- **Role commands:** ✅ `/interview /spec /review /secaudit /qa /eval /doc /write /land /research`,
+  the read-only `eval-runner` subagent, the `make verify` contract.
+  `/rstaff-engineer:review` runs `pstack:interrogate` in a fresh context and records the round.
 - **Experiment gate:** ✅ `/experiment` — pre-registered, harness-certified causal
   comparison via the `experiment-analyst` subagent; agent behaviour
   (`behaviour-classifier`) is one adapter, not the engine.
-- **Maintenance factory:** ✅ `/batch` (L1→L2→L3) + `loop-operator` subagent with
-  hard rails. See `docs/AUTONOMY.md`.
 - **Eng cockpit:** ✅ activation (`--install`) + `/rstaff:health`; `/cockpit` from ground truth.
-- **Product intake:** ✅ `/interview` files falsifiable tickets into the tracked
-  `backlog/`; `/cockpit` ranks them and SessionStart pushes only a one-line count.
-- **Parallel build:** ✅ task ledgers, worktrees, two-verdict gates, resume-after-crash.
-- **Bare runner (week 1 of the autonomy redesign):** ✅ `bin/rstaff run <repo> <ticket>` — a headless
-  `claude -p` worker in a fresh worktree, the runner's own verify + job checks with receipts, a fresh read-only
-  referee, a draft PR; stops on `var/.STOP` (also while a worker runs: the model process is ended at once) or a cap. `bin/rstaff job <repo> <ticket>` writes the job first: a read-only author turns the backlog ticket into `job.md`, then a pre-flight runs its checks on untouched main and lists files coupled to the allowed paths. Code in `plugins/rstaff-engineer/scripts/runner/`.
+- **Product intake:** ✅ `/interview` files falsifiable tickets into the local
+  `var/store/backlog/`; `/cockpit` ranks them and SessionStart pushes only a one-line count.
 - **Strategy split:** ✅ company strategy + the Chief-of-Staff loop moved to the
   separate strategy repo (2026-07-03).

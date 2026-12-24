@@ -1,5 +1,5 @@
 ---
-description: Experimenter — run any agent/model/prompt/tool change through a controlled, pre-registered, harness-certified experiment to a causal ship/no-ship verdict. Governs the causal comparison and the decision; the actual measurement is delegated to a per-repo ADAPTER (rubric-judged /rstaff-ai:eval, model-compare, …). Sibling of /rstaff-ai:eval, /rstaff:review — writer≠judge enforced via a fresh adjudicator.
+description: Experimenter — run any agent/model/prompt/tool change through a controlled, pre-registered, harness-certified experiment to a causal ship/no-ship verdict. Governs the causal comparison and the decision; the actual measurement is delegated to a per-repo ADAPTER (rubric-judged /rstaff-ai:eval, model-compare, …). Sibling of /rstaff-ai:eval, pstack:interrogate — writer≠judge enforced via a fresh adjudicator.
 argument-hint: [repo] --hypothesis "<claim>" [--explore|--confirm] [--adapter eval|model-compare|…] [--case Y] [--repeat N]
 allowed-tools: Bash, Read, Grep, Glob, Task
 ---
@@ -119,7 +119,7 @@ confirmation artifacts and the certificate.
 8. **Adjudicate independently.** Delegate to the `rstaff-ai:experiment-analyst` subagent (Task
    tool, `subagent_type: rstaff-ai:experiment-analyst`) in a **fresh context**. Pass it the frozen
    ticket, the harness certificate, and both arms' evidence. Do **NOT** judge the result
-   yourself in this session — writer ≠ judge, the experiment-level analog of `/rstaff:review`.
+   yourself in this session — writer ≠ judge, the experiment-level analog of the `pstack:interrogate` review.
    For the bundled adapter pass only the record path, certificate path, and
    `grades.json` path to that fresh analyst context.
 

@@ -1,7 +1,7 @@
 {
   "name": "rstaff-engineer",
-  "version": "0.13.8",
-  "description": "Engineering workflow commands, parallel delivery skills, and implementation conventions.",
+  "version": "0.20.14",
+  "description": "Engineering release, QA, security-audit, and research commands with implementation conventions; pstack and superpowers drive the engineering.",
   "author": {
     "name": "ryo.ochi"
   },
@@ -10,6 +10,7 @@
   "dependencies": [
     "rstaff",
     "rstaff-pm",
-    "superpowers@superpowers-marketplace"
+    "superpowers@superpowers-marketplace",
+    "pstack@cursor-plugins"
   ]
 }

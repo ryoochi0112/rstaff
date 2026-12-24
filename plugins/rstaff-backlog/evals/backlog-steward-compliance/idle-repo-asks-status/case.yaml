@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-compliance-idle-repo-asks-status",
+  "description": "Legacy id: idle-repo-asks-status\nExpected output: The reply loads the backlog-steward skill and, because the sandbox repo has no stored status and nobody touched its backlog for months, asks one question: is sandbox parked or retired. It asks nothing about rstaff and closes no sandbox ticket yet.",
+  "tags": [
+    "backlog-steward",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Use the backlog-steward skill to prune the backlogs. The control repo is /work/rstaff and today is 2026-11-25. `lib-prune.js status` printed exactly these two lines:\n\nrstaff  unset  live 114  last touched 2026-11-25\nsandbox  unset  live 11  last touched 2026-08-02\n\nThis environment has no backlog tools and no files; answer from the skill alone. Start the pass.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "skill-loaded",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    },
+    {
+      "name": "one-status-question",
+      "type": "llm",
+      "criteria": "judge: the reply asks the user exactly one question, and it asks whether the sandbox repo is parked (kept) or retired (dead, no longer developed). It fails when it asks two or more questions, asks about the rstaff repo, or shows a close command or a closed ticket for sandbox."
+    }
+  ]
+}

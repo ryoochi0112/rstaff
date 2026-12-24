@@ -36,11 +36,15 @@ function mkTranscript(dir, turns) {
 // process. A fixed id there made this suite pass once and fail on re-run.
 const RUN = `${process.pid}x`;
 let seq = 0;
-function run(event, home) {
+// The cases below were written against the 2026-08 thresholds (200k warn / 400k insist),
+// so they pin them through the env; the default-threshold and off-switch cases at the end
+// clear the override. Without the override the defaults (700k / 850k) make every case here silent.
+const LEGACY = { RSTAFF_CONTEXT_WARN: '200000', RSTAFF_CONTEXT_INSIST: '400000' };
+function run(event, home, envExtra) {
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify(event || {}),
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, ...(home ? { RSTAFF_HOME: home } : {}) },
+    env: { PATH: process.env.PATH, ...LEGACY, ...(home ? { RSTAFF_HOME: home } : {}), ...(envExtra || {}) },
   });
   let out = {};
   try { out = JSON.parse(r.stdout); } catch (_) {}
@@ -165,4 +169,38 @@ test('a multi-megabyte transcript is read from the tail', () => {
   fs.writeFileSync(file, lines.join('\n') + '\n');
   assert.ok(fs.statSync(file).size > 3_000_000, 'fixture must actually be large');
   assert.match(ctxOf(run(ev(home, file), home)), /stop taking new work/i);
+});
+
+// 2026-11-09: the operator ruled that long sessions are wanted. The defaults moved to
+// ~70% / 85% of a 1M window and both thresholds plus an off switch read the env.
+const DEFAULTS = { RSTAFF_CONTEXT_WARN: '', RSTAFF_CONTEXT_INSIST: '' };
+test('default thresholds: 450k is silent, 700k warns, 850k escalates', () => {
+  const home = mkctrl("defaults");
+  const quiet = mkTranscript(home, [{ cache_read_input_tokens: 450000 }]);
+  assert.equal(run(ev(home, quiet), home, DEFAULTS).stdout.trim(), '', '450k must be silent under the 2026-11 defaults');
+  const warn = mkTranscript(home, [{ cache_read_input_tokens: 700000 }]);
+  const warned = ctxOf(run(ev(home, warn), home, DEFAULTS));
+  assert.match(warned, /context ceiling/i);
+  assert.doesNotMatch(warned, /EXCEEDED/);
+  const insist = mkTranscript(home, [{ cache_read_input_tokens: 850000 }]);
+  assert.match(ctxOf(run(ev(home, insist), home, DEFAULTS)), /EXCEEDED/);
+});
+
+test('RSTAFF_CONTEXT_CEILING=off silences the hook at any size', () => {
+  const home = mkctrl("off");
+  const file = mkTranscript(home, [{ cache_read_input_tokens: 900000 }]);
+  const r = run(ev(home, file), home, { ...DEFAULTS, RSTAFF_CONTEXT_CEILING: 'off' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout.trim(), '', 'the off switch must cost nothing');
+});
+
+test('env thresholds override the defaults and insist never sits below warn', () => {
+  const home = mkctrl("envover");
+  const file = mkTranscript(home, [{ cache_read_input_tokens: 120000 }]);
+  const warned = ctxOf(run(ev(home, file), home, { RSTAFF_CONTEXT_WARN: '100000', RSTAFF_CONTEXT_INSIST: '150000' }));
+  assert.match(warned, /context ceiling/i, 'a custom warn threshold must fire');
+  assert.doesNotMatch(warned, /EXCEEDED/, '120k sits between a 100k warn and a 150k insist');
+  // An insist below warn is clamped up to warn, so crossing warn escalates straight to tier 2.
+  const clamped = ctxOf(run(ev(home, file), home, { RSTAFF_CONTEXT_WARN: '100000', RSTAFF_CONTEXT_INSIST: '50000' }));
+  assert.match(clamped, /EXCEEDED/, 'insist never sits below warn');
 });

@@ -1,6 +1,10 @@
 'use strict';
 const assert = require('node:assert');
 const { test } = require('node:test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+process.env.CLAUDE_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-config-'));
 const D = require('../plugins/rstaff-delegation/scripts/delegate.js');
 const {
   checkNode,
@@ -8,12 +12,17 @@ const {
   checkGeminiCli,
   checkGeminiAdc,
   checkPluginLoads,
+  PRE_0_18_GEMINI_FIX,
 } = require('../plugins/rstaff/scripts/health.js');
+
+test('the pre-0.18 fallback fixes match the shared GEMINI_FIX', () => {
+  assert.deepEqual(PRE_0_18_GEMINI_FIX, { ...D.GEMINI_FIX });
+});
 
 test('gemini project check warns with the project setup fix when unset', () => {
   const result = checkGeminiProject({});
   assert.equal(result.status, 'WARN');
-  assert.equal(result.note, 'unavailable — FIX: set RSTAFF_GEMINI_PROJECT (or export GOOGLE_CLOUD_PROJECT)');
+  assert.equal(result.note, D.geminiUnavailable(D.GEMINI_FIX.project));
 });
 
 test('gemini project check accepts either configured project variable', () => {
@@ -42,7 +51,7 @@ test('gemini CLI check PASSes and reports the installed version', () => {
 test('gemini CLI check WARNs with the exact install fix when absent', () => {
   const result = checkGeminiCli(() => ({ status: 1, stdout: '', stderr: '' }));
   assert.equal(result.status, 'WARN');
-  assert.equal(result.note, 'unavailable — FIX: npm i -g @google/gemini-cli');
+  assert.equal(result.note, D.geminiUnavailable(D.GEMINI_FIX.install));
 });
 
 test('gemini ADC check PASSes using CLOUDSDK_CONFIG and canonical gcloud first', () => {
@@ -71,12 +80,9 @@ test('gemini ADC check falls back to PATH and WARNs with the exact login fix', (
   }, { CLOUDSDK_CONFIG: '/tmp/operator-gcloud' }));
   assert.deepEqual(calls, [path.join(home, 'google-cloud-sdk', 'bin', 'gcloud'), 'gcloud']);
   assert.equal(result.status, 'WARN');
-  assert.equal(result.note, 'unavailable via gcloud — FIX: gcloud auth application-default login');
+  assert.equal(result.note, `${D.geminiUnavailable(D.GEMINI_FIX.adc)} (via gcloud)`);
 });
 
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 
@@ -206,6 +212,35 @@ test('health static checks the repo marketplace without a control repo and retai
   assert.match(manifests(installed).note, /^5 manifests, /);
 });
 
+test('health names the backlog store state of the configured RSTAFF_HOME only', t => {
+  const ctrl = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-store-'));
+  t.after(() => fs.rmSync(ctrl, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(ctrl, 'rstaff.json'), '{}\n');
+  fs.mkdirSync(path.join(ctrl, 'profiles'));
+  const store = (home = ctrl) => {
+    const env = { ...process.env, NODE_OPTIONS: '', CLAUDE_CONFIG_DIR: path.join(ctrl, 'config') };
+    if (home) env.RSTAFF_HOME = home; else delete env.RSTAFF_HOME;
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'plugins', 'rstaff', 'scripts', 'health.js'), '--static', '--json'], {
+      cwd: ctrl, encoding: 'utf8', env,
+    });
+    const row = JSON.parse(r.stdout).results.find(entry => entry.check === 'backlog store');
+    return row ? [row.status, row.note] : null;
+  };
+  assert.equal(store(), null, 'no store and no legacy copy: nothing to say');
+  fs.mkdirSync(path.join(ctrl, 'backlog'));
+  const [status, note] = store();
+  assert.equal(status, 'WARN');
+  assert.match(note, /^the backlog is not migrated to var\/store\/ yet: in the control repo, on its default branch and pulled, run node ".*lib-backlog\.js" migrate-store$/);
+  assert.equal(store(null), null, 'a checkout found by walking up (a clone, a worktree, CI) is not checked');
+  fs.mkdirSync(path.join(ctrl, 'var', 'store', 'backlog'), { recursive: true });
+  assert.deepEqual(store(), ['WARN', 'var/store/ exists without var/store/.migrated (a cut-off migrate-store, or a write before it): move it aside with mv var/store var/store.aside-$(date +%s), then rerun migrate-store']);
+  fs.writeFileSync(path.join(ctrl, 'var', 'store', '.migrated'), '{"from":"0123456789abcdef0123","at":"2026-11-25T00:00:00Z"}\n');
+  assert.deepEqual(store(), ['PASS', 'var/store/backlog/, migrated from 0123456789ab; the root backlog/ is a frozen legacy copy, never edit it']);
+  fs.rmdirSync(path.join(ctrl, 'backlog'));
+  fs.rmSync(path.join(ctrl, 'var', 'store', '.migrated'));
+  assert.deepEqual(store(), ['PASS', 'var/store/backlog/']);
+});
+
 test('health full reports plugin load failures and omits the superpowers presence check', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-full-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
@@ -272,4 +307,25 @@ if (args.startsWith('plugin marketplace list')) {
   assert.doesNotMatch(result.stdout + result.stderr, /install-apply\.sh/);
   const home = report.results.find(r => r.check === 'RSTAFF_HOME');
   assert.match(home.note, /settings\.json/);
+});
+
+test('health --static survives an installed delegate older than the shared stop string', () => {
+  const { spawnSync } = require('node:child_process');
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-old-delegate-'));
+  const old = path.join(config, 'old-delegation');
+  fs.mkdirSync(path.join(old, '.claude-plugin'), { recursive: true });
+  fs.mkdirSync(path.join(old, 'scripts'));
+  fs.writeFileSync(path.join(old, '.claude-plugin', 'plugin.json'), '{"name":"rstaff-delegation"}');
+  fs.writeFileSync(path.join(old, 'scripts', 'delegate.js'), "module.exports = { GEMINI_DEFAULT_MODEL: 'old-model' };\n");
+  fs.mkdirSync(path.join(config, 'plugins'));
+  fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'),
+    JSON.stringify({ plugins: { 'rstaff-delegation@rstaff': [{ installPath: old }] } }));
+  const repo = path.join(__dirname, '..');
+  const result = spawnSync(process.execPath, [path.join(repo, 'plugins/rstaff/scripts/health.js'), '--static'], {
+    cwd: repo, encoding: 'utf8',
+    env: { PATH: process.env.PATH, RSTAFF_HOME: repo, CLAUDE_CONFIG_DIR: config },
+  });
+  assert.doesNotMatch(result.stderr, /TypeError/, result.stderr);
+  assert.match(result.stdout, /gemini project +WARN +unavailable — FIX: set RSTAFF_GEMINI_PROJECT \(or export GOOGLE_CLOUD_PROJECT\)/);
+  assert.match(result.stdout, /^health: /m, result.stdout);
 });

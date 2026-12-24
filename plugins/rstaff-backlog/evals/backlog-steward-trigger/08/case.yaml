@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-trigger-08",
+  "tags": [
+    "backlog-steward",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Prune our backlogs: close the tickets whose PRs already merged, the duplicates, and anything that has sat untouched for months. Everything goes in one cleanup.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    }
+  ]
+}

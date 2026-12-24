@@ -5,7 +5,7 @@
 // scanner at authoring time; they reassemble to real formats at runtime.
 'use strict';
 const assert = require('node:assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -14,9 +14,14 @@ const { performance } = require('node:perf_hooks');
 
 const HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff', 'hooks');
 const USAGE_HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff-usage', 'hooks');
-const hookPath = script => path.join(['guard-context.js', 'guard-skill.js', 'usage-capture.js'].includes(script) ? USAGE_HOOKS : HOOKS, script);
+const ENGINEER_HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff-engineer', 'hooks');
+const hookPath = script => path.join(['guard-context.js', 'guard-skill.js', 'usage-capture.js'].includes(script) ? USAGE_HOOKS
+  : script === 'guard-research.js' ? ENGINEER_HOOKS : HOOKS, script);
 const lib = require(path.join(HOOKS, 'lib.js'));
 const payloads = require(path.join(__dirname, '..', 'maintainer', 'lib-guard-payloads.js'));
+const { rowEvent, fillDirs, makeGuardDirs } = require(path.join(__dirname, '..', 'maintainer', 'lib-guard-selftest.js'));
+const guardDirs = makeGuardDirs();
+after(() => guardDirs.cleanup());
 
 function runHook(script, args, event, env, timeout) {
   return runHookRaw(script, args, JSON.stringify(event || {}), env, undefined, timeout);
@@ -48,20 +53,27 @@ function additionalContext(r, message) {
 const decision = (r) => r.out.hookSpecificOutput && r.out.hookSpecificOutput.permissionDecision;
 const bash = (command) => ({ tool_name: 'Bash', tool_input: { command } });
 
-// The guard-bash time budgets count the guard's own CPU time, not wall clock.
+// The hook time budgets count the hook's own CPU time, not wall clock.
 // Wall clock also counted scheduler queueing, so every run of 3 concurrent
-// `make verify` broke the 500 ms budget while the guard itself used < 40 ms
+// `make verify` broke the 500 ms budget while the guard itself used < 40 ms.
 // Contention delays CPU work but does not multiply it, so a
-// superlinear scan still blows the budget. The 4.5 s child timeout stays as
-// the wall-clock backstop: a killed guard fails the exit-status assertion.
+// superlinear scan still blows the budget. A killed hook fails the
+// exit-status assertion.
 const CPU_PRELOAD = path.join(__dirname, 'fixtures', 'cpu-usage-preload.js');
 const GUARD_CPU_BUDGET_MS = 500;
-function runGuardCpu(command) {
-  const r = spawnSync(process.execPath, ['--require', CPU_PRELOAD, path.join(HOOKS, 'guard-bash.js')], {
-    input: JSON.stringify(bash(command)),
+// The runaway kill is CPU time too: `ulimit -t` sends SIGXCPU after
+// HOOK_CPU_KILL_S CPU seconds. A 4.5 s wall-clock kill fired on a starved but
+// healthy hook under machine load. The long wall timeout only catches a hook
+// that blocks without using CPU.
+const HOOK_CPU_KILL_S = 5;
+const HOOK_WALL_KILL_MS = 120000;
+function runHookCpu(hookFile, args, event) {
+  const r = spawnSync('/bin/sh', ['-c', `ulimit -t ${HOOK_CPU_KILL_S}; exec "$@"`, 'sh',
+    process.execPath, '--require', CPU_PRELOAD, hookFile, ...args], {
+    input: JSON.stringify(event),
     encoding: 'utf8',
     env: { PATH: process.env.PATH },
-    timeout: 4500,
+    timeout: HOOK_WALL_KILL_MS,
     stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
   });
   let out = {};
@@ -70,10 +82,13 @@ function runGuardCpu(command) {
   const cpuMs = /^\d+(\.\d+)?$/.test(reported) ? Number(reported) : NaN;
   return { status: r.status, signal: r.signal, stdout: r.stdout, stderr: r.stderr, out, cpuMs };
 }
+function runGuardCpu(command, cwd) {
+  return runHookCpu(path.join(HOOKS, 'guard-bash.js'), [], { ...bash(command), ...(cwd ? { cwd } : {}) });
+}
 function assertCpuBudget(r, label) {
   assert.ok(Number.isFinite(r.cpuMs), `${label}: the CPU preload must report a usage figure`);
   assert.ok(r.cpuMs < GUARD_CPU_BUDGET_MS,
-    `${label} must use < ${GUARD_CPU_BUDGET_MS}ms of guard CPU; used ${r.cpuMs.toFixed(1)}ms`);
+    `${label} must use < ${GUARD_CPU_BUDGET_MS}ms of hook CPU; used ${r.cpuMs.toFixed(1)}ms`);
 }
 // A genuine control repo is marked by rstaff.json.
 const mkctrl = (tag) => {
@@ -91,8 +106,8 @@ test('guard payload corpus is populated and rot-pinned', () => {
     ['secretClean', payloads.secretClean],
   ];
   assert.equal(payloads.bashDeny.length, 25);
-  assert.equal(payloads.bashAsk.length, 65);
-  assert.equal(payloads.bashPass.length, 45);
+  assert.equal(payloads.bashAsk.length, 130);
+  assert.equal(payloads.bashPass.length, 60);
   assert.equal(payloads.secretDeny.length, 10);
   assert.equal(payloads.secretClean.length, 6);
   const ids = [];
@@ -104,8 +119,8 @@ test('guard payload corpus is populated and rot-pinned', () => {
 });
 
 test('deny-tier hook set is explicit, non-empty, and uses the strict event reader', () => {
-  const expected = new Set(['guard-bash.js', 'secret-scan.js', 'guard-skill.js']);
-  const sources = new Map([HOOKS, USAGE_HOOKS].flatMap(root => fs.readdirSync(root)
+  const expected = new Set(['guard-bash.js', 'secret-scan.js', 'guard-skill.js', 'guard-research.js']);
+  const sources = new Map([HOOKS, USAGE_HOOKS, ENGINEER_HOOKS].flatMap(root => fs.readdirSync(root)
     .filter(file => file.endsWith('.js'))
     .map(file => [file, fs.readFileSync(path.join(root, file), 'utf8')])));
   const actual = new Set([...sources]
@@ -128,6 +143,8 @@ test('malformed events ask in every deny-tier PreToolUse hook', () => {
     ['A32 guard-bash', 'guard-bash.js', []],
     ['A33 secret-scan file', 'secret-scan.js', ['file']],
     ['A33 guard-skill', 'guard-skill.js', []],
+    ['guard-research tool', 'guard-research.js', ['tool']],
+    ['guard-research skill', 'guard-research.js', ['skill']],
   ];
   for (const [label, script, args] of cases) {
     const r = runHookRaw(script, args, '{"tool_input":');
@@ -152,6 +169,8 @@ test('non-object JSON asks in every deny-tier PreToolUse hook', () => {
     ['guard-skill array', 'guard-skill.js', [], '[]'],
     ['guard-skill number', 'guard-skill.js', [], '123'],
     ['guard-skill string', 'guard-skill.js', [], '"x"'],
+    ['guard-research tool null', 'guard-research.js', ['tool'], 'null'],
+    ['guard-research skill string', 'guard-research.js', ['skill'], '"x"'],
   ];
   for (const [label, script, args, input] of cases) {
     const r = runHookRaw(script, args, input);
@@ -195,7 +214,7 @@ test('guard-context ceiling tiers name only shipped commands and include a hando
       cwd: ctrl,
       transcript_path: transcript,
       session_id: sessionId,
-    }, { RSTAFF_HOME: ctrl }), `guard-context tier at ${tokens} tokens`);
+    }, { RSTAFF_HOME: ctrl, RSTAFF_CONTEXT_WARN: '200000', RSTAFF_CONTEXT_INSIST: '400000' }), `guard-context tier at ${tokens} tokens`);
   };
 
   const warning = contextAt(250000, 'handoff-warning');
@@ -287,21 +306,86 @@ test('secret-scan prompt mode warns and passes on malformed stdin', () => {
 // --- guard-bash ---------------------------------------------------------
 test('guard-bash denies verify-gate bypasses', () => {
   for (const row of payloads.bashDeny) {
-    const r = runHook('guard-bash.js', [], bash(row.command));
+    const r = runHook('guard-bash.js', [], rowEvent(row, guardDirs));
     assert.equal(decision(r), 'deny', `expected deny: ${row.id} ${row.command}`);
   }
 });
 test('guard-bash asks before destructive commands', () => {
   for (const row of payloads.bashAsk) {
-    const r = runHook('guard-bash.js', [], bash(row.command));
+    const r = runHook('guard-bash.js', [], rowEvent(row, guardDirs));
     assert.equal(decision(r), 'ask', `expected ask: ${row.id} ${row.command}`);
   }
 });
 test('guard-bash passes normal commands silently', () => {
   for (const row of payloads.bashPass) {
-    const r = runHook('guard-bash.js', [], bash(row.command));
+    const r = runHook('guard-bash.js', [], rowEvent(row, guardDirs));
     assert.equal(r.stdout, '', `expected silent pass: ${row.id} ${row.command}`);
     assert.equal(r.status, 0);
+  }
+});
+test('guard-bash asks before git stash --all from a control-repo subfolder, not before its relative rm -rf var', () => {
+  const sub = path.join(guardDirs.control, 'plugins');
+  fs.mkdirSync(sub, { recursive: true });
+  assert.equal(decision(runHook('guard-bash.js', [], { ...bash('git stash -a'), cwd: sub })), 'ask');
+  const rm = runHook('guard-bash.js', [], { ...bash('rm -rf var'), cwd: sub });
+  assert.equal(rm.stdout, '', 'rm -rf var in a subfolder names that subfolder\'s var/, not the store');
+  assert.equal(rm.status, 0);
+});
+test('guard-bash asks for the control repo named through a symlink or through its real path', () => {
+  const link = path.join(path.dirname(guardDirs.control), 'control-link');
+  fs.symlinkSync(guardDirs.control, link);
+  for (const dir of [link, fs.realpathSync(guardDirs.control)]) {
+    for (const template of ['git -C {control} stash -a', 'cd {control} && git stash -a', 'rm -rf {control}/var']) {
+      const command = fillDirs(template, { control: dir });
+      assert.equal(decision(runHook('guard-bash.js', [], { ...bash(command), cwd: guardDirs.plain })), 'ask', command);
+    }
+  }
+});
+test('guard-bash asks for a recursive rm of the control repo var/ through a path with a space, in any quoting', () => {
+  const spaced = path.join(path.dirname(guardDirs.control), 'sp ace');
+  const control = path.join(spaced, 'control');
+  const plain = path.join(spaced, 'plain');
+  fs.mkdirSync(control, { recursive: true });
+  fs.mkdirSync(plain, { recursive: true });
+  fs.writeFileSync(path.join(control, 'rstaff.json'), '');
+  const single = (text) => `'${text.replace(/'/g, `'\\''`)}'`;
+  const double = (text) => `"${text.replace(/["$`\\]/g, '\\$&')}"`;
+  const run = (command) => runHook('guard-bash.js', [], { ...bash(command), cwd: guardDirs.plain });
+  for (const command of [
+    `rm -rf ${single(`${control}/var`)}`,
+    `rm -rf ${double(`${control}/var/store/`)}`,
+    `rm -rf ${single(control)}/var`,
+    `rm -rf ${control.replace(/[^\w@%+=:,./-]/g, '\\$&')}/var`,
+    `rm -rf ${single(`${plain}/var`)}`,
+  ]) {
+    assert.equal(decision(run(command)), 'ask', command);
+  }
+  const r = run(`rm -rf ${single(`${control}/var/sessions`)}`);
+  assert.equal(r.stdout, '', 'a var/ subfolder other than the store passes');
+  assert.equal(r.status, 0);
+});
+test('guard-bash asks for a cd or git -C into the control repo through a path with a space, in any quoting', () => {
+  const spaced = path.join(path.dirname(guardDirs.control), 'sp ace 2');
+  const control = path.join(spaced, 'control');
+  const plain = path.join(spaced, 'plain');
+  fs.mkdirSync(control, { recursive: true });
+  fs.mkdirSync(plain, { recursive: true });
+  fs.writeFileSync(path.join(control, 'rstaff.json'), '');
+  const single = (text) => `'${text.replace(/'/g, `'\\''`)}'`;
+  const double = (text) => `"${text.replace(/["$`\\]/g, '\\$&')}"`;
+  const escaped = (text) => text.replace(/[^\w@%+=:,./-]/g, '\\$&');
+  const run = (command) => runHook('guard-bash.js', [], { ...bash(command), cwd: guardDirs.plain });
+  for (const command of [
+    `cd ${single(spaced)}/control && git stash -a`,
+    `cd ${single(spaced)}/control && rm -rf var`,
+    `cd ${double(spaced)}/control && git stash -a`,
+    `cd ${escaped(control)} && git stash -a`,
+    `git -C ${escaped(control)} stash -a`,
+    `git -C ${single(spaced)}/control stash -a`,
+    `cd ${single(spaced)}/plain && git stash -a`,
+    `git -C ${escaped(plain)} stash -a`,
+  ]) {
+    assert.equal(decision(run(command)), 'ask', command);
   }
 });
 
@@ -391,7 +475,7 @@ test('guard-bash push-tier rules stay within the hook time budget', () => {
 
 // A single-sample wall-clock comparison against HEAD with a 500 ms margin flexed
 // with machine load under parallel `node --test` runs,
-// so the gate is the hooks.json fail-open timeout — a bound that cannot drift
+// so the gate is the hooks.json timeout (expected to fail open; not measured) — a bound that cannot drift
 // from the production contract. The scan is single-pass, so the
 // 200 KB line (the original adversarial input, ~2-4 s before) runs in well under
 // 100 ms and sits >50x inside the budget. The push-tier fixtures above own the
@@ -445,6 +529,25 @@ test('guard-bash T5 destructive rules stay within the hook time budget', () => {
   ];
   for (const [label, command, expected] of cases) {
     const r = runGuardCpu(command);
+    assert.equal(r.status, 0,
+      `${label} must exit zero rather than be killed; signal=${r.signal} stderr=${JSON.stringify(r.stderr)}`);
+    const actual = decision(r) || (r.stdout === '' ? 'pass' : 'invalid');
+    assert.equal(actual, expected, `${label} must ${expected}`);
+    assertCpuBudget(r, label);
+  }
+});
+
+test('guard-bash var-store rules stay within the hook time budget', () => {
+  let nested = `${'cd "a b" '.repeat(20000)}; git stash -a`;
+  for (let i = 0; i < 4; i += 1) nested = `bash -c ${JSON.stringify(nested)}`;
+  const cases = [
+    ['many cd words before git stash --all', 'cd a && '.repeat(40000) + 'git stash -a', 'ask'],
+    ['many quoted cd targets inside nested bodies', nested, 'ask'],
+    ['many var targets with a cd', 'cd .. && rm -rf ' + 'x/var '.repeat(40000), 'ask'],
+    ['one long target with many var parts', 'rm -rf ' + 'x/var/y'.repeat(30000), 'pass'],
+  ];
+  for (const [label, command, expected] of cases) {
+    const r = runGuardCpu(command, guardDirs.plain);
     assert.equal(r.status, 0,
       `${label} must exit zero rather than be killed; signal=${r.signal} stderr=${JSON.stringify(r.stderr)}`);
     const actual = decision(r) || (r.stdout === '' ? 'pass' : 'invalid');
@@ -518,12 +621,12 @@ test('guard-bash lets a routed writer through, and stays out of the way otherwis
     assert.equal(r.status, 0);
   };
   ok(dispatch('demo-repo/feat/T2/implement'));
-  // Fails OPEN when the label isn't a locatable parallel-build ledger task:
-  // /consult, /sweep, and review labels are none of this hook's business.
+  // Fails OPEN when the label isn't a locatable ledger task:
+  // advisor, /sweep, and review labels are none of this hook's business.
   ok(dispatch('other-repo/feat/T1/implement'));
   ok(dispatch('demo-repo/feat/T1/review'));
   ok(dispatch('adhoc-question'));
-  ok('node "$P/scripts/delegate.js" codex advise --prompt-file /tmp/q.md');
+  ok('node "$P/scripts/delegate.js" gemini draft --brief /tmp/q.md');
 });
 
 // --- secret-scan ---------------------------------------------------------
@@ -575,15 +678,13 @@ test('secret-scan passes clean text', () => {
   }
 });
 test('secret-scan file mode stays fast on a 1 MiB Bash command', () => {
-  const started = performance.now();
-  const r = runHook('secret-scan.js', ['file'], {
+  const r = runHookCpu(path.join(HOOKS, 'secret-scan.js'), ['file'], {
     tool_name: 'Bash',
     tool_input: { command: 'echo ' + 'x'.repeat(1024 * 1024) },
-  }, undefined, 4500);
-  const elapsed = performance.now() - started;
+  });
   assert.equal(r.stdout, '');
-  assert.equal(r.status, 0);
-  assert.ok(elapsed < 500, `1 MiB Bash command must finish in < 500ms; took ${elapsed.toFixed(1)}ms`);
+  assert.equal(r.status, 0, `1 MiB Bash command must exit zero rather than be killed; signal=${r.signal}`);
+  assertCpuBudget(r, '1 MiB Bash command');
 });
 test('secret-scan: Cursor key pattern is active but not over-broad', () => {
   // Cursor's prefix is confirmed `crsr_` + 64 chars (2026-07-21), so PATTERNS now
@@ -788,23 +889,37 @@ test('session-start does not inject product-repo learnings', () => {
   assert.ok(!/OTHER repo excluded/.test(ctx), 'repo:other excluded in a product repo');
 });
 
-test('session-start stays silent when there is nothing to inject', () => {
+test('session-start adds no backlog line when there is no open ticket', () => {
   const ctrl = mkctrl('ln3');   // rstaff.json only: no profile, no learnings, no checkpoint
-  const run = () => runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl });
-  let r = run();
-  assert.equal(r.status, 0);
-  assert.equal(r.stdout, '', 'missing backlog emits no context');
+  const run = () => additionalContext(runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl }),
+    'the recipe map prints in every session');
+  const noBacklogLine = (ctx, why) => assert.doesNotMatch(ctx, /^Backlog:|open across/m, why);
+  noBacklogLine(run(), 'missing backlog adds no line');
 
-  fs.mkdirSync(path.join(ctrl, 'backlog'));
-  r = run();
-  assert.equal(r.status, 0);
-  assert.equal(r.stdout, '', 'empty backlog emits no context');
+  fs.mkdirSync(path.join(ctrl, 'var', 'store', 'backlog'), { recursive: true });
+  noBacklogLine(run(), 'empty backlog adds no line');
 
-  fs.writeFileSync(path.join(ctrl, 'backlog', 'alpha.md'),
+  fs.writeFileSync(path.join(ctrl, 'var', 'store', 'backlog', 'alpha.md'),
     backlogSection('DONE-001', { status: 'done', pri: 'P0' }));
-  r = run();
-  assert.equal(r.status, 0);
-  assert.equal(r.stdout, '', 'backlog with no open tickets emits no context');
+  noBacklogLine(run(), 'backlog with no open tickets adds no line');
+});
+
+test('session-start names migrate-store in one line while only the legacy backlog/ exists', () => {
+  const ctrl = mkctrl('backlog-legacy');
+  fs.mkdirSync(path.join(ctrl, 'backlog'));
+  fs.writeFileSync(path.join(ctrl, 'backlog', 'alpha.md'), backlogSection('ALPHA-001', { pri: 'P0' }));
+  const run = () => runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl });
+  const legacy = additionalContext(run(), 'an unmigrated store must be named');
+  const hint = legacy.split('\n').filter((line) => /migrate-store/.test(line));
+  assert.equal(hint.length, 1, legacy);
+  assert.match(hint[0], /^Backlog: the backlog is not migrated to var\/store\/ yet: in the control repo, on its default branch and pulled, run node ".*lib-backlog\.js" migrate-store$/);
+  assert.doesNotMatch(legacy, /open across/, 'no counts from a store nothing writes to');
+  fs.mkdirSync(path.join(ctrl, 'var', 'store', 'backlog'), { recursive: true });
+  fs.copyFileSync(path.join(ctrl, 'backlog', 'alpha.md'), path.join(ctrl, 'var', 'store', 'backlog', 'alpha.md'));
+  fs.writeFileSync(path.join(ctrl, 'var', 'store', '.migrated'), '{"from":null,"at":"2026-11-25T00:00:00Z"}\n');
+  const migrated = additionalContext(run(), 'the migrated store gives counts');
+  assert.doesNotMatch(migrated, /migrate-store/);
+  assert.match(migrated, /1 P0 · 1 open across 1 repos/);
 });
 
 test('session-start adds only a bounded backlog count and /cockpit pointer', () => {
@@ -817,14 +932,14 @@ test('session-start adds only a bounded backlog count and /cockpit pointer', () 
   assert.equal(withoutBacklog.status, 0);
   const baseline = additionalContext(withoutBacklog, 'profile fixture must establish baseline context');
 
-  fs.mkdirSync(path.join(ctrl, 'backlog'));
-  fs.writeFileSync(path.join(ctrl, 'backlog', 'alpha.md'),
+  fs.mkdirSync(path.join(ctrl, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(ctrl, 'var', 'store', 'backlog', 'alpha.md'),
     backlogSection('ALPHA-001', { pri: 'P0' })
     + backlogSection('ALPHA-002', { pri: 'P2', status: 'done' })
     + backlogSection('ALPHA-003', { pri: 'P2' }));
-  fs.writeFileSync(path.join(ctrl, 'backlog', 'beta.md'),
+  fs.writeFileSync(path.join(ctrl, 'var', 'store', 'backlog', 'beta.md'),
     backlogSection('BETA-001', { pri: 'P0' }));
-  fs.writeFileSync(path.join(ctrl, 'backlog', 'gamma.md'),
+  fs.writeFileSync(path.join(ctrl, 'var', 'store', 'backlog', 'gamma.md'),
     backlogSection('GAMMA-001', { pri: 'P1' })
     + backlogSection('GAMMA-002', { pri: 'P0', status: 'blocked' }));
 
@@ -860,7 +975,7 @@ test('session-start backlog failure never blocks or hides other sections', () =>
 
   const r = runHook('session-start.js', [], { cwd: ctrl }, {
     RSTAFF_HOME: ctrl,
-    NODE_OPTIONS: `--require=${preload}`,
+    NODE_OPTIONS: requireFlag(preload),
   });
   assert.equal(r.status, 0, 'backlog read failure never blocks the session');
   const context = additionalContext(r, 'profile must remain visible after backlog failure');
@@ -870,10 +985,7 @@ test('session-start backlog failure never blocks or hides other sections', () =>
 
 test('session-start adds no always-on rule or always-loaded skill', () => {
   const plugin = path.join(HOOKS, '..');
-  const expectedRules = [
-    'review-severity.md',
-    'security.md',
-  ];
+  const expectedRules = ['security.md'];
   const actualRules = fs.readdirSync(path.join(plugin, 'rules'), { withFileTypes: true })
     .filter((entry) => entry.isFile()).map((entry) => entry.name).sort();
   assert.ok(actualRules.length > 0, 'rules listing must not pass vacuously');
@@ -907,6 +1019,11 @@ test('session-start does not inject per-project session checkpoints', () => {
 // --- failure-mode coverage -----------------------------------------------
 // Each older hook's failure mode is the one SECURITY.md states. A throwing
 // dependency is injected with a --require preload, as in the backlog test above.
+// NODE_OPTIONS splits on spaces; Node accepts a double-quoted value with backslash escapes.
+function requireFlag(file) {
+  return `--require="${file.replace(/[\\"]/g, '\\$&')}"`;
+}
+
 function throwingPreload(dir, request, message) {
   const file = path.join(dir, `throw-${request.replace(/[^\w]/g, '_')}.js`);
   fs.writeFileSync(file,
@@ -916,7 +1033,7 @@ function throwingPreload(dir, request, message) {
     + `  if (request === ${JSON.stringify(request)} || request.endsWith('/' + ${JSON.stringify(request)})) throw new Error(${JSON.stringify(message)});\n`
     + '  return original.call(this, request, parent, isMain);\n'
     + '};\n');
-  return `--require=${file}`;
+  return requireFlag(file);
 }
 
 test('a crashing guard-bash asks, naming the error', () => {
@@ -945,6 +1062,20 @@ test('a crashing secret-scan asks in file mode and warns and passes in prompt mo
   assert.equal(control.stdout, '', 'without the crash the same write passes silently');
 });
 
+test('secret-scan does not call a Bash call a "file tool" request when it asks', () => {
+  const dir = mkctrl('crash-secret-bash');
+  const env = { NODE_OPTIONS: throwingPreload(dir, './lib', 'synthetic lib failure') };
+  const crash = runHook('secret-scan.js', ['file'], bash('ls'), env);
+  assert.equal(decision(crash), 'ask');
+  const malformed = runHookRaw('secret-scan.js', ['file'], '{"tool_name":"Bash","tool_input":');
+  assert.equal(decision(malformed), 'ask');
+  for (const r of [crash, malformed]) {
+    const reason = r.out.hookSpecificOutput.permissionDecisionReason;
+    assert.match(reason, /confirm the tool request before continuing/);
+    assert.doesNotMatch(reason, /file tool/);
+  }
+});
+
 test('guard-bash route check fails open when route.js cannot load', () => {
   const ctrl = withLedger('route-unloadable', LEDGER);
   const cmd = dispatch('demo-repo/feat/T1/implement');
@@ -969,7 +1100,7 @@ test('guard-context is silent on non-JSON stdin and still warns when tier state 
     type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 250000 } },
   }) + '\n');
   const r = runHook('guard-context.js', [], { cwd: ctrl, transcript_path: transcript, session_id: `p115${process.pid}` },
-    { RSTAFF_HOME: ctrl });
+    { RSTAFF_HOME: ctrl, RSTAFF_CONTEXT_WARN: '200000', RSTAFF_CONTEXT_INSIST: '400000' });
   assert.equal(r.status, 0);
   assert.match(additionalContext(r, 'warning survives an unwritable state file'), /context ceiling/);
   assert.match(r.stderr, /cannot write/);

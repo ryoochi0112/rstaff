@@ -21,5 +21,22 @@
   "wordBounded": [
     "5b8ae277f9e5d942040056b05b1b95517002f102d3d66a6716a055047e90c909",
     "ff231d4dee9c91e9ead0253639c25479b934a352b052aa23ad05f6b79efa137b"
-  ]
+  ],
+  "shipped": {
+    "lengths": [
+      3
+    ],
+    "sha256": [
+      "53b2946160fcd21c6b56e34b054ca7a31ca28746240f89a5f1d5919b510f4819"
+    ],
+    "wordBounded": [
+      "53b2946160fcd21c6b56e34b054ca7a31ca28746240f89a5f1d5919b510f4819"
+    ],
+    "allowed": [
+      {
+        "length": 18,
+        "sha256": "d75ebaa367b433549c80e1eb0d8df6c01d0ef1e3fe3e23f783c9a96f8222a1d8"
+      }
+    ]
+  }
 }

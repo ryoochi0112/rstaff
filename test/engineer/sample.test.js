@@ -34,7 +34,8 @@ function runTests(directory) {
     env
   });
   assert.equal(result.error, undefined, result.error?.message);
-  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  const plain = text => text.replace(/\u001b\[[0-9;]*m/g, '');
+  return { status: result.status, output: `${plain(result.stdout)}${plain(result.stderr)}` };
 }
 
 test('sample starts with one failing case, passes after a fix, and setup detects make verify', t => {

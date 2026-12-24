@@ -10,7 +10,7 @@ test('setup command preserves all five PM golden lines verbatim', () => {
   const lines = text.split('\n').map(line => line.replace(/^ {3}/, ''));
   for (const line of [
     'Control repo created at ~/rstaff-home',
-    '  rstaff.json, profiles/, backlog/acme.md, .gitignore (var/)  · git init done',
+    '  rstaff.json, profiles/, var/store/backlog/acme.md, .gitignore (var/)  · git init done',
     'Mode: PM (no product repo) — done signal: backlog validate (blocks stop when red)',
     'Next: export RSTAFF_HOME=~/rstaff-home',
     '      cd ~/rstaff-home && claude, then: /rstaff-pm:interview <your idea>',
@@ -45,4 +45,20 @@ test('setup command shows adapters under verify only for a non-empty adapters li
 test('setup command documents the notebook verify line and the override', () => {
   assert.ok(text.includes('  verify: rstaff:nbgate   (<n> notebooks in <product> — fresh-kernel re-run + run-order check)'));
   assert.ok(text.includes('--verify "<cmd>"'));
+});
+
+test('setup command prints the edit-profile line under the Profile block', () => {
+  const { setup } = require(path.join(core, 'scripts/setup.js'));
+  const os = require('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-setup-cmd-'));
+  try {
+    const product = path.join(root, 'acme-api');
+    fs.mkdirSync(product);
+    const { editProfile } = setup({ home: path.join(root, 'home'), product, verify: 'make verify' });
+    assert.ok(text.includes('     adapter: label-exact-match   (from rstaff-adapter.json)\n'
+      + `   ${editProfile}\n   Next:`), 'golden sample shows the editProfile text verbatim');
+    assert.ok(text.includes('When the JSON carries `editProfile`, print its text verbatim'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

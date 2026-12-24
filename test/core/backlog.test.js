@@ -106,9 +106,9 @@ test('parse handles empty and header-only files without throwing', () => {
 test('parseDir tolerates a missing directory and tags tickets across files', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-'));
   assert.deepEqual(B.parseDir(home), { tickets: [], gaps: [] });
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'repo-one.md'), section('BUG-001'));
-  fs.writeFileSync(path.join(home, 'backlog', 'repo-two.md'), section('DEMO-001'));
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'repo-one.md'), section('BUG-001'));
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'repo-two.md'), section('DEMO-001'));
   const parsed = B.parseDir(home);
   assert.deepEqual(parsed.tickets.map((t) => [t.id, t.repo]), [['BUG-001', 'repo-one'], ['DEMO-001', 'repo-two']]);
   assert.equal(parsed.gaps.length, 0);
@@ -550,9 +550,9 @@ test('parseArgs accepts each CLI shape and rejects bad now and missing add value
 
 test('readBacklog --repo selection filters to one file and preserves its repo key', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-filter-'));
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'), section('BUG-001'));
-  fs.writeFileSync(path.join(home, 'backlog', 'beta.md'), section('BUG-002'));
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'), section('BUG-001'));
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'beta.md'), section('BUG-002'));
   assert.deepEqual(B.readBacklog(home, 'beta').tickets.map((ticket) => [ticket.id, ticket.repo]), [
     ['BUG-002', 'beta'],
   ]);
@@ -560,14 +560,14 @@ test('readBacklog --repo selection filters to one file and preserves its repo ke
 
 test('add assigns max plus one per prefix and file from non-monotonic input', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-add-'));
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'), [
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'), [
     '# Backlog — alpha\n',
     section('DEMO-004'),
     section('FAKE-002'),
     section('DEMO-001'),
   ].join('\n'));
-  const neighbourFile = path.join(home, 'backlog', 'aardvark.md');
+  const neighbourFile = path.join(home, 'var', 'store', 'backlog', 'aardvark.md');
   fs.writeFileSync(neighbourFile, `# Backlog — aardvark\n\n${section('DEMO-009')}`);
   const neighbourBefore = fs.readFileSync(neighbourFile, 'utf8');
   const base = { repo: 'alpha', title: 'New ticket', pri: 'P1', route: 'plan', context: 'Act on this.' };
@@ -645,13 +645,13 @@ test('add rejects malformed explicit ids and mutually exclusive id sources befor
       repo: 'alpha', title: 'Invalid id request', pri: 'P1', route: 'plan',
       context: 'Nothing may be written.', ...ids,
     }, Date.parse(NOW)), /--id must match|exactly one of --type or --id/);
-    assert.equal(fs.existsSync(path.join(home, 'backlog', 'alpha.md')), false);
+    assert.equal(fs.existsSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md')), false);
   }
 });
 
 test('add with an explicit id still refuses context that cannot round-trip', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-explicit-roundtrip-'));
-  const file = path.join(home, 'backlog', 'alpha.md');
+  const file = path.join(home, 'var', 'store', 'backlog', 'alpha.md');
   assert.throws(() => B.addTicket(home, {
     repo: 'alpha', id: 'DEMO-003', title: 'Must round-trip', pri: 'P1', route: 'experiment',
     context: `Before line separator${String.fromCharCode(0x2028)}after it.`,
@@ -661,9 +661,9 @@ test('add with an explicit id still refuses context that cannot round-trip', () 
 
 test('add collision between scan and write fails and leaves the interleaving bytes unchanged', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-collision-'));
-  const dir = path.join(home, 'backlog');
+  const dir = path.join(home, 'var', 'store', 'backlog');
   const file = path.join(dir, 'alpha.md');
-  fs.mkdirSync(dir);
+  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(file, `# Backlog — alpha\n\n${section('DEMO-001')}`);
   let afterInterleaving = '';
   assert.throws(() => B.addTicket(home, {
@@ -738,7 +738,7 @@ test('add refuses context separators that cannot round-trip and creates no file'
   assert.ok(contexts.length > 0);
   for (const context of contexts) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-invalid-context-'));
-    const file = path.join(home, 'backlog', 'alpha.md');
+    const file = path.join(home, 'var', 'store', 'backlog', 'alpha.md');
     assert.throws(() => B.addTicket(home, {
       repo: 'alpha', type: 'DEMO', title: 'Must round-trip', pri: 'P1', route: 'experiment', context,
     }, Date.parse(NOW)), /refusing to write an invalid ticket/);
@@ -761,7 +761,7 @@ test('add reuses validation and refuses every invalid requested ticket before wr
       repo: 'alpha', type: 'BUG', title: 'Invalid ticket', pri: 'P1', route: 'build',
       context: 'Useful context.', ...override,
     }, Date.parse(NOW)), pattern);
-    assert.equal(fs.existsSync(path.join(home, 'backlog', 'alpha.md')), false);
+    assert.equal(fs.existsSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md')), false);
   }
 });
 
@@ -785,13 +785,13 @@ test('add CLI resolves the control home when invoked from a product repo', () =>
     cwd: productHome, env: isolatedEnv(controlHome), encoding: 'utf8',
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^Filed BUG-001 in backlog\/alpha\.md\./);
-  const controlFile = path.join(controlHome, 'backlog', 'alpha.md');
+  assert.match(result.stdout, /^Filed BUG-001 in var\/store\/backlog\/alpha\.md\./);
+  const controlFile = path.join(controlHome, 'var', 'store', 'backlog', 'alpha.md');
   assert.equal(fs.existsSync(controlFile), true);
   assert.deepEqual(B.parse(fs.readFileSync(controlFile, 'utf8')).tickets.map((ticket) => ticket.id), [
     'BUG-001',
   ]);
-  assert.equal(fs.existsSync(path.join(productHome, 'backlog')), false);
+  assert.equal(fs.existsSync(path.join(productHome, 'var', 'store', 'backlog')), false);
 });
 
 test('add CLI preserves --id and exits one on explicit-id usage errors without writing', () => {
@@ -804,8 +804,8 @@ test('add CLI preserves --id and exits one on explicit-id usage errors without w
     cwd: root, env, encoding: 'utf8',
   });
   assert.equal(filed.status, 0, filed.stderr);
-  assert.match(filed.stdout, /^Filed DEMO-003 in backlog\/alpha\.md\./);
-  assert.deepEqual(B.parse(fs.readFileSync(path.join(root, 'backlog', 'alpha.md'), 'utf8'))
+  assert.match(filed.stdout, /^Filed DEMO-003 in var\/store\/backlog\/alpha\.md\./);
+  assert.deepEqual(B.parse(fs.readFileSync(path.join(root, 'var', 'store', 'backlog', 'alpha.md'), 'utf8'))
     .tickets.map((ticket) => ticket.id), ['DEMO-003']);
 
   for (const extra of [
@@ -820,7 +820,7 @@ test('add CLI preserves --id and exits one on explicit-id usage errors without w
       cwd: clean, env: isolatedEnv(clean), encoding: 'utf8',
     });
     assert.equal(result.status, 1, extra.join(' '));
-    assert.equal(fs.existsSync(path.join(clean, 'backlog')), false, extra.join(' '));
+    assert.equal(fs.existsSync(path.join(clean, 'var', 'store', 'backlog')), false, extra.join(' '));
   }
   const neitherHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-cli-no-id-'));
   fs.writeFileSync(path.join(neitherHome, 'rstaff.json'), '{}\n');
@@ -828,15 +828,15 @@ test('add CLI preserves --id and exits one on explicit-id usage errors without w
     cwd: neitherHome, env: isolatedEnv(neitherHome), encoding: 'utf8',
   });
   assert.equal(neither.status, 1);
-  assert.equal(fs.existsSync(path.join(neitherHome, 'backlog')), false);
+  assert.equal(fs.existsSync(path.join(neitherHome, 'var', 'store', 'backlog')), false);
 });
 
 test('list CLI emits the selected repo as JSON and rejects unknown commands', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-cli-list-'));
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'), section('BUG-001'));
-  fs.writeFileSync(path.join(home, 'backlog', 'beta.md'), section('BUG-002'));
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'), section('BUG-001'));
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'beta.md'), section('BUG-002'));
   const env = isolatedEnv(home);
   const listed = spawnSync(process.execPath, [BACKLOG_CLI, 'list', '--repo', 'beta', '--json'], {
     cwd: home, env, encoding: 'utf8',
@@ -860,8 +860,8 @@ test('list CLI emits the selected repo as JSON and rejects unknown commands', ()
 test('validate CLI exits non-zero on ticket or parse errors and emits structured errors', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-cli-validate-'));
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'), `${section('BAD-001', { pri: 'P9' })}\n## broken\n`);
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'), `${section('BAD-001', { pri: 'P9' })}\n## broken\n`);
   const result = spawnSync(process.execPath, [BACKLOG_CLI, 'validate', '--repo', 'alpha', '--json'], {
     cwd: home, env: isolatedEnv(home), encoding: 'utf8',
   });
@@ -876,8 +876,8 @@ test('validate CLI exits non-zero on ticket or parse errors and emits structured
 test('validate CLI exits zero with empty stderr for a clean store', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-cli-valid-'));
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'), section('GOOD-001'));
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'), section('GOOD-001'));
   const result = spawnSync(process.execPath, [BACKLOG_CLI, 'validate', '--repo', 'alpha', '--json'], {
     cwd: home, env: isolatedEnv(home), encoding: 'utf8',
   });
@@ -893,9 +893,9 @@ test('rank CLI without rstaff-backlog ranks with an empty dispatch list', () => 
   fs.cpSync(CORE, copiedCore, { recursive: true });
 
   const home = path.join(fixture, 'home');
-  fs.mkdirSync(path.join(home, 'backlog'), { recursive: true });
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'),
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'),
     section('HUMAN-001', { pri: 'P2', links: 'dispatch:parked' }));
   const dispatchDir = path.join(home, 'var', 'dispatch', 'alpha');
   fs.mkdirSync(dispatchDir, { recursive: true });
@@ -911,3 +911,182 @@ test('rank CLI without rstaff-backlog ranks with an empty dispatch list', () => 
   assert.doesNotMatch(ticket.reason, /dispatch parked/);
 });
 
+
+// The store is the source of truth: a reader cap silently hid every ticket past
+// 512 KB (33 tickets of backlog/rstaff.md on 2026-11-25).
+test('parseDir and readBacklog read a backlog file larger than 512 KB in full', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-big-'));
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  const count = 700;
+  const section = (n) => [
+    `## BIG-${n}: ticket ${n}`,
+    '- status: open', '- pri: P2', '- route: build', '- deps: -', '- source: hand',
+    '- filed: 2026-11-25', '- falsifier: -', '- cheapest-test: -', '- links: -',
+    `- context: ${'x'.repeat(900)}`, '',
+  ].join('\n');
+  const text = Array.from({ length: count }, (_, i) => section(i + 1)).join('\n');
+  assert.ok(text.length > 512 * 1024, 'fixture must exceed the old cap');
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'big.md'), text);
+  for (const read of [B.parseDir(home), B.readBacklog(home, 'big')]) {
+    assert.deepEqual(read.gaps, []);
+    assert.equal(read.tickets.length, count);
+    assert.equal(read.tickets[count - 1].id, `BIG-${count}`);
+  }
+});
+
+const EDIT_TARGET = section('BUG-002', { pri: 'P2', context: 'First line.\n  Second line.' })
+  + '- unattended: no\n';
+const EDIT_FIXTURE = `# Backlog — alpha\n\n${section('BUG-001')}\n${EDIT_TARGET}\n${section('BUG-003')}`;
+
+function editStore(text) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-edit-'));
+  fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  const file = path.join(home, 'var', 'store', 'backlog', 'alpha.md');
+  fs.writeFileSync(file, text === undefined ? EDIT_FIXTURE : text);
+  return { home, file };
+}
+
+function withTarget(replace) {
+  return EDIT_FIXTURE.replace(EDIT_TARGET, replace(EDIT_TARGET));
+}
+
+test('close writes a bare status and a resolution line right after it, leaving every other byte unchanged', () => {
+  const { home, file } = editStore();
+  const result = B.closeTicket(home, { repo: 'alpha', id: 'BUG-002', resolution: 'Fixed in #12.' });
+  const written = fs.readFileSync(file, 'utf8');
+  assert.equal(written, withTarget((s) => s.replace('- status: open\n', '- status: done\n- resolution: Fixed in #12.\n')));
+  assert.deepEqual(B.parse(written).gaps, []);
+  assert.deepEqual(B.validate(B.parse(written).tickets), []);
+  assert.equal(result.file, file);
+  assert.equal(result.ticket.status, 'done');
+  assert.equal(result.resolution, 'Fixed in #12.');
+});
+
+test('close --status wontfix trims values and replaces an earlier resolution line instead of adding a second', () => {
+  const legacy = withTarget((s) => `${s}- resolution: old reason\n`);
+  const { home, file } = editStore(legacy);
+  B.closeTicket(home, { repo: 'alpha', id: 'BUG-002', resolution: ' Not worth it. ', status: 'wontfix ' });
+  assert.equal(fs.readFileSync(file, 'utf8'), withTarget((s) =>
+    s.replace('- status: open\n', '- status: wontfix\n- resolution: Not worth it.\n')));
+});
+
+test('set rewrites only the named fields of one section', () => {
+  const { home, file } = editStore();
+  const result = B.setTicket(home, {
+    repo: 'alpha', id: 'BUG-002', pri: 'P0', status: 'in-progress', route: 'build', deps: 'BUG-001;BUG-003',
+  });
+  assert.equal(fs.readFileSync(file, 'utf8'), withTarget((s) => s
+    .replace('- status: open\n', '- status: in-progress\n')
+    .replace('- pri: P2\n', '- pri: P0\n')
+    .replace('- route: plan\n', '- route: build\n')
+    .replace('- deps: -\n', '- deps: BUG-001;BUG-003\n')));
+  assert.deepEqual([result.ticket.pri, result.ticket.status, result.ticket.route, result.ticket.deps],
+    ['P0', 'in-progress', 'build', 'BUG-001;BUG-003']);
+});
+
+test('close and set refuse invalid edits and leave the file byte-unchanged', () => {
+  const ref = { repo: 'alpha', id: 'BUG-002' };
+  const cases = [
+    [B.setTicket, { pri: 'P3' }, /invalid pri: P3/],
+    [B.setTicket, { status: 'later' }, /invalid status: later/],
+    [B.setTicket, { route: 'ship' }, /invalid route: ship/],
+    [B.setTicket, { status: 'done' }, /use close/],
+    [B.setTicket, { status: 'wontfix' }, /use close/],
+    [B.setTicket, { status: ' done' }, /use close to set done/],
+    [B.setTicket, { status: 'wontfix ' }, /use close to set wontfix/],
+    [B.setTicket, {}, /at least one of/],
+    [B.setTicket, { deps: `BUG-001${String.fromCharCode(0x2028)}BUG-003` }, /--deps must be a non-empty single line/],
+    [B.closeTicket, { resolution: 'Done.', status: 'open' }, /close --status must be done or wontfix/],
+    [B.closeTicket, { resolution: '   ' }, /--resolution must be a non-empty single line/],
+    [B.closeTicket, {}, /--resolution must be a non-empty single line/],
+    ...['\r', '\n', String.fromCharCode(0x2028), String.fromCharCode(0x2029)].map((separator) =>
+      [B.closeTicket, { resolution: `Fixed.${separator}- status: open` }, /--resolution must be a non-empty single line/]),
+    [B.closeTicket, { id: 'BUG-009', resolution: 'Fixed.' }, /unknown ticket BUG-009/],
+    [B.setTicket, { repo: 'beta', pri: 'P1' }, /unknown ticket BUG-002 in var\/store\/backlog\/beta\.md/],
+  ];
+  assert.ok(cases.length > 0);
+  for (const [edit, options, pattern] of cases) {
+    const { home, file } = editStore();
+    assert.throws(() => edit(home, { ...ref, ...options }), pattern);
+    assert.equal(fs.readFileSync(file, 'utf8'), EDIT_FIXTURE);
+    assert.equal(fs.existsSync(path.join(home, 'var', 'store', 'backlog', 'beta.md')), false);
+  }
+});
+
+test('set --status open|in-progress|blocked on a closed ticket drops its resolution line', () => {
+  for (const status of ['open', 'in-progress', 'blocked']) {
+    const { home, file } = editStore();
+    B.closeTicket(home, { repo: 'alpha', id: 'BUG-002', resolution: 'Fixed.' });
+    B.setTicket(home, { repo: 'alpha', id: 'BUG-002', status });
+    assert.equal(fs.readFileSync(file, 'utf8'), withTarget((s) => s.replace('- status: open\n', `- status: ${status}\n`)));
+  }
+});
+
+test('close refuses a section without a status line and writes nothing', () => {
+  const noStatus = withTarget((s) => s.replace('- status: open\n', ''));
+  const { home, file } = editStore(noStatus);
+  assert.throws(() => B.closeTicket(home, { repo: 'alpha', id: 'BUG-002', resolution: 'Fixed.' }),
+    /BUG-002 has no status line/);
+  assert.equal(fs.readFileSync(file, 'utf8'), noStatus);
+});
+
+test('close refuses an id whose heading appears twice', () => {
+  const twice = `${EDIT_FIXTURE}\n${section('BUG-002')}`;
+  const { home, file } = editStore(twice);
+  assert.throws(() => B.closeTicket(home, { repo: 'alpha', id: 'BUG-002', resolution: 'Fixed.' }),
+    /BUG-002 appears 2 times/);
+  assert.equal(fs.readFileSync(file, 'utf8'), twice);
+});
+
+test('an edit validates the whole result, so an invalid ticket elsewhere blocks the write', () => {
+  const broken = EDIT_FIXTURE.replace(section('BUG-003'), section('BUG-003', { pri: 'P9' }));
+  const { home, file } = editStore(broken);
+  assert.throws(() => B.setTicket(home, { repo: 'alpha', id: 'BUG-002', pri: 'P1' }),
+    /refusing to write an invalid backlog: BUG-003: invalid pri: P9/);
+  assert.equal(fs.readFileSync(file, 'utf8'), broken);
+});
+
+test('close and set CLI take the id positionally, edit the control backlog, and print JSON like add', () => {
+  const { home, file } = editStore();
+  const run = (...args) => spawnSync(process.execPath, [BACKLOG_CLI, ...args], {
+    cwd: home, env: isolatedEnv(home), encoding: 'utf8',
+  });
+  const closed = run('close', 'BUG-001', '--repo', 'alpha', '--resolution', 'Fixed.', '--json');
+  assert.equal(closed.status, 0, closed.stderr);
+  const body = JSON.parse(closed.stdout);
+  assert.deepEqual([body.file, body.ticket.id, body.ticket.status, body.resolution],
+    [file, 'BUG-001', 'done', 'Fixed.']);
+  const updated = run('set', 'BUG-003', '--repo', 'alpha', '--pri', 'P0');
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.match(updated.stdout, /^Updated BUG-003 in var\/store\/backlog\/alpha\.md\./);
+  const before = fs.readFileSync(file, 'utf8');
+  const refused = run('set', 'BUG-003', '--repo', 'alpha', '--pri', 'P3');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /invalid pri: P3/);
+  const missingId = run('close', '--repo', 'alpha', '--resolution', 'Fixed.');
+  assert.equal(missingId.status, 1);
+  assert.match(missingId.stderr, /close requires a ticket id/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  assert.deepEqual(B.parseArgs(['set', 'BUG-003', '--repo', 'alpha', '--deps', 'BUG-001']), {
+    command: 'set', id: 'BUG-003', repo: 'alpha', deps: 'BUG-001', json: false,
+  });
+  assert.throws(() => B.parseArgs(['close', 'BUG-003', '--repo', 'alpha', '--pri', 'P1']),
+    /close does not accept --pri/);
+});
+
+test('a write that lands between the last read and the replace is never overwritten: set and add refuse', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-readback-'));
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  const file = path.join(home, 'var', 'store', 'backlog', 'alpha.md');
+  fs.writeFileSync(file, `# Backlog — alpha\n\n${section('BUG-001')}`);
+  const foreign = `# Backlog — alpha\n\n${section('BUG-001', { context: 'another session wrote this' })}`;
+  assert.throws(() => B.setTicket(home, { repo: 'alpha', id: 'BUG-001', pri: 'P0', beforeWrite: () => fs.writeFileSync(file, foreign) }),
+    (e) => e.code === 'ECHANGED');
+  assert.equal(fs.readFileSync(file, 'utf8'), foreign);
+  const later = `${foreign}\n${section('BUG-002')}`;
+  assert.throws(() => B.addTicket(home, { repo: 'alpha', type: 'BUG', title: 'Third', pri: 'P1', route: 'plan', context: 'x' },
+    Date.parse('2026-11-25T00:00:00Z'), { beforeReplace: () => fs.writeFileSync(file, later) }), /may have been taken before write/);
+  assert.equal(fs.readFileSync(file, 'utf8'), later);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['alpha.md'], 'no temp file is left');
+});

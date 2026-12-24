@@ -21,13 +21,13 @@ For name mode:
 
    ```text
    Control repo created at ~/rstaff-home
-     rstaff.json, profiles/, backlog/acme.md, .gitignore (var/)  · git init done
+     rstaff.json, profiles/, var/store/backlog/acme.md, .gitignore (var/)  · git init done
    Mode: PM (no product repo) — done signal: backlog validate (blocks stop when red)
    Next: export RSTAFF_HOME=~/rstaff-home
          cd ~/rstaff-home && claude, then: /rstaff-pm:interview <your idea>
    ```
 
-   Show the created `backlog/` directory as `backlog/<name>.md`. Follow the
+   Show the created `var/store/backlog/` directory as `var/store/backlog/<name>.md`. Follow the
    created/unchanged display rules below for reruns and partial scaffolds.
    Keep the PM Mode and Next lines; shell-quote home where needed.
 
@@ -43,10 +43,11 @@ For path mode:
 
    ```text
    Control repo created at ~/rstaff-home
-     rstaff.json, profiles/, backlog/, .gitignore (var/)  · git init done
+     rstaff.json, profiles/, var/store/backlog/, .gitignore (var/)  · git init done
    Profile: profiles/acme-api.md
      verify: make verify   (found in ~/work/acme-api/Makefile)
      adapter: label-exact-match   (from rstaff-adapter.json)
+   Edit profiles/acme-api.md: replace its template placeholders with what the repo is, its run and QA commands, and its configuration facts. Until then sessions get only the verify line.
    Next: add to your shell profile →  export RSTAFF_HOME=~/rstaff-home
          then open a session in ~/work/acme-api; the gates are on.
    ```
@@ -54,15 +55,19 @@ For path mode:
    For a run with an empty `created` list, replace "created" with "no changes"
    (`Control repo no changes at <home>`) and the created-list line with `  no changes`.
    Otherwise list the created scaffold entries in the sample order; the profile
-   has its own line and `backlog/.gitkeep` is represented by `backlog/`. A new
+   has its own line. A new
    `.gitignore` is displayed as `.gitignore (var/)`; that same key in JSON means
-   `var/` was appended to an existing file, preserving its contents. Show
+   the missing ignore lines (`var/`: `var/store/` holds the backlog and
+   roadmaps, never committed) were appended to an existing file,
+   preserving its contents. Show
    `· git init done` only when `git init` is in `created`.
    The Profile line is relative to home. Use `<product>/<verifySource>` for
    detected commands; for `verifySource: --verify`, replace the parenthetical
    with `(provided by you)`. Shell-quote the export value when the path needs it.
    Show the adapter line only when `adapters` is non-empty, with one line per adapter name
    from the result, immediately under the verify line.
+   When the JSON carries `editProfile`, print its text verbatim on the line after the
+   Profile block; setup includes it only when it created the profile.
 
    For `verifySource: notebooks` (no Makefile or npm verify, a git repo with
    notebooks), the Profile's verify line is

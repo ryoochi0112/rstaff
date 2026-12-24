@@ -34,9 +34,9 @@ facts. The same session also never ended — 12 human messages, 10 ledger tasks,
   useful"; a fresh session that re-reads two files beats a 600-turn one that
   re-sends forty.
 - **Never do bulk execution in the coordinator.** Editing, building, and
-  test-running belong in a delegate (`route.js` → Codex) or a subagent. The
-  coordinator should receive the verdict, not the residue. See
-  `$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff-delegation)/skills/token-efficient-delegation`.
+  test-running belong in a subagent; fan independent pieces out with
+  `pstack:swarm` or `superpowers:dispatching-parallel-agents`. The coordinator
+  should receive the verdict, not the residue.
 - **Load heavy reference material in a delegate, never the coordinator.** A skill
   body, a vendored doc set, a pasted spec — all are injected once and then re-sent
   on every turn that follows, for the life of the session. This is the most
@@ -44,8 +44,8 @@ facts. The same session also never ended — 12 human messages, 10 ledger tasks,
   Send the *question* out instead: `Agent(general-purpose, "load <skill>, answer X,
   return ≤2K of facts")`, and keep only the answer.
 - **Delegate read-heavy investigation.** "Go find out how X works" produces a large
-  Grep/Read/Bash pile and a small answer. Send it to `node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff-delegation)/scripts/delegate.js" codex advise`
-  (read-only) or an `Explore` subagent and keep only the answer.
+  Grep/Read/Bash pile and a small answer. Send it to an `Explore` subagent and
+  keep only the answer.
 - **Read narrowly.** Grep to the line before you Read the file; use `offset`/`limit`
   on anything large. A whole-file Read you needed 30 lines of is billed for the rest
   of the session.
@@ -71,5 +71,3 @@ A genuinely interdependent piece of work — a refactor whose every step depends
 the last — is allowed to run long. The point is to stop sessions that are long by
 *accretion* rather than by necessity. When a session must run long, keep the
 execution residue out of it; that is what makes the length affordable.
-
-If `locate.js rstaff-delegation` exits 1, say exactly once per run "rstaff-delegation not installed — all tasks use the Claude writer" and skip external routing and dispatch.

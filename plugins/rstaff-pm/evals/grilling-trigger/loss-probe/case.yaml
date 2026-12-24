@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "grilling-trigger-loss-probe",
+  "tags": [
+    "grilling",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "The test test/cache.test.js fails with TypeError: get is not a function since my last commit. Debug it.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "grilling",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

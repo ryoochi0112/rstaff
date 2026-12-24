@@ -112,7 +112,7 @@ test('/health full run fails for the same stateless dispatch file and names the 
   const home = mkControl();
   mkRun(home, 'proj-a', 'bad', '# proj-a / bad\nstatus: building\n');
   const bad = path.join(fs.realpathSync(home), 'var', 'dispatch', 'proj-a', 'bad.md');
-  const { result, check } = runHealth(home, { staticMode: false });
+  const { result, check } = runHealth(home, { staticMode: false, env: { RSTAFF_HEALTH_OFFLINE: '1' } });
   assert.equal(result.status, 1);
   assert.equal(check.status, 'FAIL');
   assert.ok(check.note.includes(bad), `health note must name ${bad}`);
@@ -134,7 +134,40 @@ test('/health passes without throwing when var/dispatch/ is absent', () => {
   const { result, check } = runStaticHealth(home);
   assert.equal(result.status, 0);
   assert.equal(check.status, 'PASS');
-  assert.equal(runHealth(home, { staticMode: false }).check.status, 'PASS');
+  assert.equal(runHealth(home, { staticMode: false, env: { RSTAFF_HEALTH_OFFLINE: '1' } }).check.status, 'PASS');
+});
+
+test('full health run under the offline switch spawns no gh, claude or codex and reads no home settings', () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-offline-')));
+  const shims = path.join(tmp, 'bin');
+  const log = path.join(tmp, 'calls.log');
+  fs.mkdirSync(shims);
+  fs.writeFileSync(log, '');
+  for (const name of ['gh', 'claude', 'codex']) {
+    fs.writeFileSync(path.join(shims, name), `#!/bin/sh\necho ${name} >> "${log}"\nexit 97\n`, { mode: 0o755 });
+  }
+  const fakeHome = path.join(tmp, 'home');
+  fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true });
+  fs.mkdirSync(path.join(fakeHome, '.codex'), { recursive: true });
+  fs.writeFileSync(path.join(fakeHome, '.claude', 'settings.json'), '{ not json');
+  fs.writeFileSync(path.join(fakeHome, '.codex', 'models_cache.json'), '{ corrupt');
+  fs.writeFileSync(path.join(fakeHome, '.codex', 'config.toml'), '= = corrupt [');
+  // rstaff's own codex home is separate from ~/.codex; point it at a sentinel too, so a
+  // tier check that still reads its models cache would name it in a note.
+  const codexHomeDir = path.join(tmp, 'codex-home');
+  fs.mkdirSync(codexHomeDir);
+  fs.writeFileSync(path.join(codexHomeDir, 'models_cache.json'), '{ corrupt');
+  const base = { HOME: fakeHome, RSTAFF_CODEX_HOME: codexHomeDir, PATH: `${shims}${path.delimiter}${process.env.PATH}` };
+
+  const off = runHealth(mkControl(), { staticMode: false, env: { ...base, RSTAFF_HEALTH_OFFLINE: '1' } });
+  assert.equal(fs.readFileSync(log, 'utf8'), '', 'offline run must not spawn gh, claude or codex');
+  assert.equal(off.report.results.find((r) => r.check === 'settings.json parses'), undefined);
+  assert.ok(!off.report.results.some((r) => r.note.includes(fakeHome)), 'no note may name the sentinel HOME');
+  assert.ok(!off.report.results.some((r) => r.note.includes(codexHomeDir)), 'no note may name the sentinel codex home');
+
+  const control = runHealth(mkControl(), { staticMode: false, env: { ...base, RSTAFF_HEALTH_OFFLINE: '' } });
+  assert.notEqual(fs.readFileSync(log, 'utf8'), '', 'control run must hit the shims');
+  assert.ok(control.report.results.length > 0);
 });
 
 test('/health --static does not spawn git while scanning dispatch state', () => {
@@ -386,4 +419,30 @@ test('last-match is scoped to state: — a repeated branch keeps its clean leadi
   assert.equal(row.branch, 'feat/s', 'branch does not');
   assert.equal(row.ref, 'feat/s');
   assert.equal(row.live, true);
+});
+
+test('dispatch prose never supplies a branch ref', () => {
+  const bodies = {
+    a: '# r / a\nstate: building\nnext_human_action: see notes  branch: feat/ghost\n',
+    b: '# r / b\nstate: building\ntasks: 1 done  branch: feat/ghost\n',
+  };
+  for (const [slug, body] of Object.entries(bodies)) {
+    const home = mkRun(mkControl(), 'r', slug, body);
+    let calls = 0;
+    const [row] = S.collectDispatch(home, { refsFor: () => { calls += 1; return new Set(); } });
+    assert.equal(row.ref, '', slug);
+    assert.equal(row.live, null, slug);
+    assert.equal(calls, 0, slug);
+  }
+  const home = mkRun(mkControl(), 'r', 'd', '# r / d\nstate: building\nworktree: /x    branch: feat/gone\n');
+  const [row] = S.collectDispatch(home, { refsFor: () => new Set(['main']) });
+  assert.equal(row.ref, 'feat/gone');
+  assert.equal(row.live, false);
+  // Keys after a heading and a blank line, or after a notes paragraph, are still keys:
+  // live status files are written this way.
+  const late = mkRun(mkControl(), 'r', 'e', '# r / e\n\nbranch: feat/late\n\nstate: building\n\nsome notes\n\nnext_human_action: run the check\n');
+  const [lr] = S.collectDispatch(late, { refsFor: () => new Set(['main']) });
+  assert.equal(lr.ref, 'feat/late');
+  assert.equal(lr.live, false);
+  assert.equal(lr.next, 'run the check');
 });

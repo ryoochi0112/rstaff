@@ -1,7 +1,14 @@
-# Operator working state: per-project checkpoints (var/sessions/), dispatch
-# run-state (var/dispatch/), spec+ledger+QA (var/specs/), review-round memory (var/review-rounds/), usage logs + summary
-# cache, cockpit render cache, loop kill-switch (var/.STOP).
+# Operator working state: per-project checkpoints (var/sessions/), spec+QA
+# (var/specs/), review-round memory (var/review-rounds/), usage logs + summary
+# cache, cockpit render cache.
 # All local/derived — not shared history.
+# var/store/ is the live backlog and roadmap store of this control repo
+# (var/store/backlog/<repo>.md, var/store/roadmaps/<repo>.md): never committed,
+# never pushed, no PRs. git stash -a, git clean -x and rm -rf var remove it (so
+# does stash -u on a commit old enough not to ignore var/); a lost store is then
+# detected through the git-dir marker and refused, and re-seeded when both
+# markers are deleted and migrate-store is rerun (or in a home with no git dir). The tracked
+# backlog/ is a frozen legacy copy; `lib-backlog.js migrate-store` copies it here once.
 var/
 
 # OS / editor noise

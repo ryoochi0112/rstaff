@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // rstaff delegate.js — the model-agnostic delegation core (specs/delegation-layer.md §2).
 // One shared primitive + thin per-CLI adapters. This is the ONE place that knows
-// each external CLI's flags — the /consult advisor and the executor branch of the
-// parallel-build loop both call through here instead of duplicating CLI wiring.
+// each external CLI's flags — `/write`'s draft and the `execute` mode both call
+// through here instead of duplicating CLI wiring.
 //
 // argv building, model resolution, the sandbox guard, and output normalization are
 // kept PURE (no I/O) so the wiring is unit-testable without live CLIs or auth.
 // run()/spawnWithTimeout() do the actual process spawning + file I/O.
 //
-//   node delegate.js <adapter> <advise|review|resume|execute> [--model m] [--cwd dir]
-//     [--sandbox mode] [--prompt-file f] [--prompt str] [--base branch]
-//     [--search] [--thread-id id] [--output-schema f] [--timeout secs]
+//   node delegate.js <codex execute|gemini draft> [--model m] [--cwd dir]
+//     [--sandbox mode] [--prompt-file f] [--prompt str]
+//     [--output-schema f] [--timeout secs]
 //     [--reasoning-effort level] [--attempt N] [--usage-log f] [--label text] [-o out.md]
+//   -o/--out writes the result text to the file for every adapter and every mode,
+//   but only when the run succeeds (ok:false leaves no file).
 //
 // Timeout is Node-side (spawnSync({timeout})) — no dependency on a `timeout`
 // binary (macOS ships none) — so a wedged external CLI can never wedge the
@@ -28,6 +30,10 @@ const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000; // callers may override via opts.timeoutMs / --timeout
 const GEMINI_DRAFT_TIMEOUT_MS = 180 * 1000;
 const STDERR_TAIL_LEN = 800;
+// spawnSync kills the child once stdout or stderr passes maxBuffer (Node's default
+// is 1 MiB). codex exec --json streams every event, and long runs pass 1 MiB, so
+// the cap is 64 MiB: 32x the largest run seen so far, and still a bounded string.
+const MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 
 // Verified 2026-09-11: gemini-3.8-flash exists in the Vertex publisher catalog
 // for a configured project in the global region (v1 countTokens returned 200;
@@ -41,7 +47,15 @@ const STDERR_TAIL_LEN = 800;
 // also passes `--policy`. Keep the id explicit: if Vertex removes it, the CLI
 // must fail visibly rather than silently choosing another model.
 const GEMINI_DEFAULT_MODEL = 'gemini-3.8-flash';
-const GEMINI_PROJECT_FIX = 'set RSTAFF_GEMINI_PROJECT (or export GOOGLE_CLOUD_PROJECT)';
+const GEMINI_FIX = Object.freeze({
+  install: 'npm i -g @google/gemini-cli',
+  project: 'set RSTAFF_GEMINI_PROJECT (or export GOOGLE_CLOUD_PROJECT)',
+  adc: 'gcloud auth application-default login',
+});
+// The one stop string /write, /doc and /health print when Gemini cannot run.
+function geminiUnavailable(fix) {
+  return `gemini unavailable — FIX: ${fix}`;
+}
 
 // Verified 2026-09-11: `--approval-mode plan` alone is NOT a structural guarantee.
 // The installed @google/gemini-cli 0.58.0's bundled policies/plan.toml allows
@@ -67,6 +81,12 @@ const GEMINI_DRAFT_EXCLUDED_TOOLS = Object.freeze([
   'exit_plan_mode', 'enter_plan_mode', 'write_file', 'replace',
   'run_shell_command', 'invoke_agent', 'activate_skill', 'web_fetch',
 ]);
+
+// Appended to every gemini draft prompt. A brief without it got plan-mode narration
+// ahead of the document in one draft of three; with it, six of six were clean.
+const GEMINI_DRAFT_ONE_SHOT = 'This is a one-shot, non-interactive run: nobody can approve a plan or answer '
+  + 'questions. Return the complete document as your reply, nothing else — no '
+  + 'questions, no proposals, no description of actions you took or files you saved.';
 
 // PURE. The --policy file content for gemini draft mode (see comment above).
 function buildGeminiDraftPolicyToml() {
@@ -107,47 +127,22 @@ function addCodexOptions(args, o) {
 
 // --- adapter registry ---------------------------------------------------------
 // The ONE place that knows each CLI's flags. Adding gemini/oss later is just
-// another entry with a `bin` + `modes.{advise,review,execute}` argv builder.
+// another entry with a `bin` + `modes.<mode>` argv builder.
 const ADAPTERS = {
   codex: {
     bin: 'codex',
     modes: {
-      // exec -s read-only -C <cwd> --skip-git-repo-check [-m <model>] [--output-schema <s>] [-o <f>] [<prompt>]
-      advise(o) {
-        const args = ['exec', '-s', 'read-only', '-C', o.cwd, '--skip-git-repo-check'];
-        addCodexOptions(args, o);
-        args.push('--json');
-        if (o.prompt) args.push(o.prompt);
-        return args;
-      },
-      // exec review --base <base> [-o <f>] --json [<prompt>]
-      review(o) {
-        const args = ['exec', 'review', '--base', o.base];
-        addCodexOptions(args, o);
-        args.push('--json');
-        if (o.prompt) args.push(o.prompt);
-        return args;
-      },
-      // exec resume has no -s or -C: force read-only via config; run() sets spawn cwd.
-      resume(o) {
-        if (typeof o.threadId !== 'string' || !o.threadId.trim()) {
-          throw new Error('delegate: codex resume requires a non-empty threadId');
-        }
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.threadId)) {
-          // codex resume also accepts thread NAMES; a UUID-only id can't select an unrelated named session.
-          throw new Error('delegate: codex resume requires a threadId that is a session UUID');
-        }
-        const args = ['exec', 'resume', o.threadId, '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"'];
-        addCodexOptions(args, o);
-        args.push('--json');
-        if (o.prompt) args.push(o.prompt);
-        return args;
-      },
-      // exec -s workspace-write -C <cwd> --skip-git-repo-check [-m <model>] [-o <f>] [<prompt>]
+      // exec --approve-for-me -C <cwd> --skip-git-repo-check [-m <model>] [-o <f>] [<prompt>]
+      // --approve-for-me: runs in the workspace-write sandbox with approval policy
+      // "on-request" and codex's automatic approval review. A managed Codex policy can
+      // forbid the "never" policy that `exec -s workspace-write` asks for; the run then
+      // falls back to "untrusted", exec mode has nobody to approve a command, and the
+      // worker does nothing. The flag picks the sandbox itself and rejects `-s`.
       // --skip-git-repo-check: codex refuses to run in a non-git/untrusted dir without
-      // it. Confinement stays with the explicit -C <cwd> + the sandbox above.
+      // it. Confinement stays with the explicit -C <cwd>, the workspace-write sandbox, and
+      // codex's reviewer for any command that asks to leave it.
       execute(o) {
-        const args = ['exec', '-s', 'workspace-write', '-C', o.cwd, '--skip-git-repo-check'];
+        const args = ['exec', '--approve-for-me', '-C', o.cwd, '--skip-git-repo-check'];
         addCodexOptions(args, o);
         args.push('--json');
         if (o.prompt) args.push(o.prompt);
@@ -161,7 +156,7 @@ const ADAPTERS = {
       // `--policy <file>` (o.policyFile, written by run() — see GEMINI_DRAFT_EXCLUDED_TOOLS)
       // is the structural block on exit_plan_mode et al.; plan mode alone is not enough.
       draft(o) {
-        const args = ['-m', o.model, '-p', o.prompt, '--approval-mode', 'plan', '--skip-trust'];
+        const args = ['-m', o.model, '-p', `${o.prompt}\n\n${GEMINI_DRAFT_ONE_SHOT}`, '--approval-mode', 'plan', '--skip-trust'];
         if (o.policyFile) args.push('--policy', o.policyFile);
         args.push('-o', 'text');
         return args;
@@ -172,8 +167,7 @@ const ADAPTERS = {
 
 // --- sandbox guard -------------------------------------------------------------
 // Refuse `danger-full-access` unless the operator explicitly opts in via env.
-// codex advise/review/resume always run read-only, codex execute always runs
-// workspace-write regardless of this — this guard is defense-in-depth against
+// codex execute always runs workspace-write regardless of this — this guard is defense-in-depth against
 // any caller (present or future adapter) ever requesting danger-full-access.
 // Never emit `--dangerously-bypass-*`.
 function assertSandbox(sandbox) {
@@ -190,12 +184,7 @@ function buildArgv(opts) {
   if (!entry) throw new Error(`delegate: unknown adapter "${opts.adapter}" (known: ${Object.keys(ADAPTERS).join(', ')})`);
   const build = entry.modes[opts.mode];
   if (!build) throw new Error(`delegate: unknown mode "${opts.mode}" for adapter "${opts.adapter}" (known: ${Object.keys(entry.modes).join(', ')})`);
-  if (opts.adapter === 'codex' && opts.search && opts.mode === 'execute') {
-    throw new Error('delegate: codex --search is not allowed in execute mode');
-  }
-  const args = build(opts);
-  if (opts.adapter === 'codex' && opts.search) args.unshift('--search');
-  return { bin: entry.bin, args };
+  return { bin: entry.bin, args: build(opts) };
 }
 
 // --- pure model resolution -------------------------------------------------------
@@ -208,11 +197,19 @@ function resolveModel(adapter, alias) {
   return alias || null;
 }
 
+// A timeout in seconds must be a positive, finite number (a CLI string or a number; an empty string reads as 0): 0
+// would reach spawnSync as "no timeout at all", and text or a negative value as a broken one.
+function assertTimeoutSec(v) {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
+  if (!Number.isFinite(n) || n <= 0) throw new Error('--timeout needs a positive number of seconds');
+  return n;
+}
+
 // PURE. Programmatic millisecond overrides take precedence over the CLI's
 // second-based override; Gemini drafts otherwise use their shorter contract.
 function resolveTimeoutMs({ adapter, mode, timeoutMs, timeoutSec }) {
   if (timeoutMs !== undefined && timeoutMs !== null) return timeoutMs;
-  if (timeoutSec !== undefined && timeoutSec !== null) return timeoutSec * 1000;
+  if (timeoutSec !== undefined && timeoutSec !== null) return assertTimeoutSec(timeoutSec) * 1000;
   return adapter === 'gemini' && mode === 'draft'
     ? GEMINI_DRAFT_TIMEOUT_MS
     : DEFAULT_TIMEOUT_MS;
@@ -272,9 +269,10 @@ function addUsage(a, b) {
 }
 
 // `codex exec --json` emits JSONL. Keep the full transcript out of callers'
-// context: extract only the thread id, final agent message, and turn usage.
+// context: extract only the thread id, final agent message, turn usage, and
+// whether a turn completed (codex's task-complete event; exit 0 alone is not).
 function parseCodexJSONL(raw) {
-  const out = { sessionId: null, usage: null, text: '', sawEvent: false };
+  const out = { sessionId: null, usage: null, text: '', sawEvent: false, completed: false };
   if (!raw || typeof raw !== 'string') return out;
   for (const line of raw.split(/\r?\n/)) {
     if (!line.trim()) continue;
@@ -282,7 +280,10 @@ function parseCodexJSONL(raw) {
     try { ev = JSON.parse(line); } catch (_) { continue; }
     out.sawEvent = true;
     if (ev.type === 'thread.started' && typeof ev.thread_id === 'string') out.sessionId = ev.thread_id;
-    if (ev.type === 'turn.completed') out.usage = addUsage(out.usage, normalizeUsage(ev.usage));
+    if (ev.type === 'turn.completed') {
+      out.completed = true;
+      out.usage = addUsage(out.usage, normalizeUsage(ev.usage));
+    }
     if (ev.type === 'item.completed' && ev.item && ev.item.type === 'agent_message' && typeof ev.item.text === 'string') {
       out.text = ev.item.text;
     }
@@ -354,12 +355,27 @@ function findCodexRollout(home, threadId) {
   return null;
 }
 
+const CODEX_APPROVAL_REFUSED = 'command execution approval is not supported in exec mode';
+
 function normalize(opts) {
   opts = opts || {};
-  const { adapter, stdout, lastMessageText, exitCode, timedOut, stderr } = opts;
-  const stderrTail = tail(stderr, STDERR_TAIL_LEN);
+  const { adapter, stdout, lastMessageText, exitCode, timedOut, overflowed, stderr } = opts;
+  let stderrTail = tail(stderr, STDERR_TAIL_LEN);
+
+  // A command codex could not get approved in exec mode fails inside the run, and
+  // the run still exits 0 or idles to the timeout. Say so, so a caller does not read an idle worker as done.
+  const refused = adapter === 'codex' ? String(stderr || '').split(CODEX_APPROVAL_REFUSED).length - 1 : 0;
+  if (refused) {
+    stderrTail = tail(`${stderrTail}\ndelegate: codex refused ${refused} command(s) for lack of approval (exec mode cannot approve); check the tree before trusting this run`.trim(), STDERR_TAIL_LEN);
+  }
 
   if (timedOut) return shape({ ok: false, timedOut: true, text: '', exitCode, stderrTail });
+  if (overflowed) {
+    return shape({
+      ok: false, text: '', exitCode,
+      stderrTail: tail(`${stderrTail}\ndelegate: ${adapter} output passed ${MAX_BUFFER_BYTES / 1024 / 1024} MiB and was killed (ENOBUFS)`.trim(), STDERR_TAIL_LEN),
+    });
+  }
 
   // codex (and future adapters default to the same last-message-first handling).
   const events = parseCodexJSONL(stdout);
@@ -368,6 +384,12 @@ function normalize(opts) {
     return shape({
       ok: false, text, exitCode, stderrTail,
       sessionId: events.sessionId, usage: events.usage,
+    });
+  }
+  if (adapter === 'codex' && !events.completed) {
+    return shape({
+      ok: false, text, exitCode, sessionId: events.sessionId, usage: events.usage,
+      stderrTail: tail(`${stderrTail}\ndelegate: codex exited 0 without turn.completed; the run did not finish`.trim(), STDERR_TAIL_LEN),
     });
   }
   if (adapter === 'gemini' && !text.trim()) {
@@ -394,7 +416,7 @@ function appendUsageLog(logPath, record) {
 // --- availability probe ----------------------------------------------------------
 function binExists(bin, env = process.env) {
   try {
-    const r = spawnSync('sh', ['-c', 'command -v -- "$1"', 'sh', bin], { encoding: 'utf8', env });
+    const r = spawnSync('/bin/sh', ['-c', 'command -v -- "$1"', 'sh', bin], { encoding: 'utf8', env });
     return r.status === 0;
   } catch (_) { return false; }
 }
@@ -417,13 +439,16 @@ function spawnWithTimeout({ bin, args, cwd, env, timeoutMs }) {
     cwd: cwd || process.cwd(),
     env: env || process.env,
     timeout: timeoutMs,
+    maxBuffer: MAX_BUFFER_BYTES,
   });
-  const timedOut = r.signal === 'SIGTERM' || !!(r.error && r.error.code === 'ETIMEDOUT');
+  const overflowed = !!(r.error && r.error.code === 'ENOBUFS');
+  const timedOut = !overflowed && (r.signal === 'SIGTERM' || !!(r.error && r.error.code === 'ETIMEDOUT'));
   return {
     stdout: r.stdout || '',
     stderr: r.stderr || '',
     exitCode: typeof r.status === 'number' ? r.status : null,
     timedOut,
+    overflowed,
   };
 }
 
@@ -522,7 +547,7 @@ function claimCodexHome(home, source, created) {
     + 'directory to reset it; the next codex route re-seeds it from the operator home.\n');
 }
 
-// Point `dest` at `src`. /dispatch runs up to three feature-runners into one home,
+// Point `dest` at `src`. Several concurrent runs may seed one home,
 // each removing a seed name and re-linking it, so a peer's symlink can land between
 // our rmSync and this call. Losing that race produces the outcome we wanted anyway,
 // so it is not an error — but only when what landed IS our link. Anything else is a
@@ -587,7 +612,7 @@ function buildEnv({ adapter, env, codexHome: home }) {
   if (adapter === 'gemini') {
     const project = [base.RSTAFF_GEMINI_PROJECT, base.GOOGLE_CLOUD_PROJECT]
       .find((value) => typeof value === 'string' && value.trim().length > 0);
-    if (!project) throw new Error(`delegate: gemini unavailable — FIX: ${GEMINI_PROJECT_FIX}`);
+    if (!project) throw new Error(geminiUnavailable(GEMINI_FIX.project));
     const child = {
       ...base,
       GOOGLE_GENAI_USE_VERTEXAI: 'true',
@@ -613,6 +638,9 @@ function run(opts) {
   const cwd = opts.cwd || process.cwd();
   const sandbox = opts.sandbox || (mode === 'execute' ? 'workspace-write' : 'read-only');
   const prompt = opts.promptFile ? fs.readFileSync(opts.promptFile, 'utf8') : (opts.prompt || '');
+  if (adapter === 'gemini' && !binExists(ADAPTERS.gemini.bin, opts.env || process.env)) {
+    throw new Error(geminiUnavailable(GEMINI_FIX.install));
+  }
 
   // codex's `-o <file>` last-message capture. A future adapter without an
   // equivalent falls through to normalize() reading its stdout directly.
@@ -640,9 +668,8 @@ function run(opts) {
 
     const { bin, args } = buildArgv({
       adapter, mode, model, cwd, sandbox, prompt,
-      base: opts.base, outputSchema: opts.outputSchema,
+      outputSchema: opts.outputSchema,
       lastMessageFile, reasoningEffort: opts.reasoningEffort, policyFile,
-      search: opts.search, threadId: opts.threadId,
     });
 
     timeoutMs = resolveTimeoutMs({ adapter, mode, timeoutMs: opts.timeoutMs, timeoutSec: opts.timeoutSec });
@@ -652,6 +679,19 @@ function run(opts) {
       env: opts.env || process.env,
       codexHome: childCodexHome,
     });
+    if (adapter === 'codex') {
+      // route.js requires this file, so load it lazily.
+      const route = require('./route.js');
+      if (Object.values(route.CODEX_TIER).some(t => t.model === model)) {
+        const v = spawnWithTimeout({ bin: 'codex', args: ['--version'], cwd: spawnCwd, env, timeoutMs: 15000 });
+        const text = `${v.stdout || ''} ${v.stderr || ''}`;
+        if (route.checkCodexFloor(text) === 'below') {
+          const found = route.parseCodexVersion(text);
+          throw new Error(`delegate: codex-cli ${found.major}.${found.minor}.${found.patch} is older than ${route.CODEX_MIN_VERSION}, `
+            + `which the codex tier models (${model}) need; update codex (older versions fail with HTTP 400)`);
+        }
+      }
+    }
     startedAt = Date.now();
     spawned = spawnWithTimeout({ bin, args, cwd: spawnCwd, env, timeoutMs });
   } finally {
@@ -677,6 +717,7 @@ function run(opts) {
     lastMessageText,
     exitCode: spawned.exitCode,
     timedOut: spawned.timedOut,
+    overflowed: spawned.overflowed,
     stderr: spawned.stderr,
   });
   let rollout = null;
@@ -689,42 +730,57 @@ function run(opts) {
   return { ...normalized, timeoutMs, rollout };
 }
 
-// --- CLI (node delegate.js <adapter> <advise|review|resume|execute> [flags]) -----
+// --- CLI (node delegate.js <adapter> <mode> [flags]) ------------------------------
 function parseCliArgs(argv) {
   const [adapter, mode, ...rest] = argv;
   const opts = { adapter, mode };
   const FLAGS = {
     '--model': 'model', '--cwd': 'cwd', '--sandbox': 'sandbox',
     // `--brief` is the doc-adapter name; retain `--prompt-file` for existing callers.
-    '--prompt-file': 'promptFile', '--brief': 'promptFile', '--prompt': 'prompt', '--base': 'base',
-    '--output-schema': 'outputSchema', '--thread-id': 'threadId',
+    '--prompt-file': 'promptFile', '--brief': 'promptFile', '--prompt': 'prompt',
+    '--output-schema': 'outputSchema',
     '-o': 'outFile', '--out': 'outFile',
     '--timeout': 'timeoutSec', '--reasoning-effort': 'reasoningEffort',
     '--usage-log': 'usageLog', '--label': 'label', '--attempt': 'attempt',
   };
   for (let i = 0; i < rest.length; i++) {
-    if (rest[i] === '--search') {
-      opts.search = true;
-      continue;
-    }
     const key = FLAGS[rest[i]];
     if (!key) continue; // ignore unknown flags — zero-dep, minimal parse
     const val = rest[++i];
+    if (key === 'timeoutSec') { opts.timeoutSec = assertTimeoutSec(val === undefined ? '' : val); continue; }
     opts[key] = key === 'attempt'
       ? (Number.isInteger(Number(val)) && Number(val) > 0 ? Number(val) : null)
-      : key === 'timeoutSec' ? Number(val) : val;
+      : val;
   }
   return opts;
 }
 
+module.exports = {
+  ADAPTERS, CODEX_EFFORTS, DEFAULT_TIMEOUT_MS, GEMINI_DEFAULT_MODEL, GEMINI_FIX, geminiUnavailable, GEMINI_DRAFT_TIMEOUT_MS,
+  GEMINI_DRAFT_EXCLUDED_TOOLS, buildGeminiDraftPolicyToml,
+  buildArgv, assertSandbox, assertEffort, resolveModel, resolveTimeoutMs, normalize,
+  normalizeUsage, addUsage, parseCodexJSONL, parseCodexRollout, findCodexRollout, appendUsageLog, parseCliArgs,
+  binExists, isAvailable, hasGeminiProject, spawnWithTimeout, run,
+  codexHome, sharedCodexHome, ensureCodexHome, linkSeed, buildEnv,
+};
+
 if (require.main === module) {
-  const opts = parseCliArgs(process.argv.slice(2));
+  let opts;
+  try {
+    opts = parseCliArgs(process.argv.slice(2));
+  } catch (e) {
+    process.stderr.write(`${(e && e.message) || e}\n`);
+    process.exit(2);
+  }
+  const model = resolveModel(opts.adapter, opts.model);
   let result;
   try {
     result = run(opts);
   } catch (e) {
     result = shape({ ok: false, text: '', timedOut: false, exitCode: null, stderrTail: String((e && e.message) || e) });
+    result.timeoutMs = null;
   }
+  result.model = model;
   if (result.ok && opts.outFile) {
     try {
       fs.mkdirSync(path.dirname(opts.outFile), { recursive: true });
@@ -743,7 +799,7 @@ if (require.main === module) {
       id: `${opts.adapter || 'unknown'}:${result.sessionId || `${process.pid}:${Date.now()}`}:${opts.mode || 'unknown'}`,
       adapter: opts.adapter,
       mode: opts.mode,
-      model: resolveModel(opts.adapter, opts.model) || 'default',
+      model: model || 'default',
       label: opts.label,
       sessionId: result.sessionId,
       measured: !!result.usage,
@@ -759,15 +815,6 @@ if (require.main === module) {
     result.stderrTail = tail(`${result.stderrTail}\nusage log: ${e.message}`.trim(), STDERR_TAIL_LEN);
   }
   const { rollout: _rollout, ...envelope } = result;
-  process.stdout.write(JSON.stringify(envelope) + '\n');
-  process.exit(result.ok ? 0 : 1);
+  // A pipe write is async on macOS; exiting before it drains cuts the envelope at 64 KiB.
+  process.stdout.write(JSON.stringify(envelope) + '\n', () => process.exit(result.ok ? 0 : 1));
 }
-
-module.exports = {
-  ADAPTERS, CODEX_EFFORTS, DEFAULT_TIMEOUT_MS, GEMINI_DEFAULT_MODEL, GEMINI_DRAFT_TIMEOUT_MS,
-  GEMINI_DRAFT_EXCLUDED_TOOLS, buildGeminiDraftPolicyToml,
-  buildArgv, assertSandbox, assertEffort, resolveModel, resolveTimeoutMs, normalize,
-  normalizeUsage, addUsage, parseCodexJSONL, parseCodexRollout, findCodexRollout, appendUsageLog, parseCliArgs,
-  binExists, isAvailable, hasGeminiProject, spawnWithTimeout, run,
-  codexHome, sharedCodexHome, ensureCodexHome, linkSeed, buildEnv,
-};

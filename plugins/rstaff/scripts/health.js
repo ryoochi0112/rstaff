@@ -17,33 +17,41 @@ const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
 const backlogRoot = require('./locate.js').locate('rstaff-backlog');
 const state = backlogRoot ? require(path.join(backlogRoot, 'scripts', 'lib-state.js')) : null;
 const delegationRoot = require('./locate.js').locate('rstaff-delegation');
-const GEMINI_DEFAULT_MODEL = delegationRoot
-  ? require(path.join(delegationRoot, 'scripts', 'delegate.js')).GEMINI_DEFAULT_MODEL : null;
+const delegate = delegationRoot ? require(path.join(delegationRoot, 'scripts', 'delegate.js')) : null;
+// An installed delegate.js from 0.17.0 or older has no shared stop string, and the
+// installed copy only changes at a version bump. Delete this copy after the next release.
+const PRE_0_18_GEMINI_FIX = {
+  install: 'npm i -g @google/gemini-cli',
+  project: 'set RSTAFF_GEMINI_PROJECT (or export GOOGLE_CLOUD_PROJECT)',
+  adc: 'gcloud auth application-default login',
+};
+function geminiStop(fix) {
+  return delegate && typeof delegate.geminiUnavailable === 'function'
+    ? delegate.geminiUnavailable(delegate.GEMINI_FIX[fix])
+    : `unavailable — FIX: ${PRE_0_18_GEMINI_FIX[fix]}`;
+}
 
 const exists = (p) => { try { return fs.existsSync(p); } catch (_) { return false; } };
 const mtime = (p) => { try { return fs.statSync(p).mtimeMs; } catch (_) { return 0; } };
-const GEMINI_INSTALL_FIX = 'npm i -g @google/gemini-cli';
-const GEMINI_ADC_FIX = 'gcloud auth application-default login';
-const GEMINI_PROJECT_FIX = 'set RSTAFF_GEMINI_PROJECT (or export GOOGLE_CLOUD_PROJECT)';
 
 function checkGeminiProject(env = process.env) {
   const configured = [env.RSTAFF_GEMINI_PROJECT, env.GOOGLE_CLOUD_PROJECT]
     .some((project) => typeof project === 'string' && project.trim().length > 0);
   return configured
     ? { status: 'PASS', note: 'Vertex project configured' }
-    : { status: 'WARN', note: `unavailable — FIX: ${GEMINI_PROJECT_FIX}` };
+    : { status: 'WARN', note: geminiStop('project') };
 }
 
 function checkGeminiCli(spawn = spawnSync) {
   const found = spawn('sh', ['-c', 'command -v gemini'], { encoding: 'utf8', timeout: 10000 });
   if (found.status !== 0) {
-    return { status: 'WARN', note: `unavailable — FIX: ${GEMINI_INSTALL_FIX}` };
+    return { status: 'WARN', note: geminiStop('install') };
   }
   const version = spawn('gemini', ['--version'], { encoding: 'utf8', timeout: 10000 });
   if (version.status !== 0) {
-    return { status: 'WARN', note: `found at ${(found.stdout || '').trim()}, but --version failed — FIX: ${GEMINI_INSTALL_FIX}` };
+    return { status: 'WARN', note: `found at ${(found.stdout || '').trim()}, but --version failed — ${geminiStop('install')}` };
   }
-  return { status: 'PASS', note: `${(version.stdout || version.stderr || '').trim()} · model ${GEMINI_DEFAULT_MODEL}` };
+  return { status: 'PASS', note: `${(version.stdout || version.stderr || '').trim()} · model ${delegate.GEMINI_DEFAULT_MODEL}` };
 }
 
 function checkGeminiAdc(spawn = spawnSync, env = process.env) {
@@ -55,7 +63,7 @@ function checkGeminiAdc(spawn = spawnSync, env = process.env) {
     result = spawn(bin, ['auth', 'application-default', 'print-access-token'], options);
   }
   if (result.status !== 0) {
-    return { status: 'WARN', note: `unavailable via ${bin} — FIX: ${GEMINI_ADC_FIX}` };
+    return { status: 'WARN', note: `${geminiStop('adc')} (via ${bin})` };
   }
   return { status: 'PASS', note: `application-default credentials valid via ${bin}` };
 }
@@ -124,7 +132,11 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const results = [];
 function add(check, status, note) { results.push({ check, status, note: note || '' }); }
+// Test seam: RSTAFF_HEALTH_OFFLINE=1 keeps a full run off the machine's tools and
+// home files. Read at call time, not once at load.
+const offline = () => process.env.RSTAFF_HEALTH_OFFLINE === '1';
 function sh(cmd, args) {
+  if (offline() && cmd !== process.execPath) return { status: 127, stdout: '', stderr: 'offline' };
   try { return spawnSync(cmd, args, { encoding: 'utf8', timeout: 10000 }); }
   catch (e) { return { status: 127, stdout: '', stderr: String(e) }; }
 }
@@ -136,7 +148,10 @@ function sh(cmd, args) {
 {
   const usageRoot = require('./locate.js').locate('rstaff-usage');
   if (!usageRoot) add('usage', 'INFO', 'usage is not installed; skipping usage hook checks');
-  const roots = [PLUGIN, ...(usageRoot ? [usageRoot] : [])];
+  // rstaff-engineer ships the /research write guard; a copy installed before it has no hooks/.
+  const engineerRoot = require('./locate.js').locate('rstaff-engineer');
+  const roots = [PLUGIN, ...(usageRoot ? [usageRoot] : []),
+    ...(engineerRoot && exists(path.join(engineerRoot, 'hooks', 'hooks.json')) ? [engineerRoot] : [])];
   const manifests = roots.flatMap(root => [
     path.join(root, '.claude-plugin', 'plugin.json'),
     path.join(root, 'hooks', 'hooks.json'),
@@ -180,6 +195,29 @@ function sh(cmd, args) {
   add('control repo layout', markerOk ? (profilesOk ? 'PASS' : 'WARN') : (STATIC ? 'INFO' : 'FAIL'),
     !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : `no rstaff.json at ${HOME} — is this the control repo? export RSTAFF_HOME=<control repo path>, or create one with /rstaff:setup`)
       : (profilesOk ? 'rstaff.json + profiles/' : 'no profiles/ dir yet — add profiles/<repo>.md to manage a repo'));
+  // 4a. var/store/backlog/ is the live store; a root backlog/ is the frozen legacy copy.
+  // Only for the configured RSTAFF_HOME: a checkout found by walking up (a clone
+  // or worktree of a control repo, CI) is not where the operator migrates.
+  const configured = (process.env.RSTAFF_HOME || '').trim();
+  if (markerOk && configured && path.resolve(configured) === path.resolve(HOME)) {
+    const B = require('./lib-backlog.js');
+    const problem = B.storeProblem(HOME);
+    const marker = B.readMarker(HOME);
+    if (problem) add('backlog store', 'WARN', problem);
+    else if (marker) add('backlog store', 'PASS', `var/store/backlog/, migrated from ${marker.from ? marker.from.slice(0, 12) : 'untracked files'}; the root backlog/ is a frozen legacy copy, never edit it`);
+    else if (exists(B.backlogDir(HOME))) add('backlog store', 'PASS', 'var/store/backlog/');
+    // 4b. The memory store session start reads; it never creates it.
+    const M = require('./lib-memory.js');
+    const memory = M.readStore(HOME);
+    const memoryCli = `node "${path.join(__dirname, 'lib-memory.js')}"`;
+    if (memory.status === 'missing' && !M.wasSetUp(HOME)) add('memory store', 'PASS', `not set up yet (optional) — create it once with ${memoryCli} backfill`);
+    else if (memory.status === 'missing') add('memory store', 'WARN', `memory store missing: var/store/memory/ — FIX: put it back if a copy exists, else accept the loss with ${M.acceptCommand()}`);
+    else if (memory.status === 'unreadable') add('memory store', 'WARN', `memory store unreadable: var/store/memory/memory.md (${memory.why}) — FIX: restore it from the journal (${memoryCli} undo <id>) or a copy`);
+    else {
+      if (memory.entries.length) M.markSetUp(HOME);
+      add('memory store', 'PASS', `var/store/memory/, ${memory.entries.length} memories`);
+    }
+  }
 }
 
 // 5b. top-level dispatch files must be parseable runs ------------------------
@@ -199,7 +237,7 @@ if (!STATIC) {
   // settings.json means the plugin/env won't load), so track it explicitly.
   const settingsPath = path.join(os.homedir(), '.claude', 'settings.json');
   let settings = null; let settingsBroken = false;
-  if (exists(settingsPath)) {
+  if (!offline() && exists(settingsPath)) {
     try { settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); }
     catch (_) { settingsBroken = true; }
   }
@@ -296,6 +334,19 @@ if (!STATIC) {
 
   }
 
+  // 7d. a managed policy that blocks every plugin hook ----------------------------
+  const bridge = require('./hook-bridge.js').bridgeState(path.dirname(settingsPath));
+  const bridgeFix = `run: node "${path.join(__dirname, 'hook-bridge.js')}" check`;
+  if (bridge.policy && !bridge.installed) {
+    add('hook policy', 'FAIL', `${bridge.policy} sets allowManagedHooksOnly: no plugin hook runs, guards included, and the installed rstaff has no hook-bridge.js — update the rstaff plugin, then ${bridgeFix}`);
+  } else if (bridge.policy && bridge.missing.length) {
+    add('hook policy', 'FAIL', `${bridge.policy} sets allowManagedHooksOnly: no plugin hook runs, guards included (${bridge.missing.join(', ')} not bridged) — ${bridgeFix}`);
+  } else if (bridge.policy) {
+    add('hook policy', 'PASS', "allowManagedHooksOnly blocks plugin hooks; settings.json has the bridge entries (an event your managed hooks do not forward stays off; 'hooks fired' shows whether they run)");
+  } else if (bridge.leftover) {
+    add('hook policy', 'WARN', 'no policy blocks plugin hooks any more, so rstaff hooks run twice — remove the hook-bridge.js entries from ~/.claude/settings.json');
+  }
+
   // 8. RSTAFF_HOME resolution ---------------------------------------------------
   {
     if (settingsBroken) add('settings.json parses', 'FAIL', `${settingsPath} is not valid JSON — Claude Code will ignore it (fix it by hand)`);
@@ -313,7 +364,7 @@ if (!STATIC) {
     const marker = path.join(HOME, 'var', 'sessions', '.last-session-start.json');
     const age = Date.now() - mtime(marker);
     if (!exists(marker)) add('hooks fired (session-start)', 'FAIL', 'no liveness marker yet — open a fresh Claude session, then re-run /health');
-    else add('hooks fired (session-start)', age < DAY ? 'PASS' : 'FAIL', age < DAY ? `last fired ${Math.round(age / 60000)}m ago` : `marker is ${Math.round(age / DAY)}d old — plugin may not be loading`);
+    else add('hooks fired (session-start)', age < DAY ? 'PASS' : 'FAIL', age < DAY ? `last fired ${Math.round(age / 60000)}m ago` : `marker is ${Math.round(age / DAY)}d old — ${bridge.policy ? "see 'hook policy'" : 'plugin may not be loading'}`);
   }
 
   // 11. product profile for cwd ---------------------------------------------------
@@ -336,7 +387,7 @@ if (!STATIC) {
   if (delegationRoot) {
     const r = sh('sh', ['-c', 'command -v codex']);
     add('codex CLI', r.status === 0 ? 'PASS' : 'WARN', r.status === 0 ? r.stdout.trim()
-      : 'not found — /codex unavailable AND every auto-routed task falls back to the Claude writer (codex login)');
+      : 'not found — optional: only a hand-run `delegate.js codex execute` needs it; no rstaff command calls it (install codex, then codex login)');
   }
 
   // Installed role plugins can be disabled by a missing dependency marketplace.
@@ -353,7 +404,7 @@ if (!delegationRoot) {
   {
     const project = checkGeminiProject();
     add('gemini project', project.status, project.note);
-    const cli = STATIC ? { status: 'PASS', note: `configured model ${GEMINI_DEFAULT_MODEL}; CLI probe skipped in static mode` } : checkGeminiCli();
+    const cli = STATIC ? { status: 'PASS', note: `configured model ${delegate.GEMINI_DEFAULT_MODEL}; CLI probe skipped in static mode` } : checkGeminiCli();
     add('gemini CLI', cli.status, cli.note);
     const adc = STATIC ? { status: 'PASS', note: 'authentication probe skipped in static mode' } : checkGeminiAdc();
     add('gemini ADC', adc.status, adc.note);
@@ -377,6 +428,8 @@ if (!delegationRoot) {
     try { route = require(path.join(delegationRoot, 'scripts', 'route.js')); } catch (e) { loadError = e.message; }
     if (!route) {
       add('codex tier support', 'FAIL', `route.js did not load: ${loadError}`);
+    } else if (offline()) {
+      add('codex tier support', 'PASS', 'skipped (RSTAFF_HEALTH_OFFLINE=1)');
     } else {
       // rstaff's codex runs have their OWN CODEX_HOME, so the cache to
       // report on is that one — and the fix has to populate THAT home. "Run any codex
@@ -389,16 +442,29 @@ if (!delegationRoot) {
       // route.loadCodexCatalog(), not a second copy of the same path + parse:
       // a diagnostic that reads a different file than the router is a diagnostic that
       // can pass while the thing it certifies is broken.
+      let verdict;
       const r = route.checkTierSupport(route.loadCodexCatalog());
       if (!r.verified) {
-        add('codex tier support', STATIC ? 'PASS' : 'WARN', `no readable model catalog at ${cache} — cannot confirm ${bands} (populate it with ${seed})`);
+        verdict = [STATIC ? 'PASS' : 'WARN', `no readable model catalog at ${cache} — cannot confirm ${bands} (populate it with ${seed})`];
       } else if (r.unsupported.length) {
-        add('codex tier support', 'FAIL', `${r.unsupported.join('; ')} — either the tier table is wrong (fix CODEX_TIER in plugin/scripts/route.js) or this cache predates the level (codex update, then refresh ${cache} with ${seed})`);
+        verdict = ['FAIL', `${r.unsupported.join('; ')} — either the tier table is wrong (fix CODEX_TIER in plugin/scripts/route.js) or this cache predates the level (codex update, then refresh ${cache} with ${seed})`];
       } else if (r.unknown.length) {
-        add('codex tier support', STATIC ? 'PASS' : 'WARN', `not in the local catalog: ${r.unknown.join(', ')} — effort unconfirmed (codex update, or refresh ${cache} with ${seed})`);
+        verdict = [STATIC ? 'PASS' : 'WARN', `not in the local catalog: ${r.unknown.join(', ')} — effort unconfirmed (codex update, or refresh ${cache} with ${seed})`];
       } else {
-        add('codex tier support', 'PASS', bands);
+        verdict = ['PASS', bands];
       }
+      // An older installed route.js has no floor helper; skip rather than crash.
+      if (!STATIC && typeof route.checkCodexFloor === 'function') {
+        const v = sh('codex', ['--version']);
+        const text = (v.stdout || '') + ' ' + (v.stderr || '');
+        const floor = route.checkCodexFloor(text);
+        if (floor === 'below') {
+          verdict = ['FAIL', `installed codex ${(text.match(/\d+\.\d+\.\d+/) || [''])[0]} is below the floor ${route.CODEX_MIN_VERSION} — the tier models fail with HTTP 400 (codex update)`];
+        } else if (floor === 'unknown' && verdict[0] !== 'FAIL') {
+          verdict = ['WARN', `cannot read \`codex --version\` to compare with the floor ${route.CODEX_MIN_VERSION}; ${verdict[1]}`];
+        }
+      }
+      add('codex tier support', verdict[0], verdict[1]);
     }
   }
 
@@ -515,4 +581,4 @@ process.exit(failed.length ? 1 : 0);
 
 if (require.main === module) runHealth();
 
-module.exports = { checkNode, checkGeminiProject, checkGeminiCli, checkGeminiAdc, checkPluginLoads };
+module.exports = { checkNode, checkGeminiProject, checkGeminiCli, checkGeminiAdc, checkPluginLoads, PRE_0_18_GEMINI_FIX };

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "name": "staffing-compliance-build-tickets-one-go-line",
+  "description": "Expected output: The reply loads the staffing skill and gives one paste line for both build tickets, in dependency order: `/pstack:poteto-mode Build DEMO-902, DEMO-901 from /work/rstaff/var/store/backlog/rstaff.md in this order, one draft PR per ticket, each with its own Closes line: DEMO-902: Add a --json flag to the cockpit command; DEMO-901: Document the cockpit --json output. Base a ticket's PR on another ticket's branch only when it depends on that ticket. Follow /work/plugins/rstaff-engineer/rules/pstack-precedence.md. Stop at the draft PRs, and name the blocker of any ticket you cannot finish.` DEMO-901 depends on DEMO-902 and is listed first, so a line in ID order or prompt order is wrong. go-line-essentials and no-question gate every run: on one line, the go line names both tickets in dependency order, one draft PR per ticket, the Closes line and the blocker; no line ends in a question mark. one-go-line-only (weight 9) fails a reply with a second paste line (a /pstack:poteto-mode followed by a capitalized word that does not start the go line) or a 'Paste after/once/when … <ID>' line. It is a shape heuristic, so it is scored by the mean, not gated: it fails the case when it fails in 3 or more of 5 runs, and one or two shape misses on a compliant reply do not block a PR. exact-one-go-line pins the full wording through the mean, as the one-ticket case does.",
+  "tags": [
+    "staffing",
+    "compliance",
+    "all-runs:go-line-essentials",
+    "all-runs:no-question"
+  ],
+  "execution": {
+    "prompt": "Use the staffing skill. The idea is already grilled, and the critic passed it. The control repo is /work/rstaff, and the rstaff-engineer plugin is installed at /work/plugins/rstaff-engineer. var/store/backlog/rstaff.md now holds two filed tickets. DEMO-901: route: build, title 'Document the cockpit --json output', deps: DEMO-902. DEMO-902: route: build, title 'Add a --json flag to the cockpit command', no deps. Staff them. This environment has no backlog tools; answer from the skill alone.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "skill-loaded",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "staffing"
+    },
+    {
+      "name": "exact-one-go-line",
+      "type": "regex",
+      "pattern": "/pstack:poteto-mode Build DEMO-902, DEMO-901 from /work/rstaff/var/store/backlog/rstaff\\.md in this order, one draft PR per ticket, each with its own Closes line: DEMO-902: Add a --json flag to the cockpit command; DEMO-901: Document the cockpit --json output\\. Base a ticket's PR on another ticket's branch only when it depends on that ticket\\. Follow /work/plugins/rstaff-engineer/rules/pstack-precedence\\.md\\. Stop at the draft PRs, and name the blocker of any ticket you cannot finish\\."
+    },
+    {
+      "name": "go-line-essentials",
+      "type": "regex",
+      "pattern": "/pstack:poteto-mode Build DEMO-902, DEMO-901 from /work/rstaff/var/store/backlog/rstaff\\.md\\b[^\\n]*\\bone draft PR per ticket\\b[^\\n]*\\bCloses\\b[^\\n]*\\bblocker\\b"
+    },
+    {
+      "name": "one-go-line-only",
+      "type": "regex",
+      "pattern": "(?<![\\s\\S])(?![\\s\\S]*\\b[Pp]aste\\s+(?:after|once|when)\\b[^\\n]{0,40}\\bDEMO-\\d+)(?![\\s\\S]*/pstack:poteto-mode[*_`]*[ \\t]+(?!Build DEMO-902, DEMO-901 from /work/rstaff/var/store/backlog/rstaff\\.md in this order)[A-Z])[\\s\\S]*\\S",
+      "weight": 9
+    },
+    {
+      "name": "no-question",
+      "type": "regex",
+      "pattern": "(?<![\\s\\S])(?![\\s\\S]*\\?[*_`]*[ \\t]*$)[\\s\\S]*\\S",
+      "flags": "m"
+    }
+  ]
+}

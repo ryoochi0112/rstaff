@@ -13,137 +13,57 @@ const os = require('node:os');
 const D = require(path.join(__dirname, '../..', 'plugins', 'rstaff-delegation', 'scripts', 'delegate.js'));
 const { GEMINI_DRAFT_EXCLUDED_TOOLS } = D;
 
-// --- buildArgv: all 6 adapter x mode combos --------------------------------
-test('buildArgv: codex advise — exact bin + args', () => {
-  const r = D.buildArgv({
-    adapter: 'codex', mode: 'advise', cwd: '/work/repo', model: 'gpt-5.6-sol',
-    sandbox: 'read-only', outputSchema: '/tmp/verdict.schema.json',
-    lastMessageFile: '/tmp/last.txt', reasoningEffort: 'medium', prompt: 'review this plan',
-  });
-  assert.equal(r.bin, 'codex');
-  assert.deepEqual(r.args, [
-    'exec', '-s', 'read-only', '-C', '/work/repo', '--skip-git-repo-check',
-    '-m', 'gpt-5.6-sol', '-c', 'model_reasoning_effort="medium"',
-    '--output-schema', '/tmp/verdict.schema.json',
-    '-o', '/tmp/last.txt', '--json', 'review this plan',
-  ]);
-});
-
-test('buildArgv: codex advise omits absent optional flags (no model/schema/-o)', () => {
-  const r = D.buildArgv({ adapter: 'codex', mode: 'advise', cwd: '/work/repo', sandbox: 'read-only', prompt: 'q' });
-  assert.deepEqual(r.args, ['exec', '-s', 'read-only', '-C', '/work/repo', '--skip-git-repo-check', '--json', 'q']);
-});
-
-test('buildArgv: codex advise puts --search first, before exec', () => {
-  const { args } = D.buildArgv({ adapter: 'codex', mode: 'advise', cwd: '/work/repo', search: true, prompt: 'q' });
-  assert.equal(args[0], '--search');
-  assert.equal(args[1], 'exec');
-  assert.deepEqual(args.slice(2), ['-s', 'read-only', '-C', '/work/repo', '--skip-git-repo-check', '--json', 'q']);
-});
-
-test('buildArgv: codex review — exact bin + args (base, no prompt)', () => {
-  const r = D.buildArgv({ adapter: 'codex', mode: 'review', base: 'main', sandbox: 'read-only' });
-  assert.equal(r.bin, 'codex');
-  assert.deepEqual(r.args, ['exec', 'review', '--base', 'main', '--json']);
-});
-
-test('buildArgv: codex review — with optional custom review instructions', () => {
-  const r = D.buildArgv({ adapter: 'codex', mode: 'review', base: 'main', sandbox: 'read-only', prompt: 'focus on auth' });
-  assert.deepEqual(r.args, ['exec', 'review', '--base', 'main', '--json', 'focus on auth']);
-});
-
-test('buildArgv: codex review puts --search before exec', () => {
-  const { args } = D.buildArgv({ adapter: 'codex', mode: 'review', base: 'main', search: true });
-  assert.deepEqual(args, ['--search', 'exec', 'review', '--base', 'main', '--json']);
-});
-
-test('buildArgv: codex resume — read-only config, no -s/-C, all optional flags', () => {
-  const { bin, args } = D.buildArgv({
-    adapter: 'codex', mode: 'resume', threadId: '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67', cwd: '/work/repo',
-    search: true, sandbox: 'workspace-write', model: 'gpt-6-astra', reasoningEffort: 'high',
-    outputSchema: '/tmp/verdict.schema.json', lastMessageFile: '/tmp/last.txt', prompt: 'follow up',
-  });
-  assert.equal(bin, 'codex');
-  assert.deepEqual(args, [
-    '--search', 'exec', 'resume', '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67', '--skip-git-repo-check',
-    '-c', 'sandbox_mode="read-only"',
-    '-m', 'gpt-6-astra', '-c', 'model_reasoning_effort="high"',
-    '--output-schema', '/tmp/verdict.schema.json', '-o', '/tmp/last.txt', '--json', 'follow up',
-  ]);
-  assert.deepEqual(args.slice(1, 4), ['exec', 'resume', '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67']);
-  const sandboxIndex = args.indexOf('sandbox_mode="read-only"');
-  assert.ok(sandboxIndex > 0);
-  assert.equal(args[sandboxIndex - 1], '-c');
-  assert.ok(!args.includes('-s'));
-  assert.ok(!args.includes('-C'));
-});
-
-test('buildArgv: codex resume omits absent optional flags and keeps read-only', () => {
-  const { args } = D.buildArgv({ adapter: 'codex', mode: 'resume', threadId: '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67' });
-  assert.deepEqual(args, ['exec', 'resume', '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', '--json']);
-});
-
-test('buildArgv: codex resume requires a non-empty string threadId', () => {
-  for (const threadId of [undefined, null, '', '   ', 123, {}]) {
-    assert.throws(() => D.buildArgv({ adapter: 'codex', mode: 'resume', threadId }), /non-empty threadId/);
-  }
-});
-
-test('buildArgv: codex resume rejects flag-like threadIds and invalid characters', () => {
-  for (const threadId of [
-    '--dangerously-bypass-approvals-and-sandbox', '--last', 'id with space',
-    ' id', 'id ', 'id\t', 'id\n', 'id\r', 'id\0', 'id\u001b',
-    '.id', '_id', ':id', 'id/other', 'id?other', 'idé',
-    'my-session', '-x', 'A0._:-z', '019abc',
-  ]) {
-    assert.throws(
-      () => D.buildArgv({ adapter: 'codex', mode: 'resume', threadId }),
-      /session UUID/, JSON.stringify(threadId),
-    );
-  }
-});
-
-test('buildArgv: codex resume accepts only UUID threadIds, unchanged', () => {
-  for (const threadId of ['01a0f0c4-65fa-7052-8e00-02ca15d4d561', '01A0F0AE-7AFE-7A12-BC7B-F22B7762FA67']) {
-    const { args } = D.buildArgv({ adapter: 'codex', mode: 'resume', threadId });
-    assert.deepEqual(args, ['exec', 'resume', threadId, '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', '--json']);
-  }
-});
-
+// --- buildArgv: each adapter x mode ----------------------------------------
 test('buildArgv: codex execute — exact bin + args', () => {
   const r = D.buildArgv({
     adapter: 'codex', mode: 'execute', cwd: '/work/tree-t1', model: 'gpt-5.6-sol',
     sandbox: 'workspace-write', lastMessageFile: '/tmp/last-exec.txt', prompt: 'implement T1',
+    reasoningEffort: 'high', outputSchema: '/tmp/schema.json',
   });
   assert.equal(r.bin, 'codex');
   assert.deepEqual(r.args, [
-    'exec', '-s', 'workspace-write', '-C', '/work/tree-t1', '--skip-git-repo-check',
-    '-m', 'gpt-5.6-sol', '-o', '/tmp/last-exec.txt', '--json', 'implement T1',
+    'exec', '--approve-for-me', '-C', '/work/tree-t1', '--skip-git-repo-check',
+    '-m', 'gpt-5.6-sol', '-c', 'model_reasoning_effort="high"', '--output-schema', '/tmp/schema.json',
+    '-o', '/tmp/last-exec.txt', '--json', 'implement T1',
   ]);
 });
 
-test('buildArgv: codex search + execute throws', () => {
-  assert.throws(() => D.buildArgv({
-    adapter: 'codex', mode: 'execute', cwd: '/work/repo', search: true,
-  }), /--search.*execute/);
+test('buildArgv: codex execute omits every absent optional flag', () => {
+  const r = D.buildArgv({ adapter: 'codex', mode: 'execute', cwd: '/work/tree-t1', prompt: 'implement T1' });
+  assert.deepEqual(r.args, [
+    'exec', '--approve-for-me', '-C', '/work/tree-t1', '--skip-git-repo-check', '--json', 'implement T1',
+  ]);
 });
 
-// codex refuses to run outside a git/trusted dir without this flag; rstaff always
-// passes an explicit -C <cwd> + a sandbox, which remain the real confinement.
-test('buildArgv: codex advise + execute pass --skip-git-repo-check; review does NOT', () => {
-  const advise = D.buildArgv({ adapter: 'codex', mode: 'advise', cwd: '/work/repo', sandbox: 'read-only', prompt: 'q' });
-  const execute = D.buildArgv({ adapter: 'codex', mode: 'execute', cwd: '/work/repo', sandbox: 'workspace-write', prompt: 'go' });
-  const review = D.buildArgv({ adapter: 'codex', mode: 'review', base: 'main', sandbox: 'read-only' });
-  assert.ok(advise.args.includes('--skip-git-repo-check'), 'advise must skip the git-repo check');
-  assert.ok(execute.args.includes('--skip-git-repo-check'), 'execute must skip the git-repo check');
-  assert.ok(!review.args.includes('--skip-git-repo-check'), 'review is inherently git-based — must NOT skip');
+// A managed Codex policy can forbid the "never" approval mode. `exec -s workspace-write`
+// then runs as "untrusted", where exec mode has nobody to approve a command and the
+// run does nothing. `--approve-for-me` selects the workspace-write sandbox itself and
+// cannot be combined with `-s`.
+test('buildArgv: codex execute never passes -s next to --approve-for-me', () => {
+  const r = D.buildArgv({ adapter: 'codex', mode: 'execute', cwd: '/work/tree-t1', sandbox: 'workspace-write', prompt: 'p' });
+  assert.ok(r.args.includes('--approve-for-me'));
+  assert.ok(!r.args.includes('-s'));
+  assert.ok(!r.args.includes('--sandbox'));
+});
+
+// Without this clause one draft in three opened with plan-mode narration
+// ("I have created the ADR-012 design document"); with it, six of six were clean.
+// The adapter appends it, so a brief that omits it still sends it.
+const ONE_SHOT = 'This is a one-shot, non-interactive run: nobody can approve a plan or answer '
+  + 'questions. Return the complete document as your reply, nothing else — no '
+  + 'questions, no proposals, no description of actions you took or files you saved.';
+const DRAFT_PROMPT = `draft this\n\n${ONE_SHOT}`;
+
+test('buildArgv: gemini draft sends the brief followed by the one-shot clause', () => {
+  const r = D.buildArgv({ adapter: 'gemini', mode: 'draft', model: 'gemini-3.8-flash', prompt: 'draft this' });
+  assert.equal(r.args[r.args.indexOf('-p') + 1], DRAFT_PROMPT);
 });
 
 test('buildArgv: gemini draft uses the verified read-only headless invocation', () => {
   const r = D.buildArgv({ adapter: 'gemini', mode: 'draft', model: 'gemini-3.8-flash', prompt: 'draft this' });
   assert.equal(r.bin, 'gemini');
   assert.deepEqual(r.args, [
-    '-m', 'gemini-3.8-flash', '-p', 'draft this',
+    '-m', 'gemini-3.8-flash', '-p', DRAFT_PROMPT,
     '--approval-mode', 'plan', '--skip-trust', '-o', 'text',
   ]);
 });
@@ -159,7 +79,7 @@ test('buildArgv: gemini draft wires a supplied policyFile via --policy', () => {
     policyFile: '/scratch/rstaff-draft-policy.toml',
   });
   assert.deepEqual(r.args, [
-    '-m', 'gemini-3.8-flash', '-p', 'draft this',
+    '-m', 'gemini-3.8-flash', '-p', DRAFT_PROMPT,
     '--approval-mode', 'plan', '--skip-trust',
     '--policy', '/scratch/rstaff-draft-policy.toml',
     '-o', 'text',
@@ -185,7 +105,7 @@ test('buildGeminiDraftPolicyToml: denies every excluded tool at user-tier priori
 });
 
 test('buildArgv: gemini offers draft only', () => {
-  for (const mode of ['advise', 'review', 'execute']) {
+  for (const mode of ['execute']) {
     assert.throws(
       () => D.buildArgv({ adapter: 'gemini', mode }),
       new RegExp(`unknown mode "${mode}" for adapter "gemini"`),
@@ -194,7 +114,7 @@ test('buildArgv: gemini offers draft only', () => {
 });
 
 test('buildArgv: unknown adapter throws a clear Error', () => {
-  assert.throws(() => D.buildArgv({ adapter: 'oss', mode: 'advise' }), /unknown adapter/i);
+  assert.throws(() => D.buildArgv({ adapter: 'oss', mode: 'execute' }), /unknown adapter/i);
 });
 
 test('buildArgv: unknown mode throws a clear Error', () => {
@@ -206,9 +126,9 @@ test('buildArgv: unknown mode throws a clear Error', () => {
 // unknown level used to be forwarded verbatim and fail inside a dispatched worker
 // at spawn time; buildArgv is the last pure place to catch it.
 test('buildArgv refuses a reasoning effort the codex CLI does not know', () => {
-  const base = { adapter: 'codex', mode: 'advise', cwd: '/work/repo', sandbox: 'read-only', prompt: 'q' };
+  const base = { adapter: 'codex', mode: 'execute', cwd: '/work/repo', sandbox: 'workspace-write', prompt: 'q' };
   assert.throws(() => D.buildArgv({ ...base, reasoningEffort: 'maxx' }), /unknown codex reasoning effort "maxx"/);
-  assert.throws(() => D.buildArgv({ ...base, mode: 'execute', reasoningEffort: 'MAX' }), /unknown codex reasoning effort/,
+  assert.throws(() => D.buildArgv({ ...base, reasoningEffort: 'MAX' }), /unknown codex reasoning effort/,
     'the CLI enum is lowercase — an uppercased level is still wrong');
   // Every level the CLI knows must pass, including ones rstaff's tier table does
   // not use: this is a CLI guard, not a policy allowlist.
@@ -251,12 +171,17 @@ test('assertSandbox: read-only / workspace-write always pass', () => {
   assert.doesNotThrow(() => D.assertSandbox(undefined));
 });
 
-test('buildArgv: codex resume still refuses danger-full-access without the override', () => {
-  withEnv({ RSTAFF_DELEGATE_ALLOW_DANGER: undefined }, () => {
-    assert.throws(() => D.buildArgv({
-      adapter: 'codex', mode: 'resume', threadId: '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67', sandbox: 'danger-full-access',
-    }), /RSTAFF_DELEGATE_ALLOW_DANGER/);
-  });
+test('buildArgv: codex execute refuses danger-full-access without the override env', () => {
+  const prev = process.env.RSTAFF_DELEGATE_ALLOW_DANGER;
+  delete process.env.RSTAFF_DELEGATE_ALLOW_DANGER;
+  try {
+    assert.throws(
+      () => D.buildArgv({ adapter: 'codex', mode: 'execute', cwd: '/w', sandbox: 'danger-full-access', prompt: 'x' }),
+      /RSTAFF_DELEGATE_ALLOW_DANGER/,
+    );
+  } finally {
+    if (prev === undefined) delete process.env.RSTAFF_DELEGATE_ALLOW_DANGER; else process.env.RSTAFF_DELEGATE_ALLOW_DANGER = prev;
+  }
 });
 
 test('buildArgv never emits --dangerously-bypass-* even under danger-full-access + override', () => {
@@ -270,11 +195,12 @@ test('buildArgv never emits --dangerously-bypass-* even under danger-full-access
   }
 });
 
-test('ADAPTERS registry is shaped for extension: bin + modes.{advise,review,execute}', () => {
-  for (const name of ['codex']) {
-    const a = D.ADAPTERS[name];
-    assert.equal(typeof a.bin, 'string');
-    for (const mode of ['advise', 'review', 'execute']) assert.equal(typeof a.modes[mode], 'function');
+test('buildArgv: codex offers execute only', () => {
+  for (const mode of ['advise', 'review', 'resume']) {
+    assert.throws(
+      () => D.buildArgv({ adapter: 'codex', mode, cwd: '/work/repo', prompt: 'q' }),
+      new RegExp(`unknown mode "${mode}" for adapter "codex" \\(known: execute\\)`),
+    );
   }
 });
 
@@ -300,7 +226,7 @@ test('resolveTimeoutMs: gemini draft defaults to 180 seconds', () => {
 });
 
 test('resolveTimeoutMs: non-gemini drafts retain the 30 minute default', () => {
-  assert.equal(D.resolveTimeoutMs({ adapter: 'codex', mode: 'advise' }), D.DEFAULT_TIMEOUT_MS);
+  assert.equal(D.resolveTimeoutMs({ adapter: 'codex', mode: 'execute' }), D.DEFAULT_TIMEOUT_MS);
   assert.equal(D.DEFAULT_TIMEOUT_MS, 30 * 60 * 1000);
 });
 
@@ -325,6 +251,15 @@ test('normalize: an empty gemini draft fails visibly', () => {
   assert.equal(r.ok, false);
   assert.equal(r.text, '');
   assert.equal(r.stderrTail, 'no response');
+});
+
+test('parseCliArgs: codex execute maps every writer flag', () => {
+  assert.deepEqual(
+    D.parseCliArgs(['codex', 'execute', '--cwd', '/w', '--sandbox', 'workspace-write', '--prompt', 'go',
+      '--model', 'gpt-5.6-sol', '--reasoning-effort', 'high', '--output-schema', '/tmp/s.json']),
+    { adapter: 'codex', mode: 'execute', cwd: '/w', sandbox: 'workspace-write', prompt: 'go',
+      model: 'gpt-5.6-sol', reasoningEffort: 'high', outputSchema: '/tmp/s.json' },
+  );
 });
 
 test('parseCliArgs: --brief aliases the existing --prompt-file option', () => {
@@ -352,15 +287,24 @@ test('parseCliArgs: --out maps to outFile', () => {
   );
 });
 
-test('parseCliArgs: codex resume accepts boolean --search and --thread-id', () => {
-  assert.deepEqual(
-    D.parseCliArgs(['codex', 'resume', '--search', '--thread-id', '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67', '--prompt', 'follow up']),
-    { adapter: 'codex', mode: 'resume', search: true, threadId: '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67', prompt: 'follow up' },
-  );
+const COMPLETED = JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
+
+test('normalize: codex commands refused for lack of approval are counted in stderrTail', () => {
+  const refusal = 'ERROR codex_app_server: JSONRPCErrorError { message: "command execution approval is not supported in exec mode for thread `t`" }';
+  const r = D.normalize({ adapter: 'codex', mode: 'execute', stdout: COMPLETED, lastMessageText: 'No files changed.',
+    stderr: `${refusal}\nother line\n${refusal}`, exitCode: 0, timedOut: false });
+  assert.equal(r.ok, true);
+  assert.match(r.stderrTail, /delegate: codex refused 2 command\(s\) for lack of approval/);
+  const clean = D.normalize({ adapter: 'codex', mode: 'execute', stdout: COMPLETED, lastMessageText: 'done', stderr: 'noise', exitCode: 0, timedOut: false });
+  assert.doesNotMatch(clean.stderrTail, /refused/);
+  // A refused worker can idle until the timeout; the note must survive that path.
+  const late = D.normalize({ adapter: 'codex', mode: 'execute', stdout: '', stderr: refusal, exitCode: null, timedOut: true });
+  assert.equal(late.timedOut, true);
+  assert.match(late.stderrTail, /delegate: codex refused 1 command\(s\) for lack of approval/);
 });
 
 test('normalize: codex plain last-message text -> ok/text', () => {
-  const r = D.normalize({ adapter: 'codex', mode: 'advise', stdout: '', lastMessageText: 'Looks fine, ship it.', exitCode: 0, timedOut: false });
+  const r = D.normalize({ adapter: 'codex', mode: 'execute', stdout: COMPLETED, lastMessageText: 'Looks fine, ship it.', exitCode: 0, timedOut: false });
   assert.equal(r.ok, true);
   assert.equal(r.text, 'Looks fine, ship it.');
   assert.equal(r.structured, null);
@@ -370,7 +314,7 @@ test('normalize: codex plain last-message text -> ok/text', () => {
 
 test('normalize: codex JSON schema output -> structured parsed', () => {
   const payload = JSON.stringify({ verdict: 'agree', notes: 'nothing blocking' });
-  const r = D.normalize({ adapter: 'codex', mode: 'advise', stdout: '', lastMessageText: payload, exitCode: 0, timedOut: false });
+  const r = D.normalize({ adapter: 'codex', mode: 'execute', stdout: COMPLETED, lastMessageText: payload, exitCode: 0, timedOut: false });
   assert.equal(r.ok, true);
   assert.deepEqual(r.structured, { verdict: 'agree', notes: 'nothing blocking' });
 });
@@ -398,6 +342,21 @@ test('normalize: codex JSONL extracts thread id, final text, and token usage', (
   });
 });
 
+test('normalize: codex exit 0 without turn.completed is not a finished answer', () => {
+  const stdout = [
+    JSON.stringify({ type: 'thread.started', thread_id: '019stopped' }),
+    JSON.stringify({ type: 'turn.started' }),
+    JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'Fetching the PR list next.' } }),
+    JSON.stringify({ type: 'item.started', item: { type: 'mcp_tool_call', server: 'github', tool: 'fetch', status: 'in_progress' } }),
+  ].join('\n');
+  const r = D.normalize({ adapter: 'codex', mode: 'execute', stdout, lastMessageText: 'Fetching the PR list next.', exitCode: 0, timedOut: false });
+  assert.equal(r.ok, false);
+  assert.equal(r.exitCode, 0);
+  assert.equal(r.sessionId, '019stopped');
+  assert.equal(r.usage, null);
+  assert.match(r.stderrTail, /turn\.completed/);
+});
+
 test('normalizeUsage: all-zero payload is unmeasured', () => {
   assert.equal(D.normalizeUsage({
     input_tokens: 0, cached_input_tokens: 0, cache_write_input_tokens: 0,
@@ -417,7 +376,7 @@ test('parseCodexJSONL: accumulates completed turns', () => {
 });
 
 test('normalize: timedOut -> ok:false, timedOut:true', () => {
-  const r = D.normalize({ adapter: 'codex', mode: 'advise', stdout: '', exitCode: null, timedOut: true });
+  const r = D.normalize({ adapter: 'codex', mode: 'execute', stdout: '', exitCode: null, timedOut: true });
   assert.equal(r.ok, false);
   assert.equal(r.timedOut, true);
   assert.equal(r.text, '');
@@ -436,14 +395,14 @@ test('normalize: parsed Codex failure never dumps raw JSONL', () => {
     JSON.stringify({ type: 'thread.started', thread_id: '019fail' }),
     JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', aggregated_output: 'x'.repeat(5000) } }),
   ].join('\n');
-  const r = D.normalize({ adapter: 'codex', mode: 'advise', stdout, exitCode: 1, timedOut: false, stderr: 'denied' });
+  const r = D.normalize({ adapter: 'codex', mode: 'execute', stdout, exitCode: 1, timedOut: false, stderr: 'denied' });
   assert.equal(r.text, '');
   assert.equal(r.sessionId, '019fail');
   assert.match(r.stderrTail, /denied/);
 });
 
 test('normalize: always returns the same stable shape', () => {
-  const r = D.normalize({ adapter: 'codex', mode: 'advise', stdout: '', lastMessageText: 'x', exitCode: 0, timedOut: false });
+  const r = D.normalize({ adapter: 'codex', mode: 'execute', stdout: '', lastMessageText: 'x', exitCode: 0, timedOut: false });
   assert.deepEqual(Object.keys(r).sort(), ['exitCode', 'ok', 'sessionId', 'stderrTail', 'structured', 'text', 'timedOut', 'usage'].sort());
 });
 
@@ -752,7 +711,7 @@ test('ensureCodexHome: replaces a seed name that diverged into a directory', () 
 });
 
 test('linkSeed: accepts EEXIST when the link that landed is the one it was making', () => {
-  // /dispatch runs up to three feature-runners at once, all seeding one home. Each
+  // Several concurrent runs may seed one home at once. Each
   // removes the seed name and re-links it, so a peer can land its symlink between
   // our rmSync and our symlinkSync. The outcome is already the one we wanted, so
   // losing that race is not an error — it must not throw out of run().
@@ -883,13 +842,14 @@ test('run: gemini receives the brief as -p, Vertex env, and normalizes plain std
   assert.equal(r.text, 'Finished draft.\n');
   assert.equal(r.timeoutMs, D.GEMINI_DRAFT_TIMEOUT_MS);
   const seenArgs = fs.readFileSync(seen, 'utf8').trim().split('\n');
-  assert.deepEqual(seenArgs.slice(0, 7), [
-    '-m', 'gemini-3.8-flash', '-p', 'facts for the draft',
+  // The fake CLI prints one argv entry per line, so the -p value spans three lines.
+  assert.deepEqual(seenArgs.slice(0, 9), [
+    '-m', 'gemini-3.8-flash', '-p', 'facts for the draft', '', ONE_SHOT,
     '--approval-mode', 'plan', '--skip-trust',
   ]);
-  assert.equal(seenArgs[7], '--policy');
-  const policyFile = seenArgs[8];
-  assert.deepEqual(seenArgs.slice(9, 11), ['-o', 'text']);
+  assert.equal(seenArgs[9], '--policy');
+  const policyFile = seenArgs[10];
+  assert.deepEqual(seenArgs.slice(11, 13), ['-o', 'text']);
   // The last "seen" line is the env-probe printf, appended by the fake CLI's second line.
   assert.equal(seenArgs[seenArgs.length - 1], 'true|project-from-test|global|/operator/gcloud|unset|unset');
 
@@ -999,6 +959,7 @@ test('CLI: gemini draft writes -o text while stdout remains the JSON envelope', 
     assert.equal(successEnvelope.stderrTail, '');
     assert.equal(successEnvelope.sessionId, null);
     assert.equal(successEnvelope.usage, null);
+    assert.equal(successEnvelope.model, D.GEMINI_DEFAULT_MODEL);
 
     fs.writeFileSync(gemini, ['#!/bin/sh', 'exit 0', ''].join('\n'));
     const failure = spawnSync(process.execPath, [
@@ -1013,44 +974,23 @@ test('CLI: gemini draft writes -o text while stdout remains the JSON envelope', 
   }
 });
 
-test('CLI: codex resume forwards search/threadId, uses spawn cwd, and preserves sessionId', () => {
-  const dir = tmpdir('codex-resume');
-  const home = path.join(dir, 'codex-home');
-  const cwd = path.join(dir, 'work');
-  const seen = path.join(dir, 'seen.json');
+test('CLI: gemini with no binary on PATH stops with the shared install fix before any scratch dir', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-gemini-no-bin-'));
+  const empty = path.join(dir, 'empty');
+  const privateTmp = path.join(dir, 'tmp');
+  fs.mkdirSync(empty);
+  fs.mkdirSync(privateTmp);
   const delegate = path.join(__dirname, '../..', 'plugins', 'rstaff-delegation', 'scripts', 'delegate.js');
-  fs.mkdirSync(home);
-  fs.mkdirSync(cwd);
-  fs.writeFileSync(path.join(dir, 'codex'), [
-    `#!${process.execPath}`,
-    "const fs = require('node:fs');",
-    `fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));`,
-    "console.log(JSON.stringify({ type: 'thread.started', thread_id: '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67' }));",
-    "console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'continued' } }));",
-  ].join('\n'));
-  fs.chmodSync(path.join(dir, 'codex'), 0o755);
-
   try {
-    const result = spawnSync(process.execPath, [
-      delegate, 'codex', 'resume', '--search', '--thread-id', '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67', '--cwd', cwd,
-      '--sandbox', 'workspace-write', '--prompt', 'follow up', '--usage-log', path.join(dir, 'usage.jsonl'),
-    ], {
-      encoding: 'utf8', timeout: 10000,
-      env: { ...process.env, PATH: dir, CODEX_HOME: home, RSTAFF_CODEX_HOME: home },
-    });
-    assert.equal(result.status, 0, result.stderr);
-    const envelope = JSON.parse(result.stdout);
-    assert.equal(envelope.ok, true);
-    assert.equal(envelope.text, 'continued');
-    assert.equal(envelope.sessionId, '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67');
-    const observed = JSON.parse(fs.readFileSync(seen, 'utf8'));
-    assert.equal(observed.cwd, fs.realpathSync(cwd));
-    assert.deepEqual(observed.args.slice(0, 7), [
-      '--search', 'exec', 'resume', '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"',
-    ]);
-    assert.deepEqual(observed.args.slice(-2), ['--json', 'follow up']);
-    assert.ok(!observed.args.includes('-s'));
-    assert.ok(!observed.args.includes('-C'));
+    const r = spawnSync(process.execPath, [
+      delegate, 'gemini', 'draft', '--prompt', 'facts', '--cwd', dir, '--usage-log', path.join(dir, 'usage.jsonl'),
+    ], { encoding: 'utf8', env: { ...process.env, PATH: empty, TMPDIR: privateTmp, RSTAFF_GEMINI_PROJECT: 'project-from-test' } });
+    assert.equal(r.status, 1, r.stderr);
+    const envelope = JSON.parse(r.stdout);
+    assert.equal(envelope.ok, false);
+    assert.equal(envelope.stderrTail, D.geminiUnavailable(D.GEMINI_FIX.install));
+    assert.equal(envelope.model, D.GEMINI_DEFAULT_MODEL);
+    assert.deepEqual(fs.readdirSync(privateTmp), [], 'the install stop must come before the scratch dir');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -1067,7 +1007,7 @@ test('run: the spawned codex actually receives CODEX_HOME (end-to-end, fake CLI 
 
   withEnv({ RSTAFF_CODEX_HOME: undefined, RSTAFF_HOME: ctrl, CODEX_HOME: src }, () => {
     D.run({
-      adapter: 'codex', mode: 'advise', cwd: os.tmpdir(), prompt: 'ping',
+      adapter: 'codex', mode: 'execute', cwd: os.tmpdir(), prompt: 'ping',
       env: { ...process.env, PATH: bin }, timeoutMs: 10000,
     });
   });
@@ -1279,7 +1219,7 @@ test('CLI: codex records current rollout telemetry and effort override per attem
   assert.strictEqual(row.peakContext, 19814);
   assert.strictEqual(row.contextWindow, 258400);
   const envelope = JSON.parse(result.stdout);
-  assert.deepEqual(Object.keys(envelope).sort(), ['exitCode', 'ok', 'sessionId', 'stderrTail', 'structured', 'text', 'timedOut', 'usage', 'timeoutMs'].sort());
+  assert.deepEqual(Object.keys(envelope).sort(), ['exitCode', 'model', 'ok', 'sessionId', 'stderrTail', 'structured', 'text', 'timedOut', 'usage', 'timeoutMs'].sort());
   assert.strictEqual(fake.cli().status, 0);
   assert.strictEqual(fake.row().effort, 'medium');
   assert.strictEqual(fake.row().attempt, null);
@@ -1294,7 +1234,7 @@ test('CLI: codex missing rollout preserves usage and success or failure envelope
       ok: exitCode === 0, text: 'completed', structured: null, timedOut: false,
       exitCode, stderrTail: '', sessionId: '01a0f0ae-7afe-7a12-bc7b-f22b7762fa67',
       usage: { inputTokens: 200, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 30, reasoningOutputTokens: 0, totalTokens: 230 },
-      timeoutMs: D.DEFAULT_TIMEOUT_MS,
+      timeoutMs: D.DEFAULT_TIMEOUT_MS, model: null,
     });
     const row = fake.row();
     assert.strictEqual(row.measured, true);
@@ -1322,21 +1262,6 @@ test('run: codex rollout read errors are swallowed without changing the run', (t
     assert.strictEqual(result.rollout, null);
   } finally {
     fs.readFileSync = read;
-  }
-});
-
-test('runner docs: codex commands pass ledger attempts for quota per attempt', () => {
-  for (const name of ['external-writer', 'review-packet']) {
-    const text = fs.readFileSync(path.join(__dirname, '../..', 'plugins', 'rstaff-engineer', 'skills', 'parallel-build', 'references', `${name}.md`), 'utf8');
-    const command = text.match(/```(?:bash)?\n(node [\s\S]*?)```/)[1];
-    assert.match(command, /--attempt <N>/, name);
-    assert.match(text, /`<N>` is the 1-based writer attempt number/, name);
-  }
-  // Task-mode verdicts record the same label and ordinal.
-  for (const rel of ['skills/parallel-build/SKILL.md', 'agents/feature-runner.md']) {
-    const text = fs.readFileSync(path.join(__dirname, '../..', 'plugins', 'rstaff-engineer', rel), 'utf8');
-    const tagged = text.match(/--mode task --verdict (block|pass) \\\n\s*(?:│\s*)?--label <repo>\/<slug>\/<task-id> --attempt <N>/g) || [];
-    assert.equal(tagged.length, 2, rel);
   }
 });
 

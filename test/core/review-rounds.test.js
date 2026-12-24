@@ -11,7 +11,6 @@ const CORE = process.env.RSTAFF_CORE_ROOT || path.resolve(__dirname, '../../plug
 const R = require(path.join(CORE, 'scripts', 'lib-review-rounds.js'));
 
 const CLI = path.join(CORE, 'scripts', 'lib-review-rounds.js');
-const REVIEW_COMMAND = path.join(CORE, 'commands', 'review.md');
 const FILLED_GOAL = 'consumers can run lifecycle queries without PII surviving erasure';
 const FILLED_WHY = 'disclosure decisions have no single chokepoint';
 
@@ -59,145 +58,6 @@ function roundCLI(home, cwd, command, args = [], env = process.env) {
   assert.equal(result.stderr, '');
   return JSON.parse(result.stdout);
 }
-
-test('dispatch checkpoint rejects review from main and commits the exact reviewed worktree', (t) => {
-  const home = mkHome();
-  const repo = mkRepo();
-  t.after(() => {
-    fs.rmSync(home, { recursive: true, force: true });
-    fs.rmSync(repo, { recursive: true, force: true });
-  });
-  const tree = path.join(home, 'review worktree');
-  const branch = 'feat/greeting';
-  const label = 'repo/greeting/T1';
-  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
-  git(repo, 'config', 'user.name', 'Fixture');
-  git(repo, 'config', 'user.email', 'fixture@example.invalid');
-  git(repo, 'worktree', 'add', '-qb', branch, tree);
-  fs.writeFileSync(path.join(repo, 'x'), 'edited');
-  fs.writeFileSync(path.join(tree, 'x'), 'edited');
-  git(tree, 'add', 'x');
-  const start = R.fingerprint(tree);
-  const details = { mode: 'task', verdict: 'pass', label, attempt: 1, p0: 0, p1: 0 };
-  const messageFile = path.join(home, 'checkpoint.txt');
-  fs.writeFileSync(messageFile, 'Unmodified native commit subject\n\nrstaff-task: greeting/T1\n');
-  const args = ['--cwd', tree, '--message-file', messageFile, '--label', label, '--attempt', '1'];
-  const checkpoint = () => spawnSync(process.execPath, [
-    CLI, 'checkpoint', '--repo', 'repo', '--branch', branch, '--home', home, ...args,
-  ], { encoding: 'utf8' });
-  const dispatchDir = path.join(home, 'var', 'dispatch', 'repo');
-  const specsDir = path.join(home, 'var', 'specs', 'repo');
-  fs.mkdirSync(dispatchDir, { recursive: true });
-  fs.mkdirSync(specsDir, { recursive: true });
-  fs.writeFileSync(path.join(home, 'rstaff.json'), '{}');
-  fs.writeFileSync(path.join(dispatchDir, 'greeting.md'), 'state: building\nworktree: ' + tree + '    branch: ' + branch);
-  fs.writeFileSync(path.join(specsDir, 'greeting.tasks.md'), '## T1: Edit\n- status: in_progress\n- class: logic\n');
-  const raw = spawnSync(process.execPath, [path.join(CORE, 'hooks', 'guard-bash.js')], {
-    input: JSON.stringify({ cwd: tree, tool_input: { command: 'git commit -F message.txt' } }),
-    encoding: 'utf8', env: { ...process.env, RSTAFF_HOME: home },
-  });
-  assert.equal(JSON.parse(raw.stdout).hookSpecificOutput.permissionDecision, 'deny');
-
-  const wrong = R.record(home, 'repo', branch, details, { cwd: repo }).rounds[0].tree;
-  assert.equal(wrong.wtree, start.wtree, 'identical content in the wrong checkout must still fail');
-  const blocked = checkpoint();
-  assert.equal(blocked.status, 1);
-  assert.match(blocked.stderr, /review was not recorded in this worktree/);
-  assert.equal(git(tree, 'rev-parse', 'HEAD'), start.head);
-
-  R.record(home, 'repo', branch, details, { cwd: tree });
-  assert.match(checkpoint().stderr, /no verified pre-review snapshot/);
-
-  const real = spawnSync(process.execPath, [CLI, 'record', '--repo', 'repo', '--branch', branch, '--home', home,
-    '--mode', 'task', '--verdict', 'pass', '--label', label, '--attempt', '1', '--cwd', tree,
-    '--expected-head', start.head, '--expected-tree', start.wtree], { encoding: 'utf8' });
-  assert.equal(real.status, 0, real.stderr);
-  assert.throws(() => R.checkpoint(home, 'repo', branch, { cwd: tree, messageFile, label, attempt: 2 }), /latest review/);
-  fs.writeFileSync(path.join(tree, 'x'), 'different');
-  assert.match(checkpoint().stderr, /differs from the reviewed snapshot/);
-  fs.writeFileSync(path.join(tree, 'x'), 'edited');
-
-  const hooks = path.join(home, 'existing-hooks');
-  fs.mkdirSync(hooks);
-  git(repo, 'config', 'core.hooksPath', hooks);
-  const preCommit = path.join(hooks, 'pre-commit');
-  fs.writeFileSync(preCommit, '#!/bin/sh\nprintf changed-by-hook > x\ngit add x\n', { mode: 0o755 });
-  const mutated = checkpoint();
-  assert.equal(mutated.status, 1);
-  assert.match(mutated.stderr, /actual commit differs from reviewed tree or parent/);
-  assert.equal(git(tree, 'rev-parse', 'HEAD'), start.head, 'no invalid commit may reach the branch');
-
-  fs.writeFileSync(path.join(tree, 'x'), 'edited');
-  git(tree, 'add', 'x');
-  fs.writeFileSync(preCommit, '#!/bin/sh\ntest "$(cat x)" = edited\n', { mode: 0o755 });
-  const ok = checkpoint();
-  assert.equal(ok.status, 0, ok.stderr);
-  assert.equal(JSON.parse(ok.stdout).tree, start.wtree);
-  assert.equal(git(tree, 'rev-parse', 'HEAD^{tree}'), start.wtree);
-  assert.equal(git(tree, 'log', '-1', '--format=%B'), 'Unmodified native commit subject\n\nrstaff-task: greeting/T1');
-});
-
-test('fingerprint works mid-conflict, sees same-size edits and respects skip-worktree', (t) => {
-  const repo = mkRepo();
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  const git = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.email=t@e', '-c', 'user.name=t', ...args], { encoding: 'utf8' });
-  const file = path.join(repo, 'x');
-  const clean = R.fingerprint(repo);
-  const { atime, mtime } = fs.statSync(file);
-  fs.writeFileSync(file, 'y');
-  fs.utimesSync(file, atime, mtime);
-  assert.notEqual(R.fingerprint(repo).wtree, clean.wtree, 'a same-size edit in the same timestamp tick must be seen');
-
-  assert.equal(git('update-index', '--skip-worktree', 'x').status, 0);
-  assert.equal(R.fingerprint(repo).wtree, clean.wtree, 'skip-worktree content is not part of the change');
-  assert.equal(git('update-index', '--no-skip-worktree', 'x').status, 0);
-  git('checkout', '-q', '--', 'x');
-
-  git('checkout', '-qb', 'side');
-  fs.writeFileSync(file, 'side');
-  git('commit', '-qam', 'side');
-  git('checkout', '-q', 'main');
-  fs.writeFileSync(file, 'main');
-  git('commit', '-qam', 'main');
-  assert.notEqual(git('merge', 'side').status, 0);
-  const index = git('ls-files', '--stage').stdout;
-  const conflicted = R.fingerprint(repo);
-  assert.ok(conflicted, 'an open merge conflict must still fingerprint');
-  assert.equal(git('ls-files', '--stage').stdout, index, 'the real index keeps its conflict entries');
-  fs.writeFileSync(file, 'resolved');
-  assert.notEqual(R.fingerprint(repo).wtree, conflicted.wtree);
-});
-
-test('checkpoint runs hooks that locate themselves through $0', (t) => {
-  const home = mkHome();
-  const repo = mkRepo();
-  t.after(() => {
-    fs.rmSync(home, { recursive: true, force: true });
-    fs.rmSync(repo, { recursive: true, force: true });
-  });
-  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
-  git('config', 'user.name', 'Fixture');
-  git('config', 'user.email', 'fixture@example.invalid');
-  // Husky v9 layout: core.hooksPath=.husky/_ and a shim that finds ../<hook name> from $0.
-  const husky = path.join(repo, '.husky');
-  fs.mkdirSync(path.join(husky, '_'), { recursive: true });
-  fs.writeFileSync(path.join(husky, '_', '.gitignore'), '*');
-  fs.writeFileSync(path.join(husky, '_', 'h'),
-    '#!/usr/bin/env sh\nn=$(basename "$0")\ns=$(dirname "$(dirname "$0")")/$n\n[ ! -f "$s" ] && exit 0\nsh -e "$s" "$@"\nexit $?\n');
-  fs.writeFileSync(path.join(husky, '_', 'pre-commit'), '#!/usr/bin/env sh\n. "$(dirname "$0")/h"\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(husky, 'pre-commit'), 'exit 1\n');
-  git('config', 'core.hooksPath', '.husky/_');
-  fs.writeFileSync(path.join(repo, 'x'), 'edited');
-  git('add', '-A');
-  const before = R.fingerprint(repo);
-  R.record(home, 'repo', 'main', { mode: 'task', verdict: 'pass', label: 'repo/f/T1', attempt: 1, p0: 0, p1: 0 },
-    { cwd: repo, expectedTree: before });
-  const messageFile = path.join(home, 'message');
-  fs.writeFileSync(messageFile, 'x\n\nrstaff-task: f/T1\n');
-  const checkpoint = () => R.checkpoint(home, 'repo', 'main', { cwd: repo, messageFile, label: 'repo/f/T1', attempt: 1 });
-  assert.throws(checkpoint, 'a failing project hook must block the checkpoint');
-  assert.equal(git('rev-parse', 'HEAD'), before.head);
-});
 
 function reusedCounterState() {
   return {
@@ -320,7 +180,7 @@ test('S6: CLI status names the legacy round when its tree stamp is absent', () =
     });
     const state = roundCLI(home, repo, 'status');
     assert.deepEqual(state.reviewed, {
-      round: 7, verdict: 'pass', current: null, moved: null, reason: 'round 7 has no tree stamp; re-run /review',
+      round: 7, verdict: 'pass', current: null, moved: null, reason: 'round 7 has no tree stamp; re-run the review',
     });
   }
 });
@@ -415,10 +275,9 @@ process.exit(result.status === null ? 1 : result.status);
     for (const call of calls) {
       assert.equal(call.GIT_DIR, undefined);
       assert.equal(call.GIT_WORK_TREE, undefined);
-      if (['add', 'read-tree', 'write-tree'].includes(call.command)) {
+      if (['add', 'write-tree'].includes(call.command)) {
         assert.ok(call.GIT_INDEX_FILE);
         assert.notEqual(call.GIT_INDEX_FILE, path.join(foreign, '.git', 'index'));
-        assert.notEqual(call.GIT_INDEX_FILE, path.join(repo, '.git', 'index'));
       } else {
         assert.equal(call.GIT_INDEX_FILE, undefined);
       }
@@ -658,8 +517,9 @@ test('U9: memo includes the breaker heading, both round counts, context, and opt
   assert.match(contextual, /^Why convergence is failing: rounds are fixing per-surface instances of what may be ONE structural gap — the retry boundary is duplicated\.$/m);
   assert.match(output, /^Assumption to test:/m);
   assert.match(output, /^Options:$/m);
-  assert.match(output, /^\s+A\. \/replan .*recommended/m);
-  assert.match(output, /^\s+B\./m);
+  assert.match(output, /^\s+A\. \/pstack:figure-it-out .*stepback --receipt.*recommended/m);
+  assert.match(output, /^\s+B\. .*reset with --reason/m);
+  assert.doesNotMatch(output, /resets nothing/);
   assert.match(output, /^\s+C\./m);
 });
 
@@ -819,29 +679,6 @@ test('CLI emits a filled memo when --goal and --why are supplied', () => {
   assert.doesNotMatch(result.stdout, /<[^>\n]+>/, 'a filled memo must contain no placeholder token');
 });
 
-test('review record instructions require memo values from the spec and rounds', () => {
-  const text = fs.readFileSync(REVIEW_COMMAND, 'utf8');
-
-  for (const [field, placeholder] of Object.entries(R.MEMO_PLACEHOLDERS)) {
-    assert.ok(
-      text.includes(`--${field} "${placeholder}"`),
-      `review record instructions omit --${field}`,
-    );
-  }
-  assert.match(
-    text,
-    /Before running `record`, replace both quoted angle-bracket values with a\s+filled restatement from the spec's acceptance criteria and one structural\s+gap supported by the actual rounds and their findings\. The CLI refuses to\s+emit a tripped memo while either value remains a placeholder\./,
-  );
-  assert.match(
-    text,
-    /Before handing it to the user, fill\s+`Goal \(restated\):` from the spec’s acceptance criteria and fill\s+`Why convergence is failing:` from the actual rounds and their findings\.\s+Use evidence from the spec and rounds only; do not invent either value and\s+never hand the placeholder text to the user unfilled\./,
-  );
-  assert.match(
-    text,
-    /If `record` exits non-zero after reporting that the round was recorded, do\s+not run `record` again; re-run `status --repo <repo> --branch <branch> --goal\s+"<filled goal>" --why "<filled why>"`\./,
-  );
-});
-
 test('CLI rejects invalid modes, verdicts, and missing reset reasons', () => {
   const home = mkHome();
   const cases = [
@@ -886,10 +723,11 @@ test('E2E: CLI status prints zero JSON, then tripped JSON and the same memo as r
   assert.match(statusMemo, /Goal \(restated\): consumers can run lifecycle queries without PII surviving erasure/);
   assert.doesNotMatch(statusMemo, /<[^>\n]+>/, 'the E2E memo must not contain a placeholder token');
   const [recordJson, recordMemo] = second.stdout.split('\n\n');
-  const { reviewed, ...recordedState } = statusState;
+  const { reviewed, stepBackDue, ...recordedState } = statusState;
   assert.deepEqual(recordedState, JSON.parse(recordJson));
+  assert.equal(stepBackDue, true);
   assert.deepEqual(reviewed, {
-    round: 2, verdict: 'block', current: null, moved: null, reason: 'round 2 has no tree stamp; re-run /review',
+    round: 2, verdict: 'block', current: null, moved: null, reason: 'round 2 has no tree stamp; re-run the review',
   });
   assert.equal(statusMemo, recordMemo);
 });
@@ -928,12 +766,340 @@ test('E2E: CLI records two BLOCKs with a memo, then reset untrips it', () => {
   assert.match(second.stdout, /## Review circuit breaker: 2 consecutive BLOCKs on e2e-repo\/feat\/e2e/);
   assert.match(second.stdout, /Goal \(restated\): consumers can run lifecycle queries without PII surviving erasure/);
   assert.doesNotMatch(second.stdout, /<[^>\n]+>/, 'the record memo must not contain a placeholder token');
-  assert.match(second.stdout, /\/replan/);
+  assert.match(second.stdout, /\/pstack:figure-it-out/);
 
   const reset = spawnSync(process.execPath, [CLI, 'reset', ...common, '--reason', 'human override'], { encoding: 'utf8' });
   assert.equal(reset.status, 0, reset.stderr);
   assert.match(reset.stdout, /"streak": 0/);
   assert.match(reset.stdout, /"tripped": false/);
+});
+
+// A tripped breaker refuses the next whole-branch round until the
+// figure-it-out step-back left a decision log (stepback) or a human reset it.
+function trippedState() {
+  const hour = 3600 * 1000;
+  return {
+    repo: 'repo',
+    branch: 'main',
+    rounds: [
+      { n: 1, mode: 'whole', verdict: 'block', p0: 1, p1: 0, ts: new Date(Date.now() - 2 * hour).toISOString() },
+      { n: 2, mode: 'whole', verdict: 'block', p0: 0, p1: 1, ts: new Date(Date.now() - hour).toISOString() },
+    ],
+    streak: 2,
+    tripped: true,
+  };
+}
+
+// The show-me-your-work header pstack's log.sh writes, and one row under it.
+const DECISION_HEADER = 'ts\tphase\tdecision\twhy\tevidence\tresult\n';
+const DECISION_LOG = `${DECISION_HEADER}2026-01-01T00:00:00Z\tframe\tnamed the shared premise\tboth rounds hit it\tround 2\topen\n`;
+
+function auditLog(home, name = 'trail.tsv', content = DECISION_LOG) {
+  const dir = path.join(home, 'var', 'audit', 'repo');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+function repoCLI(repo, home, cwd, command, args = []) {
+  return spawnSync(process.execPath, [
+    CLI, command, '--repo', repo, '--branch', 'main', '--home', home, '--cwd', cwd, ...args,
+  ], { encoding: 'utf8' });
+}
+
+function rawCLI(home, cwd, command, args = []) {
+  return repoCLI('repo', home, cwd, command, args);
+}
+
+const MEMO_ARGS = ['--goal', FILLED_GOAL, '--why', FILLED_WHY];
+
+test('step-back gate: a tripped breaker refuses the next whole round and writes nothing', () => {
+  const home = mkHome();
+  writeState(home, 'repo', 'main', trippedState());
+  const file = R.statePath(home, 'repo', 'main');
+  const before = fs.readFileSync(file);
+
+  const result = rawCLI(home, home, 'record', ['--mode', 'whole', '--verdict', 'pass']);
+
+  assert.notEqual(result.status, 0, 'a whole round on a tripped breaker must be refused');
+  assert.equal(result.stdout, '');
+  assert.deepEqual(fs.readFileSync(file), before, 'the refused record must leave the state byte-identical');
+  assert.match(result.stderr, /figure-it-out\/SKILL\.md/);
+  assert.match(result.stderr, /stepback --repo repo --branch main --receipt \S+\/var\/audit\/repo\/\S+\.tsv/);
+  assert.match(result.stderr, /reset --repo repo --branch main --reason/);
+  assert.throws(
+    () => R.record(home, 'repo', 'main', { mode: 'whole', verdict: 'block', p0: 1, p1: 0 }, { cwd: home }),
+    /figure-it-out/,
+  );
+  assert.deepEqual(fs.readFileSync(file), before);
+
+  const task = roundCLI(home, mkRepo(), 'record', ['--mode', 'task', '--verdict', 'block', '--p1', '1']);
+  assert.equal(task.rounds.at(-1).mode, 'task', 'task-mode rounds are never gated');
+});
+
+test('step-back gate: a stepback receipt under var/audit/<repo> lets the next whole round record', () => {
+  const home = mkHome();
+  writeState(home, 'repo', 'main', trippedState());
+  const log = auditLog(home);
+
+  const stepped = roundCLI(home, path.dirname(log), 'stepback', ['--receipt', 'trail.tsv']);
+  assert.deepEqual(
+    { streak: stepped.streak, tripped: stepped.tripped, rounds: stepped.rounds.length },
+    { streak: 2, tripped: true, rounds: 3 },
+  );
+  assert.deepEqual(stepped.rounds[2], {
+    n: 3, mode: 'stepback', receipt: fs.realpathSync(log), ts: stepped.rounds[2].ts,
+  });
+
+  const recorded = roundCLI(home, mkRepo(), 'record', ['--mode', 'whole', '--verdict', 'pass']);
+  assert.equal(recorded.rounds.at(-1).mode, 'whole');
+  assert.equal(recorded.tripped, false);
+});
+
+test('step-back gate: stepback reads var/audit/<repo> under the raw repo directory name', () => {
+  const home = mkHome();
+  const repo = 'My_App';
+  writeState(home, repo, 'main', { ...trippedState(), repo });
+  const dir = path.join(home, 'var', 'audit', repo);
+  fs.mkdirSync(dir, { recursive: true });
+  const log = path.join(dir, 'fio.tsv');
+  fs.writeFileSync(log, DECISION_LOG);
+
+  const stepped = repoCLI(repo, home, home, 'stepback', ['--receipt', log]);
+  assert.equal(stepped.status, 0, stepped.stderr);
+  const recorded = repoCLI(repo, home, mkRepo(), 'record', ['--mode', 'whole', '--verdict', 'pass']);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  assert.equal(JSON.parse(recorded.stdout).rounds.at(-1).mode, 'whole');
+});
+
+test('step-back gate: stepback refuses a repo name that is not one plain path segment', () => {
+  for (const repo of ['', '.', '..', 'a/b']) {
+    const home = fs.realpathSync(mkHome());
+    writeState(home, repo, 'main', { ...trippedState(), repo });
+    // The receipt sits where a raw join of the bad name would point, so only the name check refuses it.
+    const dir = path.join(home, 'var', 'audit', repo);
+    fs.mkdirSync(dir, { recursive: true });
+    const log = path.join(dir, 'trail.tsv');
+    fs.writeFileSync(log, 'step\tdecision\n');
+    const file = R.statePath(home, repo, 'main');
+    const before = fs.readFileSync(file);
+
+    // The CLI already rejects an empty --repo, so drive that case through the module.
+    if (repo === '') {
+      assert.throws(() => R.stepBack(home, repo, 'main', { receipt: log, cwd: home }), Error);
+    } else {
+      const result = repoCLI(repo, home, home, 'stepback', ['--receipt', log]);
+      assert.notEqual(result.status, 0, `${JSON.stringify(repo)}: stepback must refuse`);
+      assert.equal(result.stdout, '', JSON.stringify(repo));
+    }
+    assert.deepEqual(fs.readFileSync(file), before, `${JSON.stringify(repo)}: a refused stepback writes nothing`);
+  }
+});
+
+test('step-back gate: a reset override lets the next whole round record', () => {
+  const home = mkHome();
+  writeState(home, 'repo', 'main', trippedState());
+  roundCLI(home, home, 'reset', ['--reason', 'human chose to continue']);
+  const recorded = roundCLI(home, mkRepo(), 'record', ['--mode', 'whole', '--verdict', 'block', '--p1', '1']);
+  assert.equal(recorded.rounds.at(-1).mode, 'whole');
+  assert.equal(recorded.streak, 1);
+});
+
+test('step-back gate: the refusal prints stepback and reset commands that act on the same --home', () => {
+  const home = fs.realpathSync(mkHome());
+  const cwd = mkRepo();
+  writeState(home, 'repo', 'main', trippedState());
+  auditLog(home);
+  // A decoy control repo that a command without --home would resolve instead.
+  const decoy = mkHome();
+  fs.writeFileSync(path.join(decoy, 'rstaff.json'), '{}');
+  const env = { ...process.env, RSTAFF_HOME: decoy, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}` };
+  const run = (line) => spawnSync('sh', ['-c', line], { cwd: mkHome(), encoding: 'utf8', env });
+
+  const refused = rawCLI(home, cwd, 'record', ['--mode', 'whole', '--verdict', 'pass']);
+  assert.notEqual(refused.status, 0);
+  const lines = refused.stderr.split('\n').map((line) => line.trim());
+  const stepbackLine = lines.find((line) => / stepback --repo /.test(line));
+  const resetLine = lines.find((line) => / reset --repo /.test(line));
+  for (const line of [stepbackLine, resetLine]) assert.ok(line.includes(` --home ${home}`), line);
+
+  const stepped = run(stepbackLine.replace('<file>', 'trail'));
+  assert.equal(stepped.status, 0, stepped.stderr);
+  assert.equal(R.read(home, 'repo', 'main').rounds.at(-1).mode, 'stepback');
+
+  writeState(home, 'repo', 'main', trippedState());
+  const reset = run(resetLine.replace('<why>', 'human override'));
+  assert.equal(reset.status, 0, reset.stderr);
+  assert.equal(R.read(home, 'repo', 'main').tripped, false);
+  assert.equal(fs.existsSync(path.join(decoy, 'var')), false, 'the printed commands must not write the decoy home');
+});
+
+// Record from `cwd` against a tripped breaker and return the printed stepback and reset lines.
+function refusalLines(args, cwd) {
+  const refused = spawnSync(process.execPath, [
+    CLI, 'record', '--repo', 'repo', '--branch', 'main', ...args, '--mode', 'whole', '--verdict', 'pass',
+  ], { cwd, encoding: 'utf8' });
+  assert.notEqual(refused.status, 0);
+  const lines = refused.stderr.split('\n').map((line) => line.trim());
+  return {
+    stepback: lines.find((line) => / stepback --repo /.test(line)).replace('<file>', 'trail'),
+    reset: lines.find((line) => / reset --repo /.test(line)).replace('<why>', 'human override'),
+  };
+}
+
+function pasteFromElsewhere(line) {
+  const env = { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}` };
+  return spawnSync('sh', ['-c', line], { cwd: mkHome(), encoding: 'utf8', env });
+}
+
+test('step-back gate: a relative --home is printed absolute, so both lines act on it from another directory', () => {
+  const home = fs.realpathSync(mkHome());
+  writeState(home, 'repo', 'main', trippedState());
+  auditLog(home);
+  const printed = refusalLines(['--home', path.basename(home), '--cwd', mkRepo()], path.dirname(home));
+  for (const line of [printed.stepback, printed.reset]) assert.ok(line.includes(` --home ${home}`), line);
+
+  const stepped = pasteFromElsewhere(printed.stepback);
+  assert.equal(stepped.status, 0, stepped.stderr);
+  assert.equal(R.read(home, 'repo', 'main').rounds.at(-1).mode, 'stepback');
+
+  writeState(home, 'repo', 'main', trippedState());
+  const reset = pasteFromElsewhere(printed.reset);
+  assert.equal(reset.status, 0, reset.stderr);
+  assert.equal(R.read(home, 'repo', 'main').tripped, false);
+});
+
+test('step-back gate: the printed stepback line runs when the product path has shell metacharacters', () => {
+  const home = fs.realpathSync(mkHome());
+  writeState(home, 'repo', 'main', trippedState());
+  auditLog(home);
+  const product = path.join(mkHome(), 'prod (copy)');
+  fs.mkdirSync(product);
+  const printed = refusalLines(['--home', home], product);
+
+  const stepped = pasteFromElsewhere(printed.stepback);
+  assert.equal(stepped.status, 0, stepped.stderr);
+  assert.equal(R.read(home, 'repo', 'main').rounds.at(-1).mode, 'stepback');
+});
+
+test('step-back gate: a third BLOCK after a step-back stays tripped and needs a new step-back', () => {
+  const home = mkHome();
+  writeState(home, 'repo', 'main', trippedState());
+  roundCLI(home, home, 'stepback', ['--receipt', auditLog(home)]);
+
+  const third = rawCLI(home, home, 'record', ['--mode', 'whole', '--verdict', 'block', '--p1', '1', ...MEMO_ARGS]);
+  assert.equal(third.status, 0, third.stderr);
+  const state = JSON.parse(third.stdout.split('\n\n')[0]);
+  assert.deepEqual({ streak: state.streak, tripped: state.tripped }, { streak: 3, tripped: true });
+  assert.equal(roundCLI(home, home, 'status').stepBackDue, true);
+
+  const before = fs.readFileSync(R.statePath(home, 'repo', 'main'));
+  const fourth = rawCLI(home, home, 'record', ['--mode', 'whole', '--verdict', 'pass']);
+  assert.notEqual(fourth.status, 0, 'the step-back answered the earlier trip, not the third BLOCK');
+  assert.deepEqual(fs.readFileSync(R.statePath(home, 'repo', 'main')), before);
+});
+
+test('step-back gate: stepback refuses an untripped breaker, a bad path, and a stale log', () => {
+  const cases = {
+    'not tripped': (home) => {
+      writeState(home, 'repo', 'main', { ...trippedState(), streak: 1, tripped: false });
+      return auditLog(home);
+    },
+    'missing receipt flag': () => null,
+    'missing file': (home) => path.join(home, 'var', 'audit', 'repo', 'absent.tsv'),
+    'a directory': (home) => {
+      const dir = path.join(path.dirname(auditLog(home)), 'nested');
+      fs.mkdirSync(dir);
+      return dir;
+    },
+    'dot-dot traversal': (home) => {
+      auditLog(home);
+      fs.writeFileSync(path.join(home, 'var', 'outside.tsv'), 'x\n');
+      return path.join(home, 'var', 'audit', 'repo', '..', '..', 'outside.tsv');
+    },
+    'sibling audit dir': (home) => {
+      auditLog(home);
+      const dir = path.join(home, 'var', 'audit', 'repo-other');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'trail.tsv'), 'x\n');
+      return path.join(dir, 'trail.tsv');
+    },
+    'symlink out of the audit dir': (home) => {
+      const outside = path.join(home, 'outside.tsv');
+      fs.writeFileSync(outside, 'x\n');
+      const link = path.join(path.dirname(auditLog(home)), 'link.tsv');
+      fs.symlinkSync(outside, link);
+      return link;
+    },
+    'stale mtime': (home) => {
+      const log = auditLog(home);
+      const old = new Date(Date.now() - 3 * 3600 * 1000);
+      fs.utimesSync(log, old, old);
+      return log;
+    },
+  };
+  for (const [name, setup] of Object.entries(cases)) {
+    // A real home path, so a symlink is refused for pointing outside, not for the tmpdir alias.
+    const home = fs.realpathSync(mkHome());
+    writeState(home, 'repo', 'main', trippedState());
+    const receipt = setup(home);
+    const file = R.statePath(home, 'repo', 'main');
+    const before = fs.readFileSync(file);
+    const result = rawCLI(home, home, 'stepback', receipt === null ? [] : ['--receipt', receipt]);
+    assert.notEqual(result.status, 0, `${name}: stepback must refuse`);
+    assert.equal(result.stdout, '', name);
+    assert.deepEqual(fs.readFileSync(file), before, `${name}: a refused stepback writes nothing`);
+  }
+});
+
+test('step-back gate: stepback refuses a receipt that is not a decision log with a row', () => {
+  const cases = {
+    'empty file': '',
+    'header only': DECISION_HEADER,
+    'header repeated, no row': DECISION_HEADER + DECISION_HEADER,
+    'header and a blank line': `${DECISION_HEADER}\n`,
+    'rows under another header': 'step\tdecision\nframe\tnamed the premise\n',
+    'a ts-prefixed header that is not the log header': `ts\tstep\tdecision\twhy\tevidence\tresult\n${DECISION_LOG.split('\n')[1]}\n`,
+    'header and a whitespace-only row': `${DECISION_HEADER}   \n`,
+    'header repeated with a trailing space': `${DECISION_HEADER}${DECISION_HEADER.replace('\n', ' \n')}`,
+    'header and a line that is not a row': `${DECISION_HEADER}x\n`,
+    'a row with five cells': `${DECISION_HEADER}2026-01-01T00:00:00Z\tframe\tnamed the premise\tround 2\topen\n`,
+    'a row with no timestamp': `${DECISION_HEADER}today\tframe\tnamed the premise\tboth rounds hit it\tround 2\topen\n`,
+  };
+  for (const [name, content] of Object.entries(cases)) {
+    const home = fs.realpathSync(mkHome());
+    writeState(home, 'repo', 'main', trippedState());
+    const receipt = auditLog(home, 'trail.tsv', content);
+    const file = R.statePath(home, 'repo', 'main');
+    const before = fs.readFileSync(file);
+    const result = rawCLI(home, home, 'stepback', ['--receipt', receipt]);
+    assert.notEqual(result.status, 0, `${name}: stepback must refuse`);
+    assert.equal(result.stdout, '', name);
+    assert.match(result.stderr, /decision log/, name);
+    assert.deepEqual(fs.readFileSync(file), before, `${name}: a refused stepback writes nothing`);
+    assert.equal(roundCLI(home, home, 'status').stepBackDue, true, `${name}: the step-back is still due`);
+  }
+
+  const home = fs.realpathSync(mkHome());
+  writeState(home, 'repo', 'main', trippedState());
+  const stepped = rawCLI(home, home, 'stepback', ['--receipt', auditLog(home)]);
+  assert.equal(stepped.status, 0, stepped.stderr);
+  assert.equal(roundCLI(home, home, 'status').stepBackDue, false, 'a header and one row is a receipt');
+});
+
+test('step-back gate: status reports stepBackDue', () => {
+  const home = mkHome();
+  assert.equal(roundCLI(home, home, 'status').stepBackDue, false, 'fresh state');
+  writeState(home, 'repo', 'main', { ...trippedState(), streak: 1, tripped: false });
+  assert.equal(roundCLI(home, home, 'status').stepBackDue, false, 'one BLOCK');
+  writeState(home, 'repo', 'main', trippedState());
+  assert.equal(roundCLI(home, home, 'status').stepBackDue, true, 'tripped, no receipt');
+  roundCLI(home, home, 'stepback', ['--receipt', auditLog(home)]);
+  assert.equal(roundCLI(home, home, 'status').stepBackDue, false, 'after stepback');
+  writeState(home, 'repo', 'main', trippedState());
+  roundCLI(home, home, 'reset', ['--reason', 'human override']);
+  assert.equal(roundCLI(home, home, 'status').stepBackDue, false, 'after reset');
 });
 
 // a task verdict with --label/--attempt is also appended to

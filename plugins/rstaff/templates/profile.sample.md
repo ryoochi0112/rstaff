@@ -32,7 +32,7 @@ reachable failure from a hypothetical one. One bullet per fact.
 
 <!--
 A reviewer reads this section for condition (ii) of the frozen contract in
-`rules/review-severity.md`: whether a finding is reachable in this repo's
+`rstaff-engineer/rules/review-severity.md`: whether a finding is reachable in this repo's
 actual configuration.
 
 A fact stated here makes an entire class of finding non-blocking. For example,

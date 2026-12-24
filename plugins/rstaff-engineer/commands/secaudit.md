@@ -29,6 +29,6 @@ you never edit or "fix" in place.
 3. **Report blocking only:** `BLOCK | PASS`, each finding with file:line, the
    concrete exploit/impact, and a suggested fix. Rank CRITICAL/HIGH first; these
    map onto the shared gate as **CRITICAL → P0, HIGH → P1**
-   (`$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/rules/review-severity.md`). On a CRITICAL finding,
+   (`${CLAUDE_PLUGIN_ROOT}/rules/review-severity.md`). On a CRITICAL finding,
    recommend fixing + rotating any exposed secret and calling the rotation out in
-   the PR. Route fixes back through `/rstaff-engineer:build`, then re-audit.
+   the PR. Fix it under `/pstack:poteto-mode`, then re-audit.

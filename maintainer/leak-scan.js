@@ -31,23 +31,46 @@ function hashTerm(term) {
   return { length: lower.length, sha256: sha256(lower) };
 }
 
-function hashedMatches(text, lengths, hashes, labels, wordBounded) {
+function hashTable(table = {}) {
+  const digests = table.sha256 || [];
+  return {
+    lengths: [...new Set(table.lengths || [])],
+    hashes: new Set(digests),
+    labels: new Map(digests.map((digest, index) => [digest, index])),
+    wordBounded: new Set(table.wordBounded || []),
+    allowed: table.allowed || [],
+  };
+}
+
+function hashedMatches(text, table, label = 'private-term') {
   const matches = new Set();
   const lower = text.toLowerCase();
-  for (const length of lengths) {
+  for (const length of table.lengths) {
     for (let start = 0; start + length <= lower.length; start++) {
       const digest = sha256(lower.slice(start, start + length));
-      if (!hashes.has(digest)) continue;
-      if (wordBounded.has(digest)
+      if (!table.hashes.has(digest)) continue;
+      if (table.wordBounded.has(digest)
         && (/(?<=[\p{L}\p{N}_])$/u.test(lower.slice(0, start))
           || /^[\p{L}\p{N}_]/u.test(lower.slice(start + length)))) continue;
-      matches.add(`private-term#${labels.get(digest)}`);
+      matches.add(`${label}#${table.labels.get(digest)}`);
     }
   }
   return matches;
 }
 
-function maskAllowlisted(text, lengths, hashes, labels, wordBounded) {
+// Blanks every exact allowed text, matched by digest like the terms themselves.
+function maskHashed(text, allowed) {
+  let lower = text.toLowerCase();
+  for (const { length, sha256: digest } of allowed) {
+    for (let start = 0; start + length <= lower.length; start++) {
+      if (sha256(lower.slice(start, start + length)) !== digest) continue;
+      lower = lower.slice(0, start) + ' '.repeat(length) + lower.slice(start + length);
+    }
+  }
+  return lower;
+}
+
+function maskAllowlisted(text, table) {
   let masked = text;
   for (const value of ALLOWLIST) {
     masked = masked.replace(new RegExp(value, 'gi'), (match) => ' '.repeat(match.length));
@@ -56,7 +79,7 @@ function maskAllowlisted(text, lengths, hashes, labels, wordBounded) {
     TICKET_ID.lastIndex = 0;
     return TICKET_ID.test(match)
       || TERMS.some(([, pattern]) => { pattern.lastIndex = 0; return pattern.test(match); })
-      || hashedMatches(match, lengths, hashes, labels, wordBounded).size
+      || hashedMatches(match, table).size
       ? match : ' '.repeat(match.length);
   });
 }
@@ -85,6 +108,33 @@ function collectFiles(dir, files) {
   }
 }
 
+// The per-line rule set, built once per hash table. Returns the terms the scan
+// would flag on one line of text. The shipped table applies only to shipped
+// plugin text: plugins/** and the marketplace manifest.
+function termMatcher(hashedTerms) {
+  const table = hashTable(hashedTerms);
+  const shipped = hashTable(hashedTerms.shipped);
+  return (line, isShipped = false) => {
+    const searchable = maskAllowlisted(line, table);
+    const terms = hashedMatches(searchable, table);
+    if (isShipped) {
+      for (const term of hashedMatches(maskHashed(line, shipped.allowed), shipped, 'shipped-term')) terms.add(term);
+    }
+    for (const [term, pattern] of TERMS) {
+      pattern.lastIndex = 0;
+      if (pattern.test(searchable)) terms.add(term);
+    }
+    TICKET_ID.lastIndex = 0;
+    for (const match of searchable.matchAll(TICKET_ID)) terms.add(`${match[1].toUpperCase()}-`);
+    for (const match of line.matchAll(EMAIL)) {
+      if (!PUBLIC_EMAIL_DOMAINS.has(match[1].toLowerCase())) terms.add('@company-email');
+    }
+    return terms;
+  };
+}
+
+const lineTerms = termMatcher(HASHED_TERMS);
+
 // Overrides replace the seed table; termsFile takes precedence over an injected table.
 function scan(root, { all = false, hashedTerms = HASHED_TERMS, termsFile } = {}) {
   if (termsFile) hashedTerms = JSON.parse(fs.readFileSync(termsFile, 'utf8'));
@@ -97,29 +147,15 @@ function scan(root, { all = false, hashedTerms = HASHED_TERMS, termsFile } = {})
     if (fs.existsSync(marketplace) && fs.statSync(marketplace).isFile()) files.push(marketplace);
   }
 
-  const lengths = [...new Set(hashedTerms.lengths)];
-  const hashes = new Set(hashedTerms.sha256);
-  const labels = new Map(hashedTerms.sha256.map((digest, index) => [digest, index]));
-  const wordBounded = new Set(hashedTerms.wordBounded || []);
+  const terms = termMatcher(hashedTerms);
   const hits = [];
   for (const file of files.sort()) {
     const text = decodeText(fs.readFileSync(file));
     if (text === null) continue;
     const relative = path.relative(base, file).split(path.sep).join('/');
-    const lines = text.split(/\r?\n/);
-    lines.forEach((line, index) => {
-      const searchable = maskAllowlisted(line, lengths, hashes, labels, wordBounded);
-      const terms = hashedMatches(searchable, lengths, hashes, labels, wordBounded);
-      for (const [term, pattern] of TERMS) {
-        pattern.lastIndex = 0;
-        if (pattern.test(searchable)) terms.add(term);
-      }
-      TICKET_ID.lastIndex = 0;
-      for (const match of searchable.matchAll(TICKET_ID)) terms.add(`${match[1].toUpperCase()}-`);
-      for (const match of line.matchAll(EMAIL)) {
-        if (!PUBLIC_EMAIL_DOMAINS.has(match[1].toLowerCase())) terms.add('@company-email');
-      }
-      for (const term of terms) hits.push({ file: relative, line: index + 1, term });
+    const isShipped = relative.startsWith('plugins/') || relative === '.claude-plugin/marketplace.json';
+    text.split(/\r?\n/).forEach((line, index) => {
+      for (const term of terms(line, isShipped)) hits.push({ file: relative, line: index + 1, term });
     });
   }
   return hits;
@@ -164,4 +200,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { scan, hashTerm, formatHits };
+module.exports = { scan, lineTerms, TICKET_ID, hashTerm, formatHits };

@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-trigger-05",
+  "tags": [
+    "backlog-steward",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Convert this exact JSON to YAML and show only the result: `{\"name\": \"demo\", \"port\": 8080, \"debug\": false}`. There is nothing to decide and nothing to look up.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

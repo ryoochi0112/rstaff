@@ -11,6 +11,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
 const S = require(path.join(__dirname, 'lib-state.js'));
+const R = require(path.join(__dirname, 'lib-roadmap.js'));
 const coreRoot = require('./locate.js').locate('rstaff');
 if (!coreRoot) throw new Error('cockpit: core plugin rstaff not found');
 const B = require(path.join(coreRoot, 'scripts', 'lib-backlog.js'));
@@ -69,15 +70,18 @@ const groundTruth = {
 };
 const parsedBacklog = B.parseDir(home);
 const queue = B.rank(parsedBacklog.tickets, groundTruth, Date.now());
+const plans = R.loadPlans(home, parsedBacklog.tickets);
+queue.ranked = R.orderQueue(queue.ranked, plans);
 queue.gaps.unshift(...parsedBacklog.gaps);
+queue.gaps.push(...R.planGaps(plans));
 const ticketByKey = new Map(parsedBacklog.tickets.map((ticket) => [`${ticket.repo}\0${ticket.id}`, ticket]));
 
 // --- attention heuristic: dispatch needing you → red CI → open PRs piling up ---
 const attention = [];
-for (const d of (data.dispatch || [])) if (d.live !== false && /needs_human|stopped/.test(d.state || '')) attention.push(`dispatch ${d.repo}/${d.slug} needs you: ${d.next || 'review parked tasks'}`);
+for (const d of (data.dispatch || [])) if (d.live !== false && /stopped|needs_human/.test(d.state)) attention.push(`dispatch ${d.repo}/${d.slug} needs you: ${d.next || 'review parked tasks'}`);
 const CI_BAD = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure', 'action_required']);
-for (const r of repos) if (r.ci && CI_BAD.has(r.ci.conclusion)) attention.push(`${r.slug}: last CI on ${r.branch} = ${r.ci.conclusion} — /rstaff:review or fix`);
-for (const r of repos) if (r.prs && r.prs.length >= 3) attention.push(`${r.slug}: ${r.prs.length} open PRs — /rstaff:review → /rstaff-engineer:land the ready ones`);
+for (const r of repos) if (r.ci && CI_BAD.has(r.ci.conclusion)) attention.push(`${r.slug}: last CI on ${r.branch} = ${r.ci.conclusion} — fix it, then /rstaff-engineer:review`);
+for (const r of repos) if (r.prs && r.prs.length >= 3) attention.push(`${r.slug}: ${r.prs.length} open PRs — gh pr checkout <n>, /rstaff-engineer:review, then /rstaff-engineer:land the ready ones`);
 
 if (JSON_OUT) {
   process.stdout.write(JSON.stringify({ home, generatedAt: new Date().toISOString(), ...data, repos, usage, attention: attention.slice(0, 3), queue }, null, 2) + '\n');
@@ -119,16 +123,16 @@ if (queue.gaps.length) {
 if (data.dispatch && data.dispatch.length) {
   p('\n## Active dispatch runs');
   for (const d of data.dispatch) {
-    // Only re-derive rows that declare a state we understand, so task briefs and
-    // other non-run files under var/dispatch/ render exactly as they do today.
-    const stale = d.live === false && !!d.state;
-    const flag = !stale && /needs_human|stopped/.test(d.state || '') ? '⚠ ' : '';
+    // collectDispatch (lib-state.js) drops every file with no `state:` line, so
+    // every row reaching this loop has a state.
+    const stale = d.live === false;
+    const flag = !stale && /needs_human|stopped/.test(d.state) ? '⚠ ' : '';
     // Show the normalized ref, not the raw field: real files trail prose after the
     // branch name ("feat/x (merged, deleted)", or a whole paragraph). Fall back to
     // the raw value when it names no ref, since then the prose is the only signal.
     const branchLabel = d.ref || d.branch;
     const branchSeg = branchLabel ? ` · ${branchLabel}${stale ? ' (gone — row is stale)' : ''}` : '';
-    p(`- ${flag}${d.repo}/${d.slug} — ${d.state || '?'}${d.tasks ? ` · ${d.tasks}` : ''}${branchSeg}${d.next && d.next !== 'none' ? ` · next: ${d.next}` : ''}`);
+    p(`- ${flag}${d.repo}/${d.slug} — ${d.state}${d.tasks ? ` · ${d.tasks}` : ''}${branchSeg}${d.next && d.next !== 'none' ? ` · next: ${d.next}` : ''}`);
   }
 } else {
   p('\n## Active dispatch runs\n- none in flight');

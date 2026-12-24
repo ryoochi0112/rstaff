@@ -6,7 +6,9 @@
 #   ./install/install-apply.sh --install  # actually activate: register marketplace,
 #                                         # install all eight plugins (user scope; adds the
 #                                         # superpowers marketplace the engineer/ai layers
-#                                         # need), set RSTAFF_HOME (settings.json + shell),
+#                                         # need and the cursor/plugins marketplace the
+#                                         # engineer layer needs for pstack), set
+#                                         # RSTAFF_HOME (settings.json + shell),
 #                                         # mkdir working dirs. Idempotent check-then-act.
 #   ./install/install-apply.sh --install --core-only  # same, but only the core plugin
 set -euo pipefail
@@ -45,7 +47,7 @@ if ! command -v gemini >/dev/null 2>&1; then
 fi
 
 echo "Validating JSON manifests…"
-for f in ".claude-plugin/marketplace.json" "plugins/rstaff/.claude-plugin/plugin.json" "plugins/rstaff-pm/.claude-plugin/plugin.json" "plugins/rstaff-ds/.claude-plugin/plugin.json" "plugins/rstaff/hooks/hooks.json" "plugins/rstaff-engineer/.claude-plugin/plugin.json" "plugins/rstaff-ai/.claude-plugin/plugin.json" "plugins/rstaff-ai-datadog/.claude-plugin/plugin.json" "plugins/rstaff-delegation/.claude-plugin/plugin.json" "plugins/rstaff-backlog/.claude-plugin/plugin.json" "plugins/rstaff-usage/.claude-plugin/plugin.json" "plugins/rstaff-usage/hooks/hooks.json"; do
+for f in ".claude-plugin/marketplace.json" "plugins/rstaff/.claude-plugin/plugin.json" "plugins/rstaff-pm/.claude-plugin/plugin.json" "plugins/rstaff-ds/.claude-plugin/plugin.json" "plugins/rstaff/hooks/hooks.json" "plugins/rstaff-engineer/.claude-plugin/plugin.json" "plugins/rstaff-ai/.claude-plugin/plugin.json" "plugins/rstaff-delegation/.claude-plugin/plugin.json" "plugins/rstaff-backlog/.claude-plugin/plugin.json" "plugins/rstaff-usage/.claude-plugin/plugin.json" "plugins/rstaff-usage/hooks/hooks.json" "plugins/rstaff-engineer/hooks/hooks.json"; do
   if node -e "JSON.parse(require('fs').readFileSync('$ROOT/$f','utf8'))" 2>/dev/null; then ok "$f"; else fail "$f is not valid JSON"; fi
 done
 
@@ -61,7 +63,7 @@ else
 fi
 
 echo "Checking hook scripts load…"
-for plugin in rstaff rstaff-usage rstaff-backlog rstaff-delegation; do
+for plugin in rstaff rstaff-usage rstaff-engineer rstaff-backlog rstaff-delegation; do
   for hook in "$ROOT/plugins/$plugin/hooks/"*.js; do
     if node --check "$hook" 2>/dev/null; then ok "$plugin/hooks/$(basename "$hook")"; else fail "$hook has a syntax error"; fi
   done
@@ -89,13 +91,13 @@ set_home_profile() {
 [ "$CORE_ONLY" = 1 ] && [ "$INSTALL" = 0 ] && warn "--core-only only applies together with --install; ignored"
 
 # Plugin ids to install, read from the marketplace manifest (never hardcoded):
-# all entries except the opt-in add-on, or just core under --core-only.
+# all entries, or just core under --core-only.
 MARKETPLACE_NAME="rstaff"
 PLUGIN_IDS="rstaff@rstaff"
 if [ "$CORE_ONLY" = 0 ]; then
   if ids="$(node -e '
     const m = JSON.parse(require("fs").readFileSync(process.argv[1] + "/.claude-plugin/marketplace.json", "utf8"));
-    process.stdout.write(m.plugins.filter(p => p.name !== "rstaff-ai-datadog").map(p => p.name + "@" + m.name).join(" "));
+    process.stdout.write(m.plugins.map(p => p.name + "@" + m.name).join(" "));
   ' "$ROOT" 2>/dev/null)" && [ -n "$ids" ]; then PLUGIN_IDS="$ids"; fi
 fi
 # engineer + ai depend on superpowers (another marketplace); install must add it first.
@@ -103,10 +105,16 @@ NEEDS_SUPERPOWERS=0
 case " $PLUGIN_IDS " in
   *" rstaff-engineer@"*|*" rstaff-ai@"*) NEEDS_SUPERPOWERS=1 ;;
 esac
+# engineer also depends on pstack@cursor-plugins (the cursor/plugins marketplace).
+NEEDS_PSTACK=0
+case " $PLUGIN_IDS " in
+  *" rstaff-engineer@"*) NEEDS_PSTACK=1 ;;
+esac
 
 manual_install_lines() {
   echo "    /plugin marketplace add $ROOT"
   if [ "$NEEDS_SUPERPOWERS" = 1 ]; then echo "    /plugin marketplace add obra/superpowers-marketplace"; fi
+  if [ "$NEEDS_PSTACK" = 1 ]; then echo "    /plugin marketplace add cursor/plugins"; fi
   for id in $PLUGIN_IDS; do echo "    /plugin install $id"; done
 }
 manual_steps() {
@@ -124,9 +132,13 @@ if [ "$INSTALL" = 1 ]; then
     manual_steps; exit 1
   fi
 
+  # Read the list once into a variable: `list | grep -q` under pipefail fails when
+  # grep exits on its first match and the writer takes SIGPIPE.
+  MARKETPLACES="$(claude plugin marketplace list 2>/dev/null || true)"
+
   # 1) Marketplace registration (idempotent) — match THIS repo's path exactly,
   #    not any "rstaff"-substring path (a stale clone must not shadow $ROOT).
-  if claude plugin marketplace list 2>/dev/null | grep -qF "($ROOT)"; then
+  if grep -qF "($ROOT)" <<<"$MARKETPLACES"; then
     echo "  = marketplace for $ROOT already registered"
   else
     claude plugin marketplace add "$ROOT" && ok "registered marketplace: $ROOT" || { fail "marketplace add failed"; manual_steps; exit 1; }
@@ -136,10 +148,20 @@ if [ "$INSTALL" = 1 ]; then
   # 1b) The engineer + ai layers depend on superpowers@superpowers-marketplace, a
   #     cross-marketplace dependency that only resolves once that marketplace exists.
   if [ "$NEEDS_SUPERPOWERS" = 1 ]; then
-    if claude plugin marketplace list 2>/dev/null | grep -qF "superpowers-marketplace"; then
+    if grep -qF "superpowers-marketplace" <<<"$MARKETPLACES"; then
       echo "  = marketplace superpowers-marketplace already registered"
     else
       claude plugin marketplace add obra/superpowers-marketplace && ok "registered marketplace: obra/superpowers-marketplace" || { fail "superpowers marketplace add failed (rstaff-engineer / rstaff-ai depend on it)"; manual_steps; exit 1; }
+    fi
+  fi
+
+  # 1c) The engineer layer depends on pstack@cursor-plugins, the same kind of
+  #     cross-marketplace dependency.
+  if [ "$NEEDS_PSTACK" = 1 ]; then
+    if grep -qF "cursor-plugins" <<<"$MARKETPLACES"; then
+      echo "  = marketplace cursor-plugins already registered"
+    else
+      claude plugin marketplace add cursor/plugins && ok "registered marketplace: cursor/plugins" || { fail "cursor-plugins marketplace add failed (rstaff-engineer depends on pstack)"; manual_steps; exit 1; }
     fi
   fi
 
@@ -174,27 +196,30 @@ if [ "$INSTALL" = 1 ]; then
     [ "$1" = "rstaff@$MARKETPLACE_NAME" ] && exit 1
     return 0
   }
+  apply_verdict() { # <plugin id>, installed and enabled
+    local id="$1" ACTION NOTE
+    ACTION="$(verdict_field "${id%@*}" action)"
+    NOTE="$(verdict_field "${id%@*}" note)"
+    case "$ACTION" in
+      update)
+        if claude plugin update "$id"; then
+          ok "updated $id — $NOTE (restart Claude Code to apply)"
+        else
+          fail "plugin update failed ($id) — $NOTE"; plugin_failed "$id"
+        fi ;;
+      # Same version, different content: no update is possible, so say so
+      # loudly. Silence here is what let five merged PRs sit uninstalled.
+      bump) warn "stale install ($id) — $NOTE" ;;
+      *)    echo "  = plugin $id already installed + enabled${NOTE:+ ($NOTE)}" ;;
+    esac
+  }
   for id in $PLUGIN_IDS; do
-    name="${id%@*}"
     STATE="$(plugin_state "$id")"
     case "$STATE" in
-      enabled)
-        ACTION="$(verdict_field "$name" action)"
-        NOTE="$(verdict_field "$name" note)"
-        case "$ACTION" in
-          update)
-            if claude plugin update "$id"; then
-              ok "updated $id — $NOTE (restart Claude Code to apply)"
-            else
-              fail "plugin update failed ($id) — $NOTE"; plugin_failed "$id"
-            fi ;;
-          # Same version, different content: no update is possible, so say so
-          # loudly. Silence here is what let five merged PRs sit uninstalled.
-          bump) warn "stale install ($id) — $NOTE" ;;
-          *)    echo "  = plugin $id already installed + enabled${NOTE:+ ($NOTE)}" ;;
-        esac ;;
+      enabled) apply_verdict "$id" ;;
+      # Enabling does not update: a stale disabled copy would come back stale.
       disabled)
-        if claude plugin enable "$id"; then ok "re-enabled $id (was disabled)"; else fail "plugin enable failed ($id)"; plugin_failed "$id"; fi ;;
+        if claude plugin enable "$id"; then ok "re-enabled $id (was disabled)"; apply_verdict "$id"; else fail "plugin enable failed ($id)"; plugin_failed "$id"; fi ;;
       *)
         if claude plugin install "$id" --scope user; then ok "installed plugin $id (user scope)"; else fail "plugin install failed ($id)"; plugin_failed "$id"; fi ;;
     esac
@@ -227,8 +252,14 @@ if [ "$INSTALL" = 1 ]; then
   set_home_profile
 
   # 4) Runtime working dirs (gitignored volatile state) + profiles/.
-  mkdir -p "$ROOT/var/sessions" "$ROOT/var/dispatch" "$ROOT/var/experiments" "$ROOT/profiles"
-  ok "working dirs present (var/sessions, var/dispatch, var/experiments, profiles)"
+  mkdir -p "$ROOT/var/sessions" "$ROOT/var/experiments" "$ROOT/profiles"
+  ok "working dirs present (var/sessions, var/experiments, profiles)"
+
+  # 5) A managed policy can block every plugin hook. Only the human edits the hooks in
+  #    settings.json, so print what to add.
+  if ! BRIDGE="$(node "$ROOT/plugins/rstaff/scripts/hook-bridge.js" check 2>&1)"; then
+    warn "$BRIDGE"
+  fi
 
   echo
   [ "$ERR" = 0 ] || { echo "Activation INCOMPLETE — see the ✗ line(s) above." >&2; exit 1; }
