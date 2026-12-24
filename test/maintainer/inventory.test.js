@@ -18,7 +18,7 @@ const CORE_ALLOWED = new Set([
   ...['health', 'setup', 'prune'].map(n => `commands/${n}.md`),
   'rules/security.md',
   'templates/Makefile.sample', 'templates/profile.sample.md',
-  'hooks/secret-patterns.js', 'recipes.md', 'route-corpus.tsv',
+  'hooks/secret-patterns.js', 'recipes.md', 'route-corpus.tsv', 'scripts/source-root.js',
 ]);
 
 function walk(dir) {

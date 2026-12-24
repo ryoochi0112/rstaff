@@ -283,16 +283,17 @@ if (!STATIC) {
   //     running the hooks from whenever it was last installed. Two failure modes
   //     — versions differ (fixable with `claude plugin update`), or versions
   //     agree while plugin/ has moved (needs a release bump; nothing else can
-  //     pick it up). Only meaningful from the control repo, which owns plugin/.
-  const installCheck = path.join(HOME, 'maintainer', 'lib-install.js');
+  //     pick it up). Only meaningful with a source checkout, which owns plugin/.
+  const SOURCE = require('./source-root.js').sourceRoot(HOME);
+  const installCheck = path.join(SOURCE, 'maintainer', 'lib-install.js');
   if (exists(installCheck)) {
-    const v = require(installCheck).checkInstall(HOME);
+    const v = require(installCheck).checkInstall(SOURCE);
     add('installed copy current', v.status, v.note);
 
     // 7d. replay the source corpus through the INSTALLED hooks. A FAIL means the
     //      running guards are stale even when the working-tree tests pass (E14/E17).
-    const selfTest = path.join(HOME, 'maintainer', 'lib-guard-selftest.js');
-    const corpus = path.join(HOME, 'maintainer', 'lib-guard-payloads.js');
+    const selfTest = path.join(SOURCE, 'maintainer', 'lib-guard-selftest.js');
+    const corpus = path.join(SOURCE, 'maintainer', 'lib-guard-payloads.js');
     if (exists(selfTest) && exists(corpus)) {
       try {
         const installed = require(installCheck).readInstalled(os.homedir());
@@ -305,11 +306,11 @@ if (!STATIC) {
       } catch (error) {
         const code = error && error.code ? error.code : 'unknown';
         add('guard self-test (installed copy)', 'INFO',
-          `guard payload corpus unavailable at ${corpus} (HOME=${HOME}, code=${code}) — run install/install-apply.sh --install from a 0.8.13+ checkout`);
+          `guard payload corpus unavailable at ${corpus} (source=${SOURCE}, code=${code}) — run install/install-apply.sh --install from a 0.8.13+ checkout`);
       }
     } else {
       add('guard self-test (installed copy)', 'INFO',
-        `maintainer guard tooling unavailable (self-test=${selfTest}, corpus=${corpus}, HOME=${HOME}) — skipped; run install/install-apply.sh --install from a 0.8.13+ checkout`);
+        `maintainer guard tooling unavailable (self-test=${selfTest}, corpus=${corpus}, source=${SOURCE}) — skipped; run install/install-apply.sh --install from a 0.8.13+ checkout`);
     }
   } else {
     add('maintainer install checks', 'INFO', 'maintainer install/guard tooling absent — skipped');

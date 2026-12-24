@@ -168,12 +168,12 @@ function openReleasePr(home) {
 
 // The PRs merged since the release before the last one that CHANGELOG.md does not
 // list yet. A release is a first-parent commit on origin/main that changed
-// rstaff.json's version. Starting one release back catches a PR the last draft
+// the core plugin's version. Starting one release back catches a PR the last draft
 // missed, such as one merged while the release PR was open; the CHANGELOG check
 // drops the rest. With one release, the section starts where its branch left main.
 // A release commit itself is not listed (a bump that rode inside a PR shipped it).
 function mergesSinceRelease(home, changelog) {
-  const releases = git(home, 'log', '--first-parent', '-2', '--format=%H', '-G"version"', 'origin/main', '--', 'rstaff.json')
+  const releases = git(home, 'log', '--first-parent', '-2', '--format=%H', '-G"version"', 'origin/main', '--', 'plugins/rstaff/.claude-plugin/plugin.json')
     .split('\n').filter(Boolean);
   const anchor = releases[releases.length - 1];
   let range = 'origin/main';
