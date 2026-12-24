@@ -1,6 +1,6 @@
 ---
 name: experiment-design
-description: Load when turning a proposed agent/model/prompt/tool change into an attributable comparison and decision rule — writing a `/rstaff-ai:experiment` pre-registration, deciding whether a "try the new prompt" ask has a falsifiable hypothesis and a control, choosing a primary estimand/threshold, or classifying a result as ACCEPT/REJECT/INCONCLUSIVE/INVALID-HARNESS. Do not load it to pick cases, splits, or graders (use rstaff-ai:agent-evaluation), to prove a grader or judge actually works (use rstaff-ai:harness-validation), or to review ordinary code changes (use /rstaff:review).
+description: Load when turning a proposed agent/model/prompt/tool change into an attributable comparison and decision rule — writing a `/rstaff-ai:experiment` pre-registration, deciding whether a "try the new prompt" ask has a falsifiable hypothesis and a control, choosing a primary estimand/threshold, or classifying a result as ACCEPT/REJECT/INCONCLUSIVE/INVALID-HARNESS. Do not load it to pick cases, splits, or graders (use rstaff-ai:agent-evaluation), to prove a grader or judge actually works (use rstaff-ai:harness-validation), or to review ordinary code changes (use /rstaff-engineer:review).
 ---
 
 # Experiment design — pre-registration, not "run it and see"

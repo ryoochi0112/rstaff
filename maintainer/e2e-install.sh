@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Online end-to-end install check (AC6'): core alone, then a layer plugin with its
-# superpowers dependency. Needs network and the claude CLI. NOT part of make verify.
+# superpowers (and, for engineer, pstack) dependency. Needs network and the claude CLI. NOT part of make verify.
 # Runs entirely in a temp HOME / CLAUDE_CONFIG_DIR; never touches the real ~/.claude.
 set -euo pipefail
 
@@ -46,24 +46,24 @@ if [ "$role" = pm ]; then
   echo "== step P1: core + PM =="
   out=$(claude plugin marketplace add "$root" 2>&1) || { echo "$out" >&2; fail "P1 marketplace add" "could not add $root"; }
   echo "$out"
-  if echo "$out" | grep -qi "failed to load"; then fail "P1 load" "marketplace output reports 'failed to load'"; fi
+  if grep -qi "failed to load" <<<"$out"; then fail "P1 load" "marketplace output reports 'failed to load'"; fi
   for p in rstaff rstaff-pm; do
     out=$(claude plugin install "$p@rstaff" 2>&1) || { echo "$out" >&2; fail "P1 install $p" "install failed"; }
     echo "$out"
-    if echo "$out" | grep -qi "failed to load"; then fail "P2 load" "install output reports 'failed to load'"; fi
+    if grep -qi "failed to load" <<<"$out"; then fail "P2 load" "install output reports 'failed to load'"; fi
   done
 
   echo "== step P2: only core + PM enabled =="
   listP=$(list_installed)
   echo "$listP"
   for p in rstaff rstaff-pm; do
-    echo "$listP" | grep -q "^$p enabled " || fail "P2 enabled" "$p is not listed as enabled"
+    grep -q "^$p enabled " <<<"$listP" || fail "P2 enabled" "$p is not listed as enabled"
   done
   for p in superpowers rstaff-engineer rstaff-backlog; do
-    if echo "$listP" | grep -q "^$p "; then fail "P2 absent" "$p is installed for PM"; fi
+    if grep -q "^$p " <<<"$listP"; then fail "P2 absent" "$p is installed for PM"; fi
   done
   out=$(claude plugin list 2>&1) || { echo "$out" >&2; fail "P2 list" "plugin list failed"; }
-  if echo "$out" | grep -qi "failed to load"; then fail "P2 load" "plugin list reports 'failed to load'"; fi
+  if grep -qi "failed to load" <<<"$out"; then fail "P2 load" "plugin list reports 'failed to load'"; fi
 
   echo "== step P3: PM setup from installed core =="
   core=$(node - <<'NODE'
@@ -84,63 +84,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const [output, home] = process.argv.slice(2);
 assert.equal(JSON.parse(fs.readFileSync(output, 'utf8')).mode, 'pm', 'P3: setup mode must be pm');
-assert.equal(fs.readFileSync(path.join(home, 'backlog/acme.md'), 'utf8'), '# Backlog — acme\n');
+assert.equal(fs.readFileSync(path.join(home, 'var/store/backlog/acme.md'), 'utf8'), '# Backlog — acme\n');
 assert.deepEqual(fs.readdirSync(path.join(home, 'profiles')).filter(p => p.endsWith('.md')), [],
   'P3: PM setup must not create profiles');
 NODE
 
-  echo "== step P4: invalid backlog blocks until recorded verify is green =="
-  export RSTAFF_HOME="$tmp/rstaff-home"
-  cd "$RSTAFF_HOME"
-  node - "$core" <<'NODE'
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const core = process.argv[2];
-const home = process.env.RSTAFF_HOME;
-const env = { ...process.env };
-delete env.RSTAFF_GATE;
-const event = { cwd: home, session_id: 'e2e-pm' };
-function hook(file, args, input) {
-  const result = spawnSync(process.execPath, [path.join(core, 'hooks', file), ...args],
-    { cwd: home, env, input: JSON.stringify(input), encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim() ? JSON.parse(result.stdout) : {};
-}
-hook('completion-gate.js', ['baseline'], event);
-const backlog = path.join(home, 'backlog/acme.md');
-fs.appendFileSync(backlog, '\n## PRODUCT-001: Test a product idea\n'
-  + '- status: open\n- pri: P1\n- route: plan\n- deps: -\n- source: interview\n'
-  + '- filed: 2026-10-06\n- falsifier: -\n'
-  + '- cheapest-test: Observe 5 users attempting the task.\n- links: -\n- context: A testable idea.\n');
-const stop = hook('completion-gate.js', ['stop'], event);
-assert.equal(stop.decision, 'block', 'P4: invalid backlog must block Stop');
-const command = stop.reason.match(/`([^`]+)`/)?.[1];
-assert.equal(command, require(path.join(core, 'scripts/lib-gate.js')).resolveVerify(home, home),
-  'P4: Stop must name the resolved verify command');
-assert.equal(typeof command, 'string', 'P4: Stop must include a backticked command');
-function verify() {
-  const recorded = hook('verify-recorder.js', [],
-    { ...event, tool_name: 'Bash', tool_input: { command } });
-  const rewritten = recorded.hookSpecificOutput?.updatedInput?.command;
-  assert.equal(typeof rewritten, 'string', 'P4: Bash recorder must return a command');
-  assert.notEqual(rewritten, command, 'P4: Bash recorder must wrap verify');
-  const result = spawnSync('bash', ['-c', rewritten], { cwd: home, env, encoding: 'utf8' });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null, 'P4: verify must exit normally');
-  return result;
-}
-const red = verify();
-assert.notEqual(red.status, 0, 'P4: invalid backlog verify must exit non-zero');
-assert.match(red.stdout + red.stderr, /PRODUCT-001: interview source requires falsifier/);
-fs.writeFileSync(backlog, fs.readFileSync(backlog, 'utf8')
-  .replace('- falsifier: -', '- falsifier: Fewer than 3 of 5 users finish the task.'));
-const green = verify();
-assert.equal(green.status, 0, green.stdout + green.stderr);
-assert.notEqual(hook('completion-gate.js', ['stop'], event).decision, 'block',
-  'P4: fixed backlog with recorded green must allow Stop');
-NODE
   echo "e2e-install OK (pm)"
   exit 0
 fi
@@ -150,16 +98,16 @@ if [ "$role" = ds ]; then
   echo "== step S1: core + DS =="
   out=$(claude plugin marketplace add "$root" 2>&1) || { echo "$out" >&2; fail "S1 marketplace add" "could not add $root"; }
   echo "$out"
-  if echo "$out" | grep -qi "failed to load"; then fail "S1 load" "marketplace output reports 'failed to load'"; fi
+  if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "marketplace output reports 'failed to load'"; fi
   for p in rstaff rstaff-ds; do
     out=$(claude plugin install "$p@rstaff" 2>&1) || { echo "$out" >&2; fail "S1 install $p" "install failed"; }
     echo "$out"
-    if echo "$out" | grep -qi "failed to load"; then fail "S1 load" "install output reports 'failed to load'"; fi
+    if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "install output reports 'failed to load'"; fi
   done
   listS=$(list_installed)
   echo "$listS"
   for p in rstaff rstaff-ds; do
-    echo "$listS" | grep -q "^$p enabled " || fail "S1 enabled" "$p is not listed as enabled"
+    grep -q "^$p enabled " <<<"$listS" || fail "S1 enabled" "$p is not listed as enabled"
   done
 
   echo "== step S2: notebook toolchain present =="
@@ -206,20 +154,19 @@ if [ "$role" = ai ]; then
   for marketplace in "$root" obra/superpowers-marketplace; do
     out=$(claude plugin marketplace add "$marketplace" 2>&1) || { echo "$out" >&2; fail "S1 marketplace add" "could not add $marketplace"; }
     echo "$out"
-    if echo "$out" | grep -qi "failed to load"; then fail "S1 load" "marketplace output reports 'failed to load'"; fi
+    if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "marketplace output reports 'failed to load'"; fi
   done
   for p in rstaff rstaff-ai; do
     out=$(claude plugin install "$p@rstaff" 2>&1) || { echo "$out" >&2; fail "S1 install $p" "install failed"; }
     echo "$out"
-    if echo "$out" | grep -qi "failed to load"; then fail "S1 load" "install output reports 'failed to load'"; fi
+    if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "install output reports 'failed to load'"; fi
   done
   listS=$(list_installed)
   echo "$listS"
   for p in rstaff rstaff-ai; do
-    echo "$listS" | grep -q "^$p enabled " || fail "S1 enabled" "$p is not listed as enabled"
+    grep -q "^$p enabled " <<<"$listS" || fail "S1 enabled" "$p is not listed as enabled"
   done
-  echo "$listS" | grep -q '^superpowers ' || fail "S1 dependency" "superpowers did not arrive as a dependency"
-  if echo "$listS" | grep -q '^rstaff-ai-datadog '; then fail "S1 add-on absent" "rstaff-ai-datadog is installed without an explicit request"; fi
+  grep -q '^superpowers ' <<<"$listS" || fail "S1 dependency" "superpowers did not arrive as a dependency"
 
   echo "== step S2: setup declares label-exact-match =="
   repo="$tmp/label-task"
@@ -287,24 +234,25 @@ fi
 if [ "$role" = engineer ]; then
   cd "$tmp/home"
   echo "== step S1: core + engineer =="
-  for marketplace in "$root" obra/superpowers-marketplace; do
+  for marketplace in "$root" obra/superpowers-marketplace cursor/plugins; do
     out=$(claude plugin marketplace add "$marketplace" 2>&1) || { echo "$out" >&2; fail "S1 marketplace add" "could not add $marketplace"; }
     echo "$out"
-    if echo "$out" | grep -qi "failed to load"; then fail "S1 load" "marketplace output reports 'failed to load'"; fi
+    if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "marketplace output reports 'failed to load'"; fi
   done
   for p in rstaff rstaff-engineer; do
     out=$(claude plugin install "$p@rstaff" 2>&1) || { echo "$out" >&2; fail "S1 install $p" "install failed"; }
     echo "$out"
-    if echo "$out" | grep -qi "failed to load"; then fail "S1 load" "install output reports 'failed to load'"; fi
+    if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "install output reports 'failed to load'"; fi
   done
   listS=$(list_installed) || fail "S1 list" "cannot read installed plugins"
   echo "$listS"
   for p in rstaff rstaff-engineer rstaff-pm; do
-    echo "$listS" | grep -q "^$p enabled " || fail "S1 enabled" "$p is not listed as enabled"
+    grep -q "^$p enabled " <<<"$listS" || fail "S1 enabled" "$p is not listed as enabled"
   done
-  echo "$listS" | grep -q '^superpowers ' || fail "S1 dependency" "superpowers did not arrive as a dependency"
+  grep -q '^superpowers ' <<<"$listS" || fail "S1 dependency" "superpowers did not arrive as a dependency"
+  grep -q '^pstack ' <<<"$listS" || fail "S1 dependency" "pstack did not arrive as a dependency"
   out=$(claude plugin list 2>&1) || { echo "$out" >&2; fail "S1 list" "plugin list failed"; }
-  if echo "$out" | grep -qi "failed to load"; then fail "S1 load" "plugin list reports 'failed to load'"; fi
+  if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "plugin list reports 'failed to load'"; fi
 
   echo "== step S2: installed superpowers skills resolve =="
   core=$(node - 2> "$tmp/skills-error.txt" <<'NODE'
@@ -370,7 +318,6 @@ NODE
   make verify > "$tmp/verify-red.txt" 2>&1 || rc=$?
   cat "$tmp/verify-red.txt"
   [ "$rc" -ne 0 ] || fail "S4 red" "make verify must fail on the shipped sample"
-  cp slugify.js "$tmp/slugify-shipped.js" || fail "S4 save" "cannot save shipped source"
   cat > slugify.js <<'JS' || fail "S4 fix" "cannot write fixed source"
 'use strict';
 
@@ -381,55 +328,7 @@ function slugify(text) {
 module.exports = { slugify };
 JS
   make verify || fail "S4 green" "make verify must pass after the fix"
-  cp slugify.js "$tmp/slugify-fixed.js" || fail "S4 save" "cannot save fixed source"
 
-  echo "== step S5: installed completion gate blocks, then allows recorded green =="
-  export RSTAFF_HOME="$tmp/rstaff-home"
-  stub="$tmp/stub-bin"
-  mkdir -p "$stub" || fail "S5 stub" "cannot create stub directory"
-  export RSTAFF_E2E_CALL_LOG="$tmp/claude-calls.log"
-  : > "$RSTAFF_E2E_CALL_LOG" || fail "S5 stub" "cannot initialize call log"
-  cat > "$stub/claude" <<'SH' || fail "S5 stub" "cannot write claude stub"
-#!/bin/sh
-printf '%s\n' "$*" >> "$RSTAFF_E2E_CALL_LOG"
-exit 1
-SH
-  chmod +x "$stub/claude" || fail "S5 stub" "cannot enable claude stub"
-  export PATH="$stub:$PATH"
-  cp "$tmp/slugify-shipped.js" slugify.js || fail "S5 baseline" "cannot restore committed source"
-  node - "$core" "$repo" "$tmp/slugify-fixed.js" <<'NODE' || fail "S5 gate" "installed gate must block before recorded verify and allow silently afterwards"
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const [core, repo, fixed] = process.argv.slice(2);
-const sid = 'e2e-engineer';
-const env = { ...process.env };
-delete env.RSTAFF_GATE;
-function hook(mode) {
-  const result = spawnSync(process.execPath, [path.join(core, 'hooks/completion-gate.js'), mode], {
-    cwd: process.env.RSTAFF_HOME, env, encoding: 'utf8', timeout: 10000,
-    input: JSON.stringify({ session_id: sid, cwd: repo }),
-  });
-  assert.ifError(result.error);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stderr, '');
-  return result.stdout;
-}
-assert.equal(hook('baseline'), '', 'S5: baseline must be silent');
-fs.copyFileSync(fixed, path.join(repo, 'slugify.js'));
-const stop = JSON.parse(hook('stop'));
-assert.equal(stop.decision, 'block', 'S5: unverified edit must block Stop');
-assert.match(stop.reason, /no green `make verify` matches it/);
-const green = spawnSync(process.execPath, [path.join(core, 'scripts/verify-run.js'), sid, 'make verify'], {
-  cwd: repo, env, encoding: 'utf8', timeout: 30000,
-});
-assert.ifError(green.error);
-process.stdout.write(green.stdout);
-assert.equal(green.status, 0, green.stdout + green.stderr);
-assert.equal(hook('stop'), '', 'S5: recorded green must allow Stop silently');
-NODE
-  [ ! -s "$RSTAFF_E2E_CALL_LOG" ] || fail "S5 no model calls" "completion gate or verify called claude"
   echo "e2e-install OK (engineer)"
   exit 0
 fi
@@ -439,23 +338,26 @@ claude plugin marketplace add "$root" || fail "A1 marketplace add (repo)" "could
 claude plugin install rstaff@rstaff || fail "A2 install rstaff@rstaff" "install failed"
 listA=$(list_installed)
 echo "$listA"
-echo "$listA" | grep -q '^rstaff enabled ' || fail "A3 core enabled" "rstaff is not listed as enabled"
+grep -q '^rstaff enabled ' <<<"$listA" || fail "A3 core enabled" "rstaff is not listed as enabled"
 for layer in rstaff-engineer rstaff-ai rstaff-delegation rstaff-backlog rstaff-usage rstaff-pm; do
-  if echo "$listA" | grep -q "^$layer "; then fail "A4 core alone" "layer plugin $layer is installed after installing core only"; fi
+  if grep -q "^$layer " <<<"$listA"; then fail "A4 core alone" "layer plugin $layer is installed after installing core only"; fi
 done
-if echo "$listA" | grep -q '^superpowers '; then fail "A5 core alone" "superpowers present; core must not need it"; fi
+if grep -q '^superpowers ' <<<"$listA"; then fail "A5 core alone" "superpowers present; core must not need it"; fi
 
-echo "== step B: rstaff-engineer pulls superpowers =="
+echo "== step B: rstaff-engineer pulls superpowers and pstack =="
 claude plugin marketplace add obra/superpowers-marketplace || fail "B1 marketplace add (superpowers)" "could not add obra/superpowers-marketplace"
+claude plugin marketplace add cursor/plugins || fail "B1 marketplace add (pstack)" "could not add cursor/plugins"
 out=$(claude plugin install rstaff-engineer@rstaff 2>&1) || { echo "$out" >&2; fail "B2 install rstaff-engineer@rstaff" "install failed"; }
 echo "$out"
-if echo "$out" | grep -qi "failed to load"; then fail "B3 load" "install output reports 'failed to load'"; fi
+if grep -qi "failed to load" <<<"$out"; then fail "B3 load" "install output reports 'failed to load'"; fi
 listB=$(list_installed)
 echo "$listB"
-echo "$listB" | grep -q '^superpowers ' || fail "B4 dependency" "superpowers did not arrive as a dependency"
-echo "$listB" | grep -q '^rstaff-engineer enabled ' || fail "B5 engineer enabled" "rstaff-engineer is not listed as enabled"
-echo "$listB" | grep -q '^rstaff-pm enabled ' || fail "B5 PM dependency" "rstaff-pm did not arrive as an engineer dependency"
-if claude plugin list 2>&1 | grep -qi "failed to load"; then fail "B6 load" "plugin list reports 'failed to load'"; fi
+grep -q '^superpowers ' <<<"$listB" || fail "B4 dependency" "superpowers did not arrive as a dependency"
+grep -q '^pstack ' <<<"$listB" || fail "B4 dependency" "pstack did not arrive as a dependency"
+grep -q '^rstaff-engineer enabled ' <<<"$listB" || fail "B5 engineer enabled" "rstaff-engineer is not listed as enabled"
+grep -q '^rstaff-pm enabled ' <<<"$listB" || fail "B5 PM dependency" "rstaff-pm did not arrive as an engineer dependency"
+plugin_list=$(claude plugin list 2>&1) || true
+if grep -qi "failed to load" <<<"$plugin_list"; then fail "B6 load" "plugin list reports 'failed to load'"; fi
 
 # Steps C/D run install-apply.sh --install end to end, each in its own fresh
 # HOME + CLAUDE_CONFIG_DIR. A stub gemini on PATH stops the installer from running
@@ -469,26 +371,27 @@ fresh_env() {
   export HOME="$tmp/home-$1" USERPROFILE="$tmp/home-$1" CLAUDE_CONFIG_DIR="$tmp/claude-config-$1"
 }
 
-echo "== step C: install-apply.sh --install installs defaults without the add-on =="
+echo "== step C: install-apply.sh --install installs the default plugins =="
 fresh_env C
 outC=$(PATH="$stub:$PATH" bash "$root/install/install-apply.sh" --install 2>&1) || { echo "$outC" >&2; fail "C1 install-apply --install" "installer exited non-zero"; }
 listC=$(list_installed)
 echo "$listC"
-if echo "$listC" | grep -q '^rstaff-ai-datadog '; then fail "C2 add-on absent" "rstaff-ai-datadog is installed without an explicit request"; fi
-for p in rstaff rstaff-engineer rstaff-ai rstaff-delegation rstaff-backlog rstaff-usage rstaff-pm; do
-  echo "$listC" | grep -q "^$p enabled " || fail "C2 seven enabled" "$p is not listed as enabled after --install"
+for p in rstaff rstaff-pm rstaff-ds rstaff-engineer rstaff-ai rstaff-delegation rstaff-backlog rstaff-usage; do
+  grep -q "^$p enabled " <<<"$listC" || fail "C2 all enabled" "$p is not listed as enabled after --install"
 done
-echo "$listC" | grep -q '^superpowers ' || fail "C3 dependency" "superpowers did not arrive as a dependency"
-if claude plugin list 2>&1 | grep -qi "failed to load"; then fail "C4 load" "plugin list reports 'failed to load'"; fi
+grep -q '^superpowers ' <<<"$listC" || fail "C3 dependency" "superpowers did not arrive as a dependency"
+grep -q '^pstack ' <<<"$listC" || fail "C3 dependency" "pstack did not arrive as a dependency"
+plugin_list=$(claude plugin list 2>&1) || true
+if grep -qi "failed to load" <<<"$plugin_list"; then fail "C4 load" "plugin list reports 'failed to load'"; fi
 
 echo "== step D: install-apply.sh --install --core-only installs core only =="
 fresh_env D
 outD=$(PATH="$stub:$PATH" bash "$root/install/install-apply.sh" --install --core-only 2>&1) || { echo "$outD" >&2; fail "D1 install-apply --install --core-only" "installer exited non-zero"; }
 listD=$(list_installed)
 echo "$listD"
-echo "$listD" | grep -q '^rstaff enabled ' || fail "D2 core enabled" "rstaff is not listed as enabled"
-nD=$(echo "$listD" | grep -c '^rstaff')
+grep -q '^rstaff enabled ' <<<"$listD" || fail "D2 core enabled" "rstaff is not listed as enabled"
+nD=$(grep -c '^rstaff' <<<"$listD")
 [ "$nD" = 1 ] || fail "D3 exactly one" "expected exactly one rstaff* entry, found $nD"
-if echo "$listD" | grep -q '^superpowers '; then fail "D4 core only" "superpowers present; core must not need it"; fi
+if grep -q '^superpowers ' <<<"$listD"; then fail "D4 core only" "superpowers present; core must not need it"; fi
 
 echo "e2e-install OK"

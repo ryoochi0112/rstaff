@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "staffing-trigger-04",
+  "tags": [
+    "staffing",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Idea: let customers export their dashboards as PDF. No plan yet. Turn this into tickets and get each one started.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "staffing"
+    }
+  ]
+}

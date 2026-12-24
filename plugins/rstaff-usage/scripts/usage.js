@@ -218,8 +218,11 @@ function summarizeVerdicts(records) {
   return [...groups.values()].sort((a, b) => b.verdicts - a.verdicts || a.writer.localeCompare(b.writer));
 }
 
+// Bump when the shape of summarize() groups changes, so older caches are recomputed.
+const SUMMARY_SCHEMA_VERSION = 1;
+
 function fingerprint(file, nowMs, days) {
-  const parts = [`day:${Math.floor(nowMs / 864e5)}`, `days:${days}`];
+  const parts = [`day:${Math.floor(nowMs / 864e5)}`, `days:${days}`, `schema:${SUMMARY_SCHEMA_VERSION}`];
   for (const candidate of listLogFiles(file)) {
     try {
       const s = fs.statSync(candidate);

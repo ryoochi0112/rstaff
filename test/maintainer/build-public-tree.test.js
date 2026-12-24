@@ -264,7 +264,7 @@ test('identity gate rejects either a foreign author or a foreign committer', t =
 });
 
 test('operator gate rejects every prohibited path even when explicitly allowlisted', t => {
-  for (const relative of ['backlog/x', 'profiles/x', 'specs/x', 'var/x', 'rstaff.json',
+  for (const relative of ['backlog/x', 'roadmaps/x', 'profiles/x', 'specs/x', 'var/x', 'rstaff.json',
     'HANDOFF.md', 'LEARNINGS.md', 'docs/research/x', '.claude/x']) {
     const f = fixture(t);
     write(f.src, relative, 'Planted operator state\n');
@@ -358,7 +358,7 @@ test('v1 allowlist matches the contracted public prefixes and denies', () => {
     .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
   assert.deepEqual(entries, ['.claude-plugin/', '.github/', '.gitignore', 'AGENTS.md', 'CHANGELOG.md',
     'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'LICENSE', 'Makefile', 'README.md',
-    'SECURITY.md', 'THIRD_PARTY.md', 'bin/', 'docs/', 'install/', 'integrations/codex/', 'maintainer/',
+    'SECURITY.md', 'THIRD_PARTY.md', 'docs/', 'install/', 'maintainer/',
     'plugins/', 'test/', '!docs/research/', '!maintainer/public-overlay/']);
 });
 

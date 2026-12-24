@@ -16,7 +16,7 @@ const rows = new Map(corpora.flat().map((row) => [row.id, row]));
 function withMutant(name, targetFile, replacements, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-guard-mutant-'));
   try {
-    fs.copyFileSync(path.join(HOOKS, 'lib.js'), path.join(dir, 'lib.js'));
+    for (const lib of ['lib.js', 'secret-patterns.js']) fs.copyFileSync(path.join(HOOKS, lib), path.join(dir, lib));
     const sourcePath = targetFile === 'hooks.json'
       ? path.join(HOOKS, 'hooks.json') : path.join(HOOKS, targetFile);
     const original = fs.readFileSync(sourcePath, 'utf8');
@@ -130,18 +130,27 @@ const mutations = [
     to: 'const GIT_PUSH_RE = /\\bgit\\s+push\\b/;',
     reds: ['A59', 'A60', 'A61'] },
   { name: 'M29 let a global option value swallow the push verb again', target: 'guard-bash.js',
-    from: 'const GIT_GLOBAL_OPT = String.raw`\\s+-\\S+(?:\\s+(?!push\\b)[^-\\s]\\S*)?`;',
-    to: 'const GIT_GLOBAL_OPT = String.raw`\\s+-\\S+(?:\\s+[^-\\s]\\S*)?`;',
+    from: 'const GIT_GLOBAL_OPT = String.raw`\\s+-\\S+(?:\\s+(?!push\\b)(?:"(?:\\\\.|[^"\\\\])*"|\'[^\']*\'|[^-\\s]\\S*))?`;',
+    to: 'const GIT_GLOBAL_OPT = String.raw`\\s+-\\S+(?:\\s+(?:"(?:\\\\.|[^"\\\\])*"|\'[^\']*\'|[^-\\s]\\S*))?`;',
     reds: ['A63'] },
   { name: 'M30 drop the global-option overflow rule', target: 'guard-bash.js',
-    from: '{ re: GIT_OPTION_OVERFLOW_RE,', to: '{ re: /(?!)/,',
+    from: '{ test: overflowBeforePush,', to: '{ test: () => false,',
     reds: ['A64'] },
   { name: 'M31 stop dequoting a quoted git command word', target: 'guard-bash.js',
-    from: "return text.replace(GIT_WORD_RE, '$1git');", to: 'return text;',
+    from: "return unwrapPushWord(text.replace(GIT_WORD_RE, '$1git'));", to: 'return text;',
     reds: ['A65', 'A66'] },
   { name: 'M32 scan the overflow rule on the raw command instead of the push-tier form', target: 'guard-bash.js',
     from: 'd.push || d.git', to: 'd.push',
     reds: ['A67', 'A68'] },
+  { name: 'M33 make the overflow push requirement whole-input again', target: 'guard-bash.js',
+    from: '/\\bpush\\b/.test(seg.slice(m.index + m[0].length))', to: '/\\bpush\\b/.test(input)',
+    reds: ['P49'] },
+  { name: 'M34 remove the overflow push requirement', target: 'guard-bash.js',
+    from: 'm !== null && /\\bpush\\b/.test(seg.slice(m.index + m[0].length))', to: 'm !== null',
+    reds: ['P49'] },
+  { name: 'M35 split overflow segments without regard to quotes', target: 'guard-bash.js',
+    from: "const masked = input.replace(QUOTED_SPAN_RE, (span) => span.replace(/[&|;]/g, ' '));", to: 'const masked = input;',
+    reds: ['A69'] },
   { name: 'M28 stop folding newlines inside quoted push arguments', target: 'guard-bash.js',
     from: '.map((input) => foldQuotedNewlines(joinContinuations(input)))', to: '.map((input) => joinContinuations(input))',
     reds: ['A62'] },

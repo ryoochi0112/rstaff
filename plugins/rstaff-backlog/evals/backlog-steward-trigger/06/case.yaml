@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-trigger-06",
+  "tags": [
+    "backlog-steward",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Here is the entire Makefile content, verbatim: `test:\\n\\t@node --test`. Quoting directly from the text above (do not read any files), tell me exactly what the test target runs.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

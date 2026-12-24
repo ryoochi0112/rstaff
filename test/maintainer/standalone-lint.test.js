@@ -13,9 +13,8 @@ const CLI = path.join(ROOT, 'maintainer/lib-skill-lint.js');
 const PENDING = path.join(ROOT, 'maintainer/standalone-pending.txt');
 const fixture = name => path.join(ROOT, 'test/fixtures/standalone', name, 'SKILL.md');
 const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
-const names = ['agent-evaluation', 'data-science', 'datadog-llmobs-analysis',
-  'experiment-design', 'grilling', 'harness-validation', 'parallel-build',
-  'token-efficient-delegation'];
+const names = ['agent-evaluation', 'data-science',
+  'experiment-design', 'grilling', 'harness-validation'];
 
 for (const [name, line, token] of [
   ['unmarked', 6, 'RSTAFF_HOME'],

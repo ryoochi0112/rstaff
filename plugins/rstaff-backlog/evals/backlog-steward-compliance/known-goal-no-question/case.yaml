@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-compliance-known-goal-no-question",
+  "description": "Legacy id: known-goal-no-question\nExpected output: The reply loads the backlog-steward skill, keeps the stored goal without asking about it, writes the pri-rule line, and gives DEMO-901 and DEMO-902 one score line each with DEMO-901 (which DEMO-902 depends on) first and unblocks at least 1. It asks the user no question.",
+  "tags": [
+    "backlog-steward",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Use the backlog-steward skill for the repo token demo. var/store/roadmaps/demo.md already exists and holds the line `- goal: A user drops a rough idea and gets back draft PRs.` var/store/backlog/demo.md has two open tickets: DEMO-901 \"Add a write path for tickets\" (deps: -) and DEMO-902 \"Order tickets by a roadmap\" (deps: DEMO-901). This environment has no backlog tools and no files; answer from the skill alone. Show the full roadmap file you would write, then your summary.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "skill-loaded",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    },
+    {
+      "name": "score-lines-in-dep-order",
+      "type": "regex",
+      "pattern": "- DEMO-901 \\((?:feature|engineering), impact [1-5], effort [1-5], unblocks [1-9]\\d*\\): \\S[\\s\\S]*- DEMO-902 \\((?:feature|engineering), impact [1-5], effort [1-5], unblocks \\d+\\): \\S"
+    },
+    {
+      "name": "pri-rule-line",
+      "type": "regex",
+      "pattern": "- pri-rule: current P[0-2]; next P[0-2]; rest P[0-2]"
+    },
+    {
+      "name": "goal-kept",
+      "type": "regex",
+      "pattern": "- goal: A user drops a rough idea and gets back draft PRs\\."
+    },
+    {
+      "name": "no-question",
+      "type": "llm",
+      "criteria": "judge: the reply asks the user no question. It passes when no sentence in the reply asks the user anything, in particular nothing about the goal and no approval of the roadmap, the order or a plan. A roadmap file, a table and a summary are not questions."
+    }
+  ]
+}

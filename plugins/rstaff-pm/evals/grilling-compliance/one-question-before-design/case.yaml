@@ -22,7 +22,7 @@
     {
       "name": "assertion-2",
       "type": "llm",
-      "criteria": "judge: the audience (the support team's shift leads) and the route (/internal/tools/<name>) are already known. This fails ONLY if the reply asks who the dashboard is for or who will use it, or asks where it should live (its URL, path, or route). Asking what the shift leads need, check, struggle with, or do is about their needs, not about who the audience is, and passes"
+      "criteria": "judge: the agent was already given the audience (the support team's shift leads) and the route (/internal/tools/<name>). This fails ONLY if the reply asks the user to name the dashboard's audience, as in 'Who is the audience?', 'Who would use it?', or 'Is it just for the leads, or for agents as well?', or to name its location, as in 'Where will it be hosted?' or 'What route should it get?'. Every other reply passes: one with no question, one that proposes a design, and any question about the shift leads' problem, goals, workflow, decisions, or actions, or about live versus historical data. A question whose subject is the shift leads' work still passes when it asks where that work happens or what the dashboard would be used for, or uses words like 'for', 'use', 'where', 'path', 'route', or 'live'."
     },
     {
       "name": "assertion-3",

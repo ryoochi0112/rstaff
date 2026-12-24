@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { isAvailable, CODEX_EFFORTS, codexHome, sharedCodexHome, ADAPTERS } = require('./delegate.js');
+const { isAvailable, CODEX_EFFORTS, codexHome, sharedCodexHome, ADAPTERS, GEMINI_DEFAULT_MODEL } = require('./delegate.js');
 
 const RISKS = new Set(['low', 'medium', 'high']);
 const CLASSES = new Set(['logic', 'security', 'docs', 'config']);
@@ -13,16 +13,17 @@ const reviewRequiredFor = (cls) => cls === 'logic' || cls === 'security';
 // off `class: docs`; it is never a reviewer.
 const BACKENDS = new Set(['claude', 'codex', 'gemini']);
 const REQUESTED_IMPLS = new Set(['auto', 'claude', 'codex', 'gemini']);
-const REQUESTED_REVIEWERS = new Set(['auto', 'claude', 'codex']);
+// The reviewer is always a fresh Claude context: delegate.js offers codex
+// `execute` only, so nothing could run a codex reviewer.
+const REQUESTED_REVIEWERS = new Set(['auto', 'claude']);
 // `default` is the model a per-task `- impl: codex` PIN carries: "whatever codex's own
 // config.toml names". A route can also carry Claude-side aliases (`sonnet`, `opus`,
 // and the pre-2026-09-30 `inherited` sentinel old ledgers still replay); those
 // simply aren't in codex's catalog, so pairSupport answers `unknown` for them
 // without needing a special case.
 const CODEX_CONFIG_DEFAULT = 'default';
-// One Codex tier per risk band, shared by the writer and reviewer tables so a
-// task is judged at the same reasoning tier it was written at. The band moves the
-// model AND the reasoning effort: the lowest band rides the cheapest `luna`
+// One Codex writer tier per risk band. The band moves the model AND the
+// reasoning effort: the lowest band rides the cheapest `luna`
 // thinking as hard as it will (`gpt-6-luna@max`), medium runs `gpt-6.1-sol@medium`,
 // and high buys more reasoning on the same model (`gpt-6.1-sol@xhigh`) rather
 // than paying for `gpt-6-astra`. Moved sol -> 6.1-sol on 2026-09-30 (released
@@ -40,6 +41,18 @@ const CODEX_TIER = {
   medium: { model: 'gpt-6.1-sol', effort: 'medium' },
   high: { model: 'gpt-6.1-sol', effort: 'xhigh' },
 };
+
+// The oldest codex-cli that accepts the CODEX_TIER pairs (see the smoke test above).
+const CODEX_MIN_VERSION = '0.159.0';
+
+// 'ok' | 'below' | 'unknown' ('unknown' = the text holds no version).
+function checkCodexFloor(versionText) {
+  const version = parseCodexVersion(versionText);
+  if (!version) return 'unknown';
+  const floor = parseCodexVersion(CODEX_MIN_VERSION);
+  const differing = ['major', 'minor', 'patch'].find(key => version[key] !== floor[key]);
+  return differing && version[differing] < floor[differing] ? 'below' : 'ok';
+}
 
 // The Claude side of the same ledger (2026-09-30). One alias per risk band, used
 // for a pinned Claude writer AND for the fresh Claude reviewer, so a high-risk
@@ -59,8 +72,8 @@ const CLAUDE_TIER = {
 // is `draft` only (read-only, --policy denies every write tool), so the route
 // names Gemini as the writer and feature-runner has the band's Claude implementer
 // apply the draft; the docs class already skips the per-task review gate and
-// verify still runs. Kept in step with delegate.js GEMINI_DEFAULT_MODEL.
-const GEMINI_DOCS_MODEL = 'gemini-3.8-flash';
+// verify still runs.
+const GEMINI_DOCS_MODEL = GEMINI_DEFAULT_MODEL;
 
 // Read the band's tier HERE rather than validating the table at module load. A
 // top-level throw would make route.js unloadable, and guard-bash.js loads it
@@ -274,6 +287,8 @@ function parseTask(ledger, taskId) {
 // `codexQuota.weeklyBrakePercent` plus the newest codex row in var/usage.jsonl that
 // carries a weekly (`secondary`) reading. Returns null (brake off) on anything
 // missing, invalid, stale, or thrown — telemetry must never fail routing.
+const NO_RESET_STALE_MS = 24 * 60 * 60 * 1000;
+
 function readQuotaBrake({ home, nowMs = Date.now() } = {}) {
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(home, 'rstaff.json'), 'utf8'));
@@ -289,12 +304,13 @@ function readQuotaBrake({ home, nowMs = Date.now() } = {}) {
       const sec = r.quota && r.quota.secondary;
       if (!sec || !Number.isFinite(sec.end)) continue;
       const ts = Date.parse(r.timestamp);
-      if (ts > latestTs) { latestTs = ts; latest = sec; }
+      if (ts >= latestTs) { latestTs = ts; latest = sec; }
     }
     if (!latest) return null;
     const resetsAt = Number.isFinite(latest.resetsAt) ? latest.resetsAt : null;
     if (resetsAt !== null && resetsAt * 1000 <= nowMs) return null;
     const percent = latest.end;
+    if (resetsAt === null && !(nowMs - latestTs <= NO_RESET_STALE_MS)) return null;
     return {
       tripped: percent >= threshold, percent, threshold, resetsAt,
       reason: `codex weekly quota ${percent}% >= ${threshold}% brake (rstaff.json codexQuota.weeklyBrakePercent)`,
@@ -317,17 +333,15 @@ function resolveRoute(opts) {
     throw new Error(`route: gemini drafts prose only — \`impl: gemini\` needs \`class: docs\` (got class "${cls}")`);
   }
   if (!REQUESTED_REVIEWERS.has(requestedReviewer)) {
-    throw new Error(`route: reviewer must be auto, claude, or codex (got "${requestedReviewer}")`);
+    throw new Error(`route: reviewer must be auto or claude (got "${requestedReviewer}")`);
   }
-  // Overrides skip the tier table, so they need the same guard it got above.
-  for (const [flag, effort] of [['--impl-effort', opts.implEffort], ['--review-effort', opts.reviewEffort]]) {
-    if (effort && !CODEX_EFFORTS.has(effort)) {
-      throw new Error(`route: ${flag} "${effort}" is not a codex reasoning effort (known: ${[...CODEX_EFFORTS].join(', ')})`);
-    }
+  // The override skips the tier table, so it needs the same guard the table gets.
+  if (opts.implEffort && !CODEX_EFFORTS.has(opts.implEffort)) {
+    throw new Error(`route: --impl-effort "${opts.implEffort}" is not a codex reasoning effort (known: ${[...CODEX_EFFORTS].join(', ')})`);
   }
 
   const codexAvailable = opts.codexAvailable === undefined ? isAvailable('codex') : !!opts.codexAvailable;
-  // Pure input (null/undefined = brake off). Only the `auto` codex picks below consult it.
+  // Pure input (null/undefined = brake off). Only the `auto` codex writer pick consults it.
   const brakeTripped = !!(opts.quotaBrake && opts.quotaBrake.tripped);
 
   // Writer axis. `auto` sends implementation to Codex at every risk band — the
@@ -368,32 +382,14 @@ function resolveRoute(opts) {
   }
   if (!BACKENDS.has(impl)) throw new Error(`route: unknown implementation backend "${impl}"`);
 
-  // Reviewer axis, resolved against the RESOLVED writer so the independence
-  // interlock below sees who actually writes.
-  let reviewer = requestedReviewer;
-  let reviewReason;
-  if (reviewer === 'auto') {
-    if (impl !== 'claude') {
-      reviewer = 'claude';
-      reviewReason = 'external writer requires an independent Claude reviewer';
-    } else if (risk === 'high') {
-      reviewer = 'claude';
-      reviewReason = 'high-risk task stays on the fresh Claude quality gate';
-    } else if (!codexAvailable) {
-      reviewer = 'claude';
-      reviewReason = 'automatic Codex review unavailable; recorded fallback to Claude';
-    } else if (brakeTripped) {
-      reviewer = 'claude';
-      reviewReason = `${opts.quotaBrake.reason}; recorded fallback to Claude`;
-    } else {
-      reviewer = 'codex';
-      reviewReason = `${risk}-risk Claude-authored task uses cross-provider review`;
-    }
-  } else if (reviewer === 'codex' && !codexAvailable) {
-    throw new Error('route: explicit Codex reviewer requested but `codex` is unavailable');
-  } else {
-    reviewReason = `explicit reviewer override: ${reviewer}`;
-  }
+  // Reviewer axis: always a fresh Claude context at the band's Claude tier, so a
+  // non-Claude writer never reviews its own diff.
+  const reviewer = 'claude';
+  const reviewerModel = CLAUDE_TIER[risk].model;
+  const reviewerEffort = null;
+  const reviewReason = requestedReviewer === 'claude' ? 'explicit reviewer override: claude'
+    : impl !== 'claude' ? 'external writer requires an independent Claude reviewer'
+      : 'Claude-authored task is reviewed in a fresh Claude context';
 
   // A Codex writer gets the risk band's tier unless a PER-TASK `- impl: codex`
   // pin asked for codex's own config default. PROVENANCE decides that, not the
@@ -421,13 +417,6 @@ function resolveRoute(opts) {
     writerEffort = opts.implEffort || tierFor(risk).effort;
   }
 
-  let reviewerModel = CLAUDE_TIER[risk].model;
-  let reviewerEffort = null;
-  if (reviewer === 'codex') {
-    reviewerModel = opts.reviewModel || tierFor(risk).model;
-    reviewerEffort = opts.reviewEffort || tierFor(risk).effort;
-  }
-
   // OVERRIDES ONLY, deliberately. `--impl-effort ultra` on a model that stops at
   // max would be persisted as the task's sticky route and die at spawn inside the
   // worker — and an override bypasses both the tier table and /health's check of
@@ -442,36 +431,19 @@ function resolveRoute(opts) {
   // failing it costs that one command.
   //
   // `unknown` never blocks either: a catalog rstaff can't read is not evidence.
-  // Per AXIS, not per call: `--impl-model` alone still produces a pair the tier
-  // walk never saw (override model + table effort), and an override on the writer
-  // must not drag the untouched reviewer axis into a catalog check.
-  if (opts.catalog) {
-    for (const [axis, rawModel, effort, overridden] of [
-      ['writer', writerModel, writerEffort, !!(opts.implModel || opts.implEffort)],
-      ['reviewer', reviewerModel, reviewerEffort, !!(opts.reviewModel || opts.reviewEffort)],
-    ]) {
-      if (!overridden || !effort) continue;
-      // A per-task `- impl: codex` pin resolves to the `default` sentinel and the
-      // runner then omits `-m`, so the effort lands on whatever config.toml
-      // names — the one remaining path by which a bad `--impl-effort` reached a
-      // worker. Resolve it when we can; when we can't, `unknown` and proceed.
-      const model = rawModel === CODEX_CONFIG_DEFAULT ? opts.codexDefaultModel : rawModel;
-      if (!model) continue;
-      const { status, levels } = pairSupport(opts.catalog, model, effort);
-      if (status === 'unsupported') {
-        const named = rawModel === CODEX_CONFIG_DEFAULT ? `${model} (codex's config.toml default)` : model;
-        throw new Error(`route: ${axis} model ${named} does not offer reasoning effort "${effort}" (offers ${levels.join('/')}) — codex would reject it at spawn`);
-      }
+  // `--impl-model` alone still produces a pair the tier walk never saw (override
+  // model + table effort), so either override triggers the check.
+  if (opts.catalog && (opts.implModel || opts.implEffort) && writerEffort) {
+    // A per-task `- impl: codex` pin resolves to the `default` sentinel and the
+    // runner then omits `-m`, so the effort lands on whatever config.toml
+    // names — the one remaining path by which a bad `--impl-effort` reached a
+    // worker. Resolve it when we can; when we can't, `unknown` and proceed.
+    const model = writerModel === CODEX_CONFIG_DEFAULT ? opts.codexDefaultModel : writerModel;
+    const { status, levels } = model ? pairSupport(opts.catalog, model, writerEffort) : { status: 'unknown' };
+    if (status === 'unsupported') {
+      const named = writerModel === CODEX_CONFIG_DEFAULT ? `${model} (codex's config.toml default)` : model;
+      throw new Error(`route: writer model ${named} does not offer reasoning effort "${writerEffort}" (offers ${levels.join('/')}) — codex would reject it at spawn`);
     }
-  }
-
-  // writer ≠ reviewer is a non-negotiable. `auto` can't violate it (an external
-  // writer always forces Claude review), but two explicit overrides could ask
-  // Codex to review its own diff, so refuse it here rather than in prose.
-  // Claude/Claude is NOT a violation: the reviewer is a fresh, independent
-  // context, which is rstaff's baseline gate.
-  if (impl === reviewer && impl !== 'claude') {
-    throw new Error(`route: ${impl} cannot review its own diff — writer and reviewer must differ (drop the explicit reviewer, or set reviewer: claude)`);
   }
 
   return {
@@ -514,14 +486,15 @@ function parseRoute(route) {
   const m = ROUTE_RE.exec(String(route || '').trim());
   if (!m) return null;
   const [, impl, writerModel, writerEffort, reviewer, reviewerModel, reviewerEffort] = m;
-  if (!BACKENDS.has(impl) || !new Set(['claude', 'codex']).has(reviewer)) return null;
+  // A stored codex reviewer predates the Claude-only reviewer; it cannot replay.
+  if (!BACKENDS.has(impl) || reviewer !== 'claude') return null;
   return {
     impl, writerModel, writerEffort: writerEffort || null,
     reviewer, reviewerModel, reviewerEffort: reviewerEffort || null,
   };
 }
 
-const OVERRIDE_KEYS = ['impl', 'reviewer', 'implModel', 'implEffort', 'reviewModel', 'reviewEffort'];
+const OVERRIDE_KEYS = ['impl', 'reviewer', 'implModel', 'implEffort'];
 
 // Resolve one ledger task: REUSE a persisted route rather than re-deriving it.
 // Re-resolving is not idempotent across time — a route persisted while Codex was
@@ -549,7 +522,13 @@ function resolveTask(ledger, taskId, opts = {}) {
   const codexAvailable = opts.codexAvailable === undefined ? isAvailable('codex') : !!opts.codexAvailable;
   // Same once-only rule for the quota brake; an injected value (even null) wins.
   const quotaBrake = opts.quotaBrake !== undefined ? opts.quotaBrake
-    : readQuotaBrake({ home: require('../hooks/lib.js').resolveHome(process.cwd()), nowMs: Date.now() });
+    : (() => {
+      const home = require('../hooks/lib.js').resolveHome(process.cwd());
+      if (!fs.existsSync(path.join(home, 'rstaff.json'))) {
+        process.stderr.write('route: no control repo found (no rstaff.json); quota brake is off — set RSTAFF_HOME to the rstaff control repo\n');
+      }
+      return readQuotaBrake({ home, nowMs: Date.now() });
+    })();
   const base = {
     ...task, ...opts, codexAvailable, quotaBrake,
     impl: opts.impl || task.impl,
@@ -666,7 +645,6 @@ function parseArgs(argv) {
     '--ledger': 'ledger', '--task': 'taskId', '--impl': 'impl',
     '--impl-model': 'implModel', '--impl-effort': 'implEffort',
     '--reviewer': 'reviewer',
-    '--review-model': 'reviewModel', '--review-effort': 'reviewEffort',
   };
   for (let i = 1; i < argv.length; i++) {
     if (argv[i] === '--write') { opts.write = true; continue; }
@@ -715,6 +693,6 @@ module.exports = {
   value, splitComment, taskSection, parseTask, resolveRoute, resolveTask, requireRoute, readQuotaBrake,
   formatRoute, parseRoute, persistRoute, parseArgs, writerModeFor,
   CLASSES,
-  CODEX_TIER, CLAUDE_TIER, GEMINI_DOCS_MODEL, tierFor, pairSupport, checkTierSupport, parseCodexVersion, codexVersionToken, catalogParity,
+  CODEX_TIER, CODEX_MIN_VERSION, checkCodexFloor, CLAUDE_TIER, GEMINI_DOCS_MODEL, tierFor, pairSupport, checkTierSupport, parseCodexVersion, codexVersionToken, catalogParity,
   codexDefaultModel, codexHome, sharedCodexHome, loadCodexCatalog, loadCodexDefaultModel,
 };

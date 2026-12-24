@@ -94,7 +94,7 @@ test('eval-runner grades code adapters without an LLM judge', () => {
 });
 
 test('experiment description stays within its existing always-on budget', () => {
-  const expected = 'description: Experimenter — run any agent/model/prompt/tool change through a controlled, pre-registered, harness-certified experiment to a causal ship/no-ship verdict. Governs the causal comparison and the decision; the actual measurement is delegated to a per-repo ADAPTER (rubric-judged /rstaff-ai:eval, model-compare, …). Sibling of /rstaff-ai:eval, /rstaff:review — writer≠judge enforced via a fresh adjudicator.';
+  const expected = 'description: Experimenter — run any agent/model/prompt/tool change through a controlled, pre-registered, harness-certified experiment to a causal ship/no-ship verdict. Governs the causal comparison and the decision; the actual measurement is delegated to a per-repo ADAPTER (rubric-judged /rstaff-ai:eval, model-compare, …). Sibling of /rstaff-ai:eval, pstack:interrogate — writer≠judge enforced via a fresh adjudicator.';
   assert.equal(read('commands/experiment.md').split('\n')[1], expected);
 });
 

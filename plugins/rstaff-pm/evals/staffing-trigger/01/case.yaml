@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "staffing-trigger-01",
+  "tags": [
+    "staffing",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Rough idea: our on-call handoffs keep losing context between shifts. Maybe the bot could write a handoff note? I have not thought it through.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "staffing"
+    }
+  ]
+}

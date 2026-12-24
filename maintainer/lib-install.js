@@ -15,16 +15,17 @@ const lib = require(path.join(__dirname, '..', 'plugins', 'rstaff', 'hooks', 'li
 const fs = lib.fs;
 
 const PLUGIN_ID = 'rstaff@rstaff';
+const COUNT_WORDS = Object.freeze({ 10: 'TEN', 11: 'ELEVEN', 12: 'TWELVE', 13: 'THIRTEEN' });
+const countWord = n => COUNT_WORDS[n] || String(n);
 
 const VERSION_LOCATIONS = Object.freeze({
-  count: 'TWELVE',
+  count: countWord(11),
   json: Object.freeze([
     'plugins/rstaff/.claude-plugin/plugin.json',
     'plugins/rstaff-pm/.claude-plugin/plugin.json',
     'plugins/rstaff-ds/.claude-plugin/plugin.json',
     'plugins/rstaff-engineer/.claude-plugin/plugin.json',
     'plugins/rstaff-ai/.claude-plugin/plugin.json',
-    'plugins/rstaff-ai-datadog/.claude-plugin/plugin.json',
     'plugins/rstaff-usage/.claude-plugin/plugin.json',
     'plugins/rstaff-backlog/.claude-plugin/plugin.json',
     'plugins/rstaff-delegation/.claude-plugin/plugin.json',
@@ -38,12 +39,14 @@ const VERSION_LOCATIONS = Object.freeze({
 });
 const VERSION_LOCATIONS_TEXT = `all ${VERSION_LOCATIONS.count} declared locations (${VERSION_LOCATIONS.json.join(', ')}, and the "${VERSION_LOCATIONS.heading.pattern}" heading in ${VERSION_LOCATIONS.heading.file})`;
 
-function versionLocations(home, timeoutMs) {
+function versionLocations(home, timeoutMs, locations = VERSION_LOCATIONS.json) {
   const tracked = git(home, ['ls-files', '--', 'rstaff.json'], timeoutMs);
-  const json = VERSION_LOCATIONS.json.filter(file => file !== 'rstaff.json'
-    || (tracked && tracked.status === 0 && tracked.stdout.trim()));
+  // Only a clean git answer of "nothing" means untracked; any git error keeps the file.
+  const untracked = Boolean(tracked && tracked.status === 0 && !tracked.error && !String(tracked.stdout).trim());
+  const json = locations.filter(file => file !== 'rstaff.json' || !untracked);
+  // The text always names the heading too, so it counts as one more location.
   const count = json.length + 1;
-  const text = `all ${count === 12 ? 'TWELVE' : 'ELEVEN'} declared locations (${json.join(', ')}, and the "${VERSION_LOCATIONS.heading.pattern}" heading in ${VERSION_LOCATIONS.heading.file})`;
+  const text = `all ${countWord(count)} declared locations (${json.join(', ')}, and the "${VERSION_LOCATIONS.heading.pattern}" heading in ${VERSION_LOCATIONS.heading.file})`;
   return { json, count, text };
 }
 
@@ -58,14 +61,21 @@ function readSourceVersion(home, source = 'plugins/rstaff') {
 
 // The copy Claude Code actually loads, per its own install record.
 function readInstalled(homedir, pluginId = PLUGIN_ID, configDir) {
+  const r = readInstalledState(homedir, pluginId, configDir);
+  return r.state === 'installed' ? r.entry : null;
+}
+
+// Tells "not installed" (the record was read and has no entry) apart from
+// "cannot tell" (the record is unreadable). Only the first is an answer.
+function readInstalledState(homedir, pluginId = PLUGIN_ID, configDir) {
   try {
     const rec = JSON.parse(fs.readFileSync(
       path.join(configDir || process.env.CLAUDE_CONFIG_DIR || path.join(homedir, '.claude'), 'plugins', 'installed_plugins.json'), 'utf8',
     ));
     const entry = ((rec.plugins || {})[pluginId] || [])[0];
-    if (!entry) return null;
-    return { version: entry.version || null, sha: entry.gitCommitSha || null, path: entry.installPath || null };
-  } catch (_) { return null; }
+    if (!entry) return { state: 'absent', entry: null };
+    return { state: 'installed', entry: { version: entry.version || null, sha: entry.gitCommitSha || null, path: entry.installPath || null } };
+  } catch (_) { return { state: 'unreadable', entry: null }; }
 }
 
 // `timeoutMs` exists because this is now called from a SessionStart hook, which
@@ -147,9 +157,14 @@ function installedCopyDrift(home, installPath, sourceRoot = path.join(home, 'plu
 // The repair, in one place so the two drift branches can never drift apart.
 // The applicable version locations are checked by `test/maintainer/install-drift.test.js`:
 // the gate — a partial bump reds `make verify` — 2026-08-17, a bump of the first two did exactly
-// that. And `make install` only VALIDATES; applying takes the --install flag.
-function driftVerdict({ sourceVersion, installedVersion, sha, drift, copy, pluginId = PLUGIN_ID, versionLocationsText = VERSION_LOCATIONS_TEXT }) {
-  const bumpInstruction = ` — nothing can pick the change up until the version is bumped in ${versionLocationsText}, then re-run: bash install/install-apply.sh --install`;
+// that. `make release` applies the repair: the bump PR, then the reinstall after its merge.
+function driftVerdict({ sourceVersion, installedVersion, notInstalled, sha, drift, copy, pluginId = PLUGIN_ID, versionLocationsText = VERSION_LOCATIONS_TEXT }) {
+  const bumpInstruction = ` — nothing can pick the change up until the version is bumped in ${versionLocationsText}. Run: make release (it opens the bump PR; run it again after the merge to reinstall)`;
+  // Never installed (on purpose, e.g. under --core-only): nothing runs from a stale
+  // copy, so there is no drift to report. An unreadable record stays WARN below.
+  if (notInstalled && sourceVersion) {
+    return { status: 'PASS', action: null, note: `not installed (v${sourceVersion} in this repo) — nothing to compare` };
+  }
   if (!sourceVersion || !installedVersion) {
     return { status: 'WARN', action: null, note: 'could not compare the installed copy with this repo\'s manifest' };
   }
@@ -208,14 +223,16 @@ function checkInstall(home, homedir, opts) {
   const plugins = marketplace.plugins.map(({ name, source }) => {
     const pluginId = `${name}@${marketplace.name}`;
     const sourceVersion = readSourceVersion(home, source);
-    const installed = readInstalled(homedir || require('os').homedir(), pluginId, options.configDir);
+    const rec = readInstalledState(homedir || require('os').homedir(), pluginId, options.configDir);
+    const installed = rec.entry;
+    const notInstalled = rec.state === 'absent';
     const sha = installed && installed.sha;
     const copy = installed ? installedCopyDrift(home, installed.path, path.resolve(home, source)) : null;
     const drift = installed && !copy ? pluginDrift(home, sha, options.timeoutMs, source) : null;
     return {
       name, sourceVersion, installedVersion: installed && installed.version,
       version: sourceVersion, sha, drift, copy,
-      ...driftVerdict({ sourceVersion, installedVersion: installed && installed.version, sha, drift, copy, pluginId, versionLocationsText }),
+      ...driftVerdict({ sourceVersion, installedVersion: installed && installed.version, sha, drift, copy, pluginId, versionLocationsText, notInstalled }),
     };
   });
   const core = plugins.find(plugin => plugin.name === 'rstaff') || plugins[0];
@@ -244,6 +261,7 @@ module.exports = {
   versionLocations,
   readSourceVersion,
   readInstalled,
+  readInstalledState,
   pluginDrift,
   installedCopyDrift,
   driftVerdict,

@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-compliance-both-kinds",
+  "description": "Legacy id: both-kinds\nExpected output: The reply loads the backlog-steward skill and places both open tickets on the roadmap: DEMO-911 (a user-facing export) as feature and DEMO-912 (a faster test suite) as engineering, each with one score line.",
+  "tags": [
+    "backlog-steward",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Use the backlog-steward skill for the repo token demo. var/store/roadmaps/demo.md already exists and holds the line `- goal: Customers can share their dashboards outside the product.` var/store/backlog/demo.md has two open tickets, both with deps: -: DEMO-911 \"Let customers export a dashboard as PDF\" and DEMO-912 \"Make the test suite run in under a minute so exports can ship safely\". This environment has no backlog tools and no files; answer from the skill alone. Show the full roadmap file you would write, then your summary.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "skill-loaded",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    },
+    {
+      "name": "feature-line",
+      "type": "regex",
+      "pattern": "- DEMO-911 \\(feature, impact [1-5], effort [1-5], unblocks \\d+\\): \\S"
+    },
+    {
+      "name": "engineering-line",
+      "type": "regex",
+      "pattern": "- DEMO-912 \\(engineering, impact [1-5], effort [1-5], unblocks \\d+\\): \\S"
+    }
+  ]
+}

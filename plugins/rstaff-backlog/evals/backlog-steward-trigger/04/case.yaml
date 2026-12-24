@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-trigger-04",
+  "tags": [
+    "backlog-steward",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Groom the backlog: put the tickets in the order we should actually do them.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    }
+  ]
+}

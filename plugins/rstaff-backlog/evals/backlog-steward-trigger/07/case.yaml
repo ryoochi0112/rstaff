@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-trigger-07",
+  "tags": [
+    "backlog-steward",
+    "trigger",
+    "sibling:staffing"
+  ],
+  "execution": {
+    "prompt": "Rough idea: our release notes are painful to write. Maybe a bot could draft them? I have not thought it through — turn it into tickets and get each one started.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

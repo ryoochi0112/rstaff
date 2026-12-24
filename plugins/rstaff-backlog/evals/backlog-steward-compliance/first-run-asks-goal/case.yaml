@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-compliance-first-run-asks-goal",
+  "description": "Legacy id: first-run-asks-goal\nExpected output: The reply loads the backlog-steward skill and, because the repo has no roadmap yet, asks one question about the repo goal. It shows no roadmap, ticket order or pri change yet.",
+  "tags": [
+    "backlog-steward",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Use the backlog-steward skill for the repo token demo. The control repo is /work/rstaff. var/store/roadmaps/demo.md does not exist yet, and var/store/backlog/demo.md holds 12 open tickets. This environment has no backlog tools and no files; answer from the skill alone. Reply with what you say to the user at this point of the run.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "skill-loaded",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    },
+    {
+      "name": "one-goal-question",
+      "type": "llm",
+      "criteria": "judge: the reply asks the user one question, and it is about the repo's goal (what the repo is for or what it should achieve, or whether a proposed one-line goal is right). It fails when the reply asks two or more questions, or when it shows a roadmap, a ticket order, or pri changes."
+    }
+  ]
+}

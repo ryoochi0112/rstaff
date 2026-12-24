@@ -1,16 +1,15 @@
 # Scheduled rituals (optional)
 
 rstaff's autonomy is **drafts and reads, not decisions**: a scheduled run never
-does anything irreversible (the autonomy levels these recipes run at are defined
-in `docs/AUTONOMY.md`). Scheduling is a **documented recipe**, not hard-wired.
-The engineering ritual is worth automating once the loop is in daily use; keep it
+does anything irreversible (cost notes are in `docs/AUTONOMY.md`). Scheduling is a **documented recipe**, not hard-wired.
+The engineering ritual is worth automating once rstaff is in daily use; keep it
 manual for the first few weeks until the output earns a cron entry.
 
 > The company **weekly strategy review** is not an rstaff ritual — it lives in the
 > separate strategy repo with its own `/weekly-review`.
 
 ## Ritual A — cockpit standup read (`/cockpit`)
-A daily read of what needs you: active dispatch runs, managed-repo PRs/CI, and the
+A daily read of what needs you: managed-repo PRs/CI, and the
 top-3 attention items. Pure read; safe to schedule.
 ```cron
 # Weekdays 09:00 — cache a fresh cockpit render to var/cockpit-latest.md.

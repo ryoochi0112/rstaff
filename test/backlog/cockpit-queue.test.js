@@ -26,7 +26,7 @@ function homeFixture({ backlog = true, ghStatus = 1 } = {}) {
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}');
   fs.mkdirSync(path.join(home, 'profiles'), { recursive: true });
   fs.writeFileSync(path.join(home, 'profiles', 'Aristotle.md'), '**Repo:** `/definitely-not-a-repo`\n');
-  if (backlog) fs.mkdirSync(path.join(home, 'backlog'));
+  if (backlog) fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-gh-'));
   fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexit ${ghStatus}\n`);
   fs.chmodSync(path.join(bin, 'gh'), 0o755);
@@ -36,7 +36,7 @@ function homeFixture({ backlog = true, ghStatus = 1 } = {}) {
 }
 
 function writeTicket(home, file, body) {
-  fs.writeFileSync(path.join(home, 'backlog', file), body.trim() + '\n');
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', file), body.trim() + '\n');
 }
 
 const ticket = (id, title, fields = '') => `## ${id}: ${title}\n- status: open\n- pri: P1\n- route: plan\n- deps: -\n- source: hand\n- filed: 2026-07-01\n- falsifier: -\n- cheapest-test: -\n- links: -\n- context: act\n${fields}`;
@@ -214,4 +214,47 @@ test('cockpit attention lines name commands with their plugin prefix', () => {
     .filter((line) => /attention\.push\(`\$\{r\.slug\}/.test(line));
   assert.equal(lines.length, 2, 'found the CI and open-PR attention lines');
   for (const line of lines) assert.doesNotMatch(line, BARE_COMMAND);
+});
+
+test('cockpit dispatch rows keep no stateless fallback', () => {
+  const f = homeFixture();
+  dispatchRow(f.home, 'Aristotle', 'run', '# Aristotle / run\nstate: needs_human\n');
+  dispatchRow(f.home, 'Aristotle', 'x.brief', '# brief\ncwd: /w\n');
+  const out = execFileSync(process.execPath, [cockpit], { encoding: 'utf8', env: f.env });
+  assert.match(out, /^- ⚠ Aristotle\/run — needs_human/m);
+  assert.doesNotMatch(out, /Aristotle\/x\.brief/);
+  assert.doesNotMatch(out, /— \?/);
+  const src = fs.readFileSync(cockpit, 'utf8');
+  for (const dead of ['!!d.state', "d.state || '?'", "d.state || ''", 'render exactly as they do today']) {
+    assert.ok(!src.includes(dead), `cockpit.js still contains ${dead}`);
+  }
+});
+
+test('a repo with a roadmap ranks by roadmap order ahead of another repo P0; repos without one keep the heuristic', () => {
+  const f = homeFixture();
+  writeTicket(f.home, 'Aristotle.md', `${ticket('DEMO-001', 'done first step').replace('- status: open', '- status: done')}${ticket('DEMO-002', 'later step').replace('- deps: -', '- deps: DEMO-003')}${ticket('DEMO-003', 'current step b')}${ticket('DEMO-004', 'current step a').replace('- pri: P1', '- pri: P2')}${ticket('DEMO-005', 'left off the roadmap').replace('- pri: P1', '- pri: P0')}`);
+  writeTicket(f.home, 'other.md', `${ticket('FAKE-001', 'other repo p0').replace('- pri: P1', '- pri: P0')}${ticket('FAKE-002', 'other repo p1')}`);
+  fs.mkdirSync(path.join(f.home, 'var', 'store', 'roadmaps'), { recursive: true });
+  fs.writeFileSync(path.join(f.home, 'var', 'store', 'roadmaps', 'Aristotle.md'), [
+    '- goal: ship the demo', '- pri-rule: current P0; next P1; rest P2', '',
+    '## Step 1: Done already', '- DEMO-001 (engineering, impact 3, effort 1, unblocks 0): closed.', '',
+    '## Step 2: Now', '- DEMO-004 (feature, impact 5, effort 2, unblocks 0): first.', '- DEMO-003 (engineering, impact 4, effort 2, unblocks 0): second.', '',
+    '## Step 3: Later', '- DEMO-002 (feature, impact 3, effort 3, unblocks 0): after.', '',
+  ].join('\n'));
+  const json = JSON.parse(execFileSync(process.execPath, [cockpit, '--json'], { encoding: 'utf8', env: f.env }));
+  assert.deepEqual(json.queue.ranked.map((entry) => `${entry.repo} ${entry.id} — ${entry.reason}`), [
+    'aristotle DEMO-004 — roadmap step 2 (current): Now',
+    'aristotle DEMO-003 — roadmap step 2 (current): Now',
+    'other FAKE-001 — unblocked P0',
+    'other FAKE-002 — unblocked P1',
+    'aristotle DEMO-005 — not on the Aristotle roadmap',
+  ]);
+  assert.equal(json.queue.blocked.map((entry) => entry.id).join(), 'DEMO-002');
+  const out = execFileSync(process.execPath, [cockpit], { encoding: 'utf8', env: f.env });
+  assert.match(out, /^1\. aristotle  DEMO-004  P2  current step a\n   why: roadmap step 2 \(current\): Now · route: plan$/m);
+  fs.appendFileSync(path.join(f.home, 'var', 'store', 'roadmaps', 'Aristotle.md'), '* DEMO-009 (feature, impact 1, effort 1, unblocks 0): not a dash line.\n');
+  const broken = execFileSync(process.execPath, [cockpit], { encoding: 'utf8', env: f.env });
+  assert.match(broken, /Queue gaps[\s\S]*aristotle var\/store\/roadmaps\/Aristotle\.md — line 13: a step line must read/);
+  assert.doesNotMatch(broken, /why: roadmap step/);
+  assert.match(broken, /^1\. aristotle  DEMO-005  P0  left off the roadmap\n   why: unblocked P0/m);
 });

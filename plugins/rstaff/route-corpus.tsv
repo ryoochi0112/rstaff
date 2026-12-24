@@ -1,0 +1,1418 @@
+row	prompt
+Rough idea, no plan yet	Vendors might like a portal showing what we hold of their goods. Pure hunch, nothing planned.
+Rough idea, no plan yet	maybe we could let warehouse staff reserve items from their phones. no idea where it goes from here
+Rough idea, no plan yet	I've been toying with a loyalty discount tier. Nothing concrete, see what you make of it.
+Acceptance criteria unknown	Before we build the CSV export, write down the acceptance criteria so we know when it is finished.
+Acceptance criteria unknown	The returns feature is vague. Define what done looks like for it.
+Acceptance criteria unknown	Product wants better search. Nail down the requirements first; nobody agrees on success yet.
+Open design space	Throttling abusive clients could go a few directions here. Compare the candidates and their costs before we settle.
+Open design space	How should we approach multi-currency support? I want to compare a few designs first.
+Open design space	Think through options for storing audit history: an event table, triggers, or something else?
+Types or API shape	Sketch the interfaces and signatures for a shipping quotes module; no implementation yet.
+Types or API shape	What should the public API of the reservation service look like? Settle the data model first.
+Types or API shape	Define the TypeScript types for a Supplier record and the functions around it.
+Bug or failing test	Something's off: refunds for partial returns come out a cent short. Track it down.
+Bug or failing test	npm run check is red on the inventory suite since this morning. Find the cause.
+Bug or failing test	The /orders endpoint throws a 500 when the cart is empty. Fix it.
+Bug or failing test	stock counts go negative after two checkouts race each other, something is broken
+Write the tests first	Implement a restock threshold check, test-first: failing spec, then the code.
+Write the tests first	I want a red-green cycle for the new coupon validator.
+Write the tests first	Add a weight-based shipping fee calculator; start by writing unit tests that fail.
+Parallel independent work	Four unrelated chores: bump the eslint config, rename utils.js to helpers.js, fix the dead link in CONTRIBUTING, delete the unused fixtures.
+Parallel independent work	Add input validation to /items, pagination to /suppliers, and a newer Dockerfile base image. Run them in parallel.
+Parallel independent work	Here are three small fixes that do not depend on each other; knock them out together.
+Code review	Review the diff on this branch and tell me what is wrong with it.
+Code review	Can you critique my changes in src/stock.js? I care about real defects.
+Code review	Give my last two commits a hard look before I push. Correctness over style.
+Impact of a change	Before I rename the status field on orders, tell me everything that touches it.
+Impact of a change	If I drop the legacy sku column, what breaks?
+Impact of a change	Which modules depend on calculateTotal? I want to change what it returns.
+Understand code	Explain what src/pricing.js does; I have never opened it.
+Understand code	Walk me through the request lifecycle for POST /items.
+Understand code	Help me get my head around the reservation flow, start to finish.
+Why a decision was made	Why did we pick SQLite over Postgres for this service?
+Why a decision was made	What is the rationale for storing prices in cents?
+Why a decision was made	Caching on /inventory is disabled. Was that intentional, and who decided it?
+Retro or lessons	Let's do a retro on the failed migration last Friday.
+Retro or lessons	Now that the outage is over, what lessons should we take from it?
+Retro or lessons	Write a post-mortem for the stock sync incident.
+Docs prose	Tighten the prose in docs/api.md; it rambles.
+Docs prose	Our CONTRIBUTING guide confuses newcomers. Rewrite it so a new hire can follow it.
+Docs prose	Polish the wording of the README introduction.
+Decide an agent, model or prompt change	Should the summarizer agent move from Sonnet to Haiku? I need evidence before switching.
+Decide an agent, model or prompt change	I tweaked the classification prompt. Is the new version actually better?
+Decide an agent, model or prompt change	Compare the old and new system prompt for the triage bot and pick one.
+Merge, deploy, canary	PR 41 has two approvals. Merge it and watch production for errors.
+Merge, deploy, canary	Deploy this to prod with a canary.
+Merge, deploy, canary	Roll it out and confirm the error rate stays flat afterwards.
+No row fits	set up a weekly job that backs up the database to S3
+No row fits	Build a Slack bot that posts low inventory warnings to the ops channel.
+No row fits	Create a script that syncs our product catalog from Shopify every hour.
+Rough idea, no plan yet	Idea I had in the shower: bundle slow-moving stock into mystery boxes. Can you shape this into something we could work on?
+Rough idea, no plan yet	Random thought, could the API suggest reorder quantities? I haven't thought it through at all.
+Rough idea, no plan yet	Folks ask about store credit a lot lately. Unclear what we would even build; could you shape it into work?
+Acceptance criteria unknown	Marketing asked for "smarter discounts". What would have to be true for us to call that shipped?
+Acceptance criteria unknown	Write up the requirements for partial refunds, with checks we can verify, before any coding happens.
+Acceptance criteria unknown	Nobody has written down what the import screen must accomplish, so I cannot judge progress. Fix that first.
+Open design space	We could push stock updates with webhooks, polling, or a queue. Which way should we go? Let's lay them all out.
+Open design space	I'm not sure how to structure the permissions system. Give me a few candidate designs to choose from.
+Open design space	What are our choices for search: Postgres full text, Elastic, or something lighter?
+Types or API shape	Before implementation, pin the function signatures for the warehouse transfer module.
+Types or API shape	What would a clean interface for the payments adapter look like? Just the shape, no bodies.
+Types or API shape	Propose the request and response shapes for a new /bundles endpoint.
+Bug or failing test	Totals are 2 cents higher than the receipt on some orders. Can you find out why?
+Bug or failing test	The integration suite fails only on CI, never locally.
+Bug or failing test	After the last change, the inventory page shows yesterday's numbers.
+Write the tests first	Add a stock-aging report. Specs come first and must fail, code after.
+Write the tests first	I'd like the discount stacking rule done the proper way: assertions up front, implementation after.
+Write the tests first	For the new SKU parser, write failing cases before you touch the parser itself.
+Parallel independent work	Lots of small stuff today: upgrade express, tidy the lint warnings in src/, and regenerate the OpenAPI file. They're separate, so spread them out.
+Parallel independent work	Three jobs, no order between them: rename the env vars, add a health endpoint, and drop the old migration scripts. Get them done simultaneously.
+Parallel independent work	Split the work across a few helpers: one adds logging, one adds metrics, one cleans the config folder.
+Code review	Take a critical pass over my branch and point out anything that would bite us later.
+Code review	Look at what I changed in the pricing code today and tell me if it holds up.
+Code review	Does my diff have any correctness problems? Be blunt.
+Impact of a change	I want to make getStock async. Where would that ripple through?
+Impact of a change	We're thinking about deleting the v1 orders route. Who still relies on it?
+Impact of a change	What would changing the currency field from a string to an enum affect?
+Understand code	I'm new here. Give me a tour of how inventory moves through the system.
+Understand code	Where does the tax get calculated, and in what order do things happen on checkout?
+Understand code	Can you describe the data flow from the webhook handler down to the database?
+Why a decision was made	The order IDs are UUIDs instead of integers. What was the thinking there?
+Why a decision was made	Dig through the git history and tell me what motivated splitting pricing into its own module.
+Why a decision was made	Someone made orders soft-delete only. I'd like to know the reason.
+Retro or lessons	The checkout outage is resolved. Run a review of what happened and what we'd change next time.
+Retro or lessons	Last sprint was rough. Help me think about what we should keep doing and what we should stop.
+Retro or lessons	We just finished the warehouse migration. Capture what we learned so the next one goes smoother.
+Docs prose	The API reference reads like notes to self. Clean it up for external developers.
+Docs prose	Make the setup instructions in the readme clearer and shorter.
+Docs prose	Edit our architecture overview page so it reads well; the content is fine, the writing isn't.
+Decide an agent, model or prompt change	We're thinking of giving the support agent a longer system message with examples. How do we know it helps?
+Decide an agent, model or prompt change	Is it worth paying for the bigger model for the order-classification step?
+Decide an agent, model or prompt change	I rewrote the instructions for our refund-triage assistant. Should we ship the new ones?
+Merge, deploy, canary	It's approved and green. Ship it and keep an eye on the dashboards for an hour.
+Merge, deploy, canary	Please release v2.3 to production and do a staged rollout.
+Merge, deploy, canary	Get PR #88 into main and out to users, then check the error logs.
+No row fits	Can you make a nightly email that summarizes yesterday's sales for the team?
+No row fits	I need a small CLI that bulk-updates prices from a CSV file.
+No row fits	Hook our inventory API up to a Grafana dashboard.
+Rough idea, no plan yet	thinking out loud: a public status page for stock levels? not committed to anything
+Rough idea, no plan yet	The sales team floated the notion of B2B price lists. I don't know if it's a week of work or a quarter. Help me get it moving.
+Rough idea, no plan yet	could be cool to have the api auto-archive dead products. unformed, take a stab at organizing it
+Acceptance criteria unknown	Before anyone starts on the returns portal, list the conditions it must meet to be accepted.
+Acceptance criteria unknown	"Faster checkout" is the ask. Turn that into concrete, checkable outcomes.
+Acceptance criteria unknown	We keep arguing about what the bulk-edit screen is supposed to do. Settle the expected outcomes in writing.
+Open design space	Pagination: cursor or offset? Or keyset? Help me decide by sketching each.
+Open design space	Lots of possible ways to model product variants. Explore them with me before we write anything.
+Open design space	I want to brainstorm how notifications could work, email vs push vs in-app.
+Types or API shape	Draft the type definitions for Order, LineItem and Refund. Leave the logic out.
+Types or API shape	I need the method list and parameters for an InventoryRepository class, nothing implemented.
+Types or API shape	How should the JSON payload for creating a shipment be structured? Fields and types please.
+Bug or failing test	checkout total ignores the coupon sometimes. no idea why
+Bug or failing test	Since Tuesday, half the image uploads come back as 0 bytes.
+Bug or failing test	orders.test.js went red at line 40 right after we upgraded deps
+Write the tests first	Build the bundle pricing rule, but tests go in before any production code.
+Write the tests first	Let's do this one properly: a failing case for each rule, then just enough code to pass.
+Write the tests first	Write the expectations for the stock forecast function first, then implement it.
+Parallel independent work	Unrelated: fix the typo in the 404 page, upgrade lodash, add a .nvmrc. Do all three side by side.
+Parallel independent work	Five cleanups, each in its own file, so give each one to its own worker.
+Parallel independent work	Run these concurrently: migrate the logger, delete dead feature flags, update the license header.
+Code review	PR is up for the reservation fix — can you go through it like a strict reviewer would?
+Code review	Read my changes to orders.js and flag anything risky.
+Code review	is this diff safe to merge? find what i missed
+Impact of a change	If getPrice starts throwing instead of returning null, which code paths change behavior?
+Impact of a change	Planning to rename Product to Item across the API. Map out what that touches.
+Impact of a change	How far does a change to the tax table reach? List the dependent pieces.
+Understand code	what is middleware/auth.js actually doing on each request?
+Understand code	I don't get the stock reconciliation code. Break it down for me.
+Understand code	Show me the path a refund takes through the code, file by file.
+Why a decision was made	Why does pricing round half-down? It looks deliberate.
+Why a decision was made	What made us choose REST over GraphQL back then?
+Why a decision was made	There's a weird retry loop in sync.js that someone added on purpose. Find the backstory.
+Retro or lessons	We botched the Black Friday prep. Let's go over what to change for next year.
+Retro or lessons	Summarize what the data-loss scare taught us.
+Retro or lessons	Do a blameless write-up of Monday's 2-hour downtime.
+Docs prose	The onboarding page is a wall of text. Restructure it into something readable.
+Docs prose	Rewrite the error-code docs in plain English.
+Docs prose	Clean up the grammar and flow in our API usage notes.
+Decide an agent, model or prompt change	We could swap the reply drafter onto a cheaper model. Is that safe to do?
+Decide an agent, model or prompt change	My new prompt for the order-summary bot feels better. Prove it or kill it.
+Decide an agent, model or prompt change	Should the triage agent get tool access to the database, or does that make it worse?
+Merge, deploy, canary	Green build, approved. Push it live and babysit the metrics.
+Merge, deploy, canary	merge #102 and deploy to staging, then prod if it looks ok
+Merge, deploy, canary	Time to cut the release and get it in front of customers, carefully.
+No row fits	Can you add a Stripe webhook receiver that marks orders paid?
+No row fits	Make a Discord notifier for failed payments.
+No row fits	Spin up a small admin dashboard for editing stock by hand.
+Rough idea, no plan yet	what about letting customers subscribe to restock emails? just spitballing, see if there's something there
+Rough idea, no plan yet	My manager mentioned "inventory forecasting" in passing. I have nothing beyond the phrase. Can you make it into real work items?
+Acceptance criteria unknown	For the coupon stacking change, write the rules that decide if it's correct before we start building.
+Acceptance criteria unknown	The ticket just says "improve export". What exactly has to work for this to be closed?
+Open design space	Should stock reservations live in Redis, the main DB, or an in-memory map? Let's look at what each would cost us.
+Open design space	Give me three different designs for the discount engine and say where each one breaks down.
+Types or API shape	Lay down the module boundary for refunds: exported functions, their inputs and outputs, error shapes.
+Types or API shape	Before coding the importer, agree on the record format it accepts and the structure it returns.
+Bug or failing test	The low-stock query returns products that have plenty of stock.
+Bug or failing test	Login works locally but every request on staging gets a 401.
+Write the tests first	Do the bulk discount feature test-driven style, please.
+Write the tests first	I want to see the checks for the new SKU format written and failing before there's any parser.
+Parallel independent work	Batch these: delete the unused env sample, update the copyright year, bump node in CI. Use several agents.
+Parallel independent work	Here's a to-do list of tiny unrelated things, have them done at the same time rather than one after another.
+Code review	I just pushed a branch with the new reservation logic. Tell me honestly if it's ready.
+Code review	Audit the last commit for bugs and bad assumptions.
+Impact of a change	We want to swap moment for date-fns. What parts of the app will feel that?
+Impact of a change	Which tests and modules would care if the Order constructor took an options object instead?
+Understand code	Give me a mental model of how the caching layer fits together.
+Understand code	What is the role of src/queue.js and who uses it?
+Why a decision was made	Why is the stock count kept in two tables? Feels intentional but I can't find the reason.
+Why a decision was made	Find out when and why we stopped supporting partial shipments.
+Retro or lessons	The release went badly last night. Let's gather what we'd do differently.
+Retro or lessons	Run a quick postmortem on the duplicate-charge bug now that it's fixed.
+Docs prose	Our docs for the bulk API are out of date and hard to read. Freshen them.
+Docs prose	Turn these rough setup notes into a proper section for new contributors.
+Decide an agent, model or prompt change	We have two candidate prompts for the refund-reason extractor. Which one should go to production?
+Decide an agent, model or prompt change	Thinking of raising the temperature on the description generator. Will it hurt quality?
+Merge, deploy, canary	Everything's approved on #77. Get it shipped and watch for regressions.
+Merge, deploy, canary	Promote the staging build to production and keep an eye on latency.
+No row fits	Write a cron job that emails a CSV of low-stock items every Monday.
+No row fits	We need an OAuth login with Google for the admin panel.
+Rough idea, no plan yet	been thinking we could let customers reserve stock before paying, no idea how yet. take it from here
+Rough idea, no plan yet	idea: low stock alerts for the inventory api. nothing planned, just a hunch ppl want it
+Rough idea, no plan yet	what if orders could be split across warehouses?? half baked, turn it into something real
+Rough idea, no plan yet	random thought - bulk pricing tiers for wholesale buyers. can u shape this into actual work
+Rough idea, no plan yet	maybe we add a returns flow to the orders service at some point. dunno the details
+Rough idea, no plan yet	kinda want price history per sku so sales can see trends. vague i know
+Rough idea, no plan yet	rough one: auto reorder when inventory dips under a threshold. make it into tickets or whatever
+Rough idea, no plan yet	ppl keep asking for gift cards in checkout. no plan, just throwing it out there
+Rough idea, no plan yet	had a thought on the shower, coupons that stack w/ member discounts. flesh it out?
+Rough idea, no plan yet	possible feature: let warehouse staff scan barcodes to adjust counts. not sure where to start
+Rough idea, no plan yet	what if the cli had a plugin system. super early idea
+Rough idea, no plan yet	thinking about offline mode for the mobile app, no spec nothing. help me turn it into work items
+Rough idea, no plan yet	half formed: dark mode for the dashboard + per user themes maybe
+Rough idea, no plan yet	could the data pipeline flag anomalies on its own? idk just a hunch
+Rough idea, no plan yet	idea for the ml service - let users upvote bad predictions so we retrain on them
+Rough idea, no plan yet	what about a status page for our infra, something public. very rough
+Rough idea, no plan yet	vague notion: teams want to share saved filters in the web app
+Rough idea, no plan yet	maybe a slack bot that pings on-call when the nightly job fails?? not planned at all
+Rough idea, no plan yet	floating this: usage based billing for the api. dont know scope yet, break it down
+Rough idea, no plan yet	i have an itch about onboarding being too long in the app. no concrete plan, can u make it actionable
+Acceptance criteria unknown	need a discount endpoint but no clue what done looks like. pin down the criteria first
+Acceptance criteria unknown	before we build partial refunds, what are the requirements exactly? spell out the cases
+Acceptance criteria unknown	pm wants 'better stock sync', help me nail what counts as finished
+Acceptance criteria unknown	define acceptance criteria for the order cancellation thing before anyone codes
+Acceptance criteria unknown	what should the bulk import actually guarantee? need testable conditions
+Acceptance criteria unknown	pricing rules feature is fuzzy. list what it must do and must not do
+Acceptance criteria unknown	i dont know when the backorder feature counts as shipped. help me write the checklist
+Acceptance criteria unknown	inventory reservations - what edge cases need to pass before we call it complete
+Acceptance criteria unknown	tax calc for orders: write down the rules it has to satisfy, then we build
+Acceptance criteria unknown	ask me qs til the 'order export' ask is concrete enough to test
+Acceptance criteria unknown	sso login for the web app, but done means what? figure out reqs
+Acceptance criteria unknown	cli needs a --dry-run flag, define expected behavior per command first
+Acceptance criteria unknown	pipeline dedup step - what are the conditions for success? not building yet
+Acceptance criteria unknown	mobile push notifications, need clear pass/fail criteria before starting
+Acceptance criteria unknown	model retraining trigger is vague. turn it into measurable criteria
+Acceptance criteria unknown	autoscaling for the workers - what does good enough look like, numbers pls
+Acceptance criteria unknown	search in the app should be 'faster', make that into concrete acceptance checks
+Acceptance criteria unknown	rate limiting for the public api. requirements unclear, help define them
+Acceptance criteria unknown	profile page redesign has no definition of done. lets write one
+Acceptance criteria unknown	what exactly must the csv upload validate? enumerate it so qa can check
+Open design space	couple ways to do stock reservations - db locks, redis, queue. compare em before i pick
+Open design space	should pricing rules live in code, config, or a db table? lay out the options
+Open design space	brainstorm how we could model order states, a few approaches pls
+Open design space	not sure if inventory sync should be push or poll. weigh both
+Open design space	caching for price lookups: in memory vs redis vs none. pros cons
+Open design space	few designs for splitting orders across warehouses, sketch 2 or 3
+Open design space	event sourcing vs plain crud for the orders service?? explore
+Open design space	options for idempotent order creation - keys, dedupe table, something else
+Open design space	how many ways could we do currency conversion in pricing. compare tradeoffs
+Open design space	web sockets or sse or polling for live inventory counts. help me choose
+Open design space	brainstorm auth options for the cli: device code, api keys, oauth
+Open design space	monorepo vs separate repos for the mobile backend, explore before deciding
+Open design space	feature store options for the ml service, give me 3 paths
+Open design space	airflow vs dagster vs cron scripts for the pipeline. compare
+Open design space	terraform modules layout - a few alternative structures pls
+Open design space	state mgmt in the web app, redux or zustand or context. tradeoffs?
+Open design space	several ways to shard the events table, explore them side by side
+Open design space	brainstorm approaches to feature flags, build vs buy
+Open design space	queue choice for background jobs: sqs, rabbit, pg based. lay out options
+Open design space	how could we do multi tenancy here, schema per tenant vs row level vs separate dbs
+Types or API shape	design the types for an Order and its line items before we write anything
+Types or API shape	sketch the api contract for POST /orders, request + response + errors
+Types or API shape	what should the interface for a PricingRule look like? ts types pls
+Types or API shape	data model for inventory locations and stock levels, schema first
+Types or API shape	define function signatures for the reservation module, no impl yet
+Types or API shape	draft the openapi spec for the products endpoints
+Types or API shape	shape of the discount object - fields, types, nullable or not
+Types or API shape	need a typed model for order status transitions before coding
+Types or API shape	json schema for the inventory webhook payload pls
+Types or API shape	pin down the rest shape for price quotes, paths and verbs
+Types or API shape	graphql schema for the mobile feed, types only
+Types or API shape	define the config file format for the cli, all keys and types
+Types or API shape	pipeline record schema - fields, types, which are optional
+Types or API shape	design the grpc proto for the prediction service
+Types or API shape	what interface should our storage adapter expose? signatures pls
+Types or API shape	typescript types for the dashboard widgets api, before impl
+Types or API shape	model the user/org/role tables, erd style
+Types or API shape	request/response contract for the upload service, incl error codes
+Types or API shape	design a clean api for the feature flag client lib
+Types or API shape	draft the event envelope type every service publishes
+Bug or failing test	orders endpoint returns 500 when cart is empty, fix
+Bug or failing test	ci red on main, pricing.test.js failing since last merge
+Bug or failing test	stock goes negative after concurrent orders. find out why
+Bug or failing test	discount applied twice on some orders?? debug pls
+Bug or failing test	test 'reserves inventory' flakes like 1 in 5 runs
+Bug or failing test	GET /products/:id 404s for skus with dashes in them
+Bug or failing test	total price off by a cent on big orders, rounding bug maybe
+Bug or failing test	npm test hangs forever on the inventory suite
+Bug or failing test	cancel order doesnt release reserved stock. whats going on
+Bug or failing test	getting TypeError cannot read property 'qty' of undefined in orders route
+Bug or failing test	login page blank in safari only, console shows nothing useful
+Bug or failing test	cli crashes w/ segfault when piping output to head
+Bug or failing test	pipeline drops rows w/ null timestamps silently, fix it
+Bug or failing test	push notifs stopped arriving on android after the upgrade
+Bug or failing test	model server oom kills every few hours, figure out cause
+Bug or failing test	terraform plan shows drift on every run for the lb, why
+Bug or failing test	e2e suite failing on ci but green locally
+Bug or failing test	memory leak in the websocket handler, heap keeps climbing
+Bug or failing test	prod db migration failed halfway, error about duplicate key
+Bug or failing test	signup form submits twice on slow connections
+Write the tests first	add bulk discount logic, but failing specs come before any code
+Write the tests first	tdd the reservation expiry, red green refactor
+Write the tests first	want the refund calc driven by tests. specs before impl pls
+Write the tests first	start with a failing test for negative stock, then make it pass
+Write the tests first	write the test cases for order splitting first, dont touch src yet
+Write the tests first	do tax rounding test-first
+Write the tests first	lets drive the price quote endpoint from tests, write them failing
+Write the tests first	before implementing the restock job write tests that fail
+Write the tests first	coupon validator: assertions go in before the implementation
+Write the tests first	build the inventory csv parser red-green style
+Write the tests first	tdd the new date parsing helper in the cli
+Write the tests first	write failing specs for the pipeline dedup step before coding
+Write the tests first	add rate limiting to the api, tests up front pls
+Write the tests first	test-first: password reset token expiry in the mobile backend
+Write the tests first	want the feature extraction fn built from failing unit tests
+Write the tests first	start w/ tests for the retry wrapper, impl after they fail
+Write the tests first	new slug generator, write the tests and watch them fail first
+Write the tests first	drive the permissions check from tests, no prod code til theyre red
+Write the tests first	tdd the terraform validation script
+Write the tests first	red first then green: currency formatter in the web app
+Parallel independent work	3 unrelated things: fix the sku lint warnings, bump express, add a health route. do em at once
+Parallel independent work	knock these out in parallel - orders docs, pricing logging, inventory seed script
+Parallel independent work	these 4 tickets dont depend on each other, run them concurrently
+Parallel independent work	split this up and do it side by side: rename price fields, add index on orders, update deps
+Parallel independent work	several independent fixes below, fan them out
+Parallel independent work	farm out: add pagination to products, add tests for refunds, cleanup unused utils. separate tasks
+Parallel independent work	do these simultaneously pls, none touch the same files
+Parallel independent work	bunch of small isolated tasks in the inventory api, work them in parallel
+Parallel independent work	handle all 5 of these at the same time, theyre independent
+Parallel independent work	run the pricing cleanup and the orders migration concurrently, no overlap
+Parallel independent work	parallelize: upgrade react, fix the a11y warnings, add sentry. separate bits
+Parallel independent work	these cli bugs are all unrelated, tackle them concurrently
+Parallel independent work	spin up workers for each pipeline stage fix, theyre independent
+Parallel independent work	three mobile backend tasks, no shared code, do em in parallel
+Parallel independent work	concurrently: retrain script cleanup, add metrics endpoint, fix docker build
+Parallel independent work	terraform: tag all resources, bump provider, fix lint. at once pls
+Parallel independent work	split across agents - each one takes one of these flaky tests
+Parallel independent work	run these migrations in parallel across the services, theyre isolated
+Parallel independent work	do all of these independently at the same time and report back
+Parallel independent work	batch of unrelated chores in the web app, fan out and merge results
+Code review	look over my diff on the pricing module before i push
+Code review	review the orders refactor pr, anything off?
+Code review	can u check commit abc123 for problems
+Code review	critique the branch feat/reservations, be harsh
+Code review	sanity check the inventory changes i just made
+Code review	go thru pr 42 and flag issues
+Code review	second pair of eyes on the discount code changes pls
+Code review	is this diff safe to merge? the stock sync one
+Code review	poke holes in my order cancel implementation
+Code review	review whats staged right now
+Code review	glance at the cli pr, anything sketchy
+Code review	check my changes to the etl job for mistakes
+Code review	audit the mobile auth pr before it goes in
+Code review	feedback on the model serving diff?
+Code review	look at the terraform changes in this branch, spot problems
+Code review	read through the last 3 commits and tell me whats wrong
+Code review	pr for the web app settings page is up, have a look
+Code review	critique this patch, especially error handling
+Code review	quick review of the migration script diff
+Code review	go over the changes on my branch vs main
+Impact of a change	if i rename price to unitPrice what breaks
+Impact of a change	planning to drop the legacy orders table, what depends on it
+Impact of a change	whats the blast radius of changing the sku format
+Impact of a change	about to bump node to 22, what would that affect
+Impact of a change	changing reservation ttl from 15 to 5 min, side effects?
+Impact of a change	who calls calculateTotal? want to change its signature
+Impact of a change	removing the discount cache, what could go wrong
+Impact of a change	if inventory counts become decimals what else has to change
+Impact of a change	switching orders ids to uuid, list everything affected
+Impact of a change	gonna make the price field required, impact?
+Impact of a change	if we change the cli exit codes what scripts break
+Impact of a change	what downstream jobs read this pipeline table, about to alter it
+Impact of a change	upgrading postgres major version, what would that touch
+Impact of a change	deleting the v1 mobile endpoints - who still hits them
+Impact of a change	if i change the model input schema whats impacted
+Impact of a change	moving the vpc cidr, what infra is affected
+Impact of a change	what consumes the user_created event, i want to change its shape
+Impact of a change	tightening cors on the web api, what might stop working
+Impact of a change	plan to remove this env var, where is it used
+Impact of a change	if we swap the logger lib what all breaks
+Understand code	explain how the order creation flow works end to end
+Understand code	walk me thru the pricing engine, im new here
+Understand code	what does reserveStock actually do
+Understand code	how does inventory get updated when an order ships
+Understand code	explain the middleware chain in the orders api
+Understand code	trace a request to /quote, which files does it hit
+Understand code	i dont get the discount resolution logic, break it down
+Understand code	how are refunds computed, step by step
+Understand code	whats the role of the stockLedger module
+Understand code	how do price overrides interact w/ base prices
+Understand code	explain the cli arg parsing code
+Understand code	how does data flow thru the etl pipeline
+Understand code	walk me through the push notification sender
+Understand code	what does the preprocessing step in the ml service do
+Understand code	how does our terraform state get managed
+Understand code	explain the auth flow in the web app
+Understand code	what happens when a job is retried in the queue code
+Understand code	help me understand the caching layer
+Understand code	how is the feature flag client initialised
+Understand code	break down how the mobile sync endpoint works
+Why a decision was made	why do we store prices in cents
+Why a decision was made	how come orders use soft delete instead of real deletes
+Why a decision was made	whats the reasoning behind the separate stock ledger table
+Why a decision was made	who decided inventory is per warehouse and what was the thinking
+Why a decision was made	why is pricing calculated server side only
+Why a decision was made	history behind the weird retry loop in orders/create?
+Why a decision was made	curious why reservations expire after 15 min specifically
+Why a decision was made	what led us to use sqlite for the toy api
+Why a decision was made	reason the discount module is its own package?
+Why a decision was made	sku codes are uppercase everywhere, was that on purpose? whats the backstory
+Why a decision was made	what made us pick go for the cli back then
+Why a decision was made	what was the motivation for batching in the pipeline
+Why a decision was made	why does the mobile backend have its own user table
+Why a decision was made	background on choosing onnx for model serving?
+Why a decision was made	we chose ecs over k8s at some point, what was the reasoning
+Why a decision was made	how did we end up w/ two auth libs in the web app
+Why a decision was made	rationale for the 30s timeout on the gateway
+Why a decision was made	what's the story behind the monolithic config file
+Why a decision was made	why was the redis cache added originally
+Why a decision was made	dig thru git history and tell me why this flag exists
+Retro or lessons	retro on last weeks orders outage, what did we learn
+Retro or lessons	the pricing launch went badly, pull out lessons
+Retro or lessons	look back at the inventory migration, what went well and not
+Retro or lessons	post-mortem for the double charge incident
+Retro or lessons	what should we take away from the black friday overload
+Retro or lessons	write up lessons from the reservation bug saga
+Retro or lessons	reflect on how the q3 release went
+Retro or lessons	what can we learn from the stock sync rollback
+Retro or lessons	summarise takeaways from the discount fiasco
+Retro or lessons	incident review for the 500s on checkout
+Retro or lessons	retro for the cli v2 release
+Retro or lessons	what went wrong w/ the pipeline backfill, lessons pls
+Retro or lessons	mobile app launch, look back and note learnings
+Retro or lessons	model drift incident last month, takeaways?
+Retro or lessons	post-incident writeup for the dns outage
+Retro or lessons	lessons from the web redesign project
+Retro or lessons	reflect on the db migration that took 3x longer than planned
+Retro or lessons	looking back at the auth rewrite, what would we do differently
+Retro or lessons	what did the on-call rotation teach us this quarter
+Retro or lessons	retro on the infra cost spike
+Docs prose	write the README for the inventory api
+Docs prose	polish the docs for the orders endpoints, theyre rough
+Docs prose	rewrite the pricing guide so a new hire gets it
+Docs prose	need a getting started doc for the toy api
+Docs prose	clean up the wording in our api reference
+Docs prose	draft a how-to for adding a new discount type
+Docs prose	make the CONTRIBUTING doc less awful
+Docs prose	write user facing docs for stock reservations
+Docs prose	tidy the changelog entry prose for the orders release
+Docs prose	explain the refund policy in the help docs
+Docs prose	write a README for the cli
+Docs prose	rewrite the pipeline runbook, its confusing
+Docs prose	docs for the mobile sdk setup, pls
+Docs prose	write an onboarding guide for the ml service
+Docs prose	polish the infra architecture doc
+Docs prose	user guide for the web app settings page
+Docs prose	fix grammar and flow in the deployment docs
+Docs prose	write a faq page about our api limits
+Docs prose	draft release notes for v3 in plain english
+Docs prose	turn these bullet notes into a readable design doc
+Decide an agent, model or prompt change	is the new system prompt for the order assistant actually better? need a verdict
+Decide an agent, model or prompt change	pricing chatbot on a cheaper llm - good enough? need evidence before swapping
+Decide an agent, model or prompt change	compare old vs new tool setup for the inventory agent, ship or not
+Decide an agent, model or prompt change	tweaked the prompt for sku categorisation, is it an improvement
+Decide an agent, model or prompt change	run an experiment: gpt vs claude for order email drafting
+Decide an agent, model or prompt change	does adding the lookup tool help the support agent or not
+Decide an agent, model or prompt change	decide if the shorter prompt is good enough for refund triage
+Decide an agent, model or prompt change	new few-shot examples for discount explanations, better or worse?
+Decide an agent, model or prompt change	want to know if temperature 0 improves the product description agent
+Decide an agent, model or prompt change	should the order bot get a retrieval step? measure before we commit
+Decide an agent, model or prompt change	is the upgraded model better for code completion in the ide plugin
+Decide an agent, model or prompt change	compare two prompts for summarising support tickets, pick a winner
+Decide an agent, model or prompt change	did removing the planner step hurt the agent
+Decide an agent, model or prompt change	switching embeddings model in the search service, is it a win
+Decide an agent, model or prompt change	evaluate the new routing prompt before rollout
+Decide an agent, model or prompt change	agent with fewer tools vs more tools - which performs better
+Decide an agent, model or prompt change	decide whether to keep the chain of thought instruction
+Decide an agent, model or prompt change	ab test the classifier prompt and tell me if we ship it
+Decide an agent, model or prompt change	is the fine tuned model worth it over the base one
+Decide an agent, model or prompt change	prompt v2 for the triage agent, controlled comparison pls
+Merge, deploy, canary	pr is approved, merge it and deploy
+Merge, deploy, canary	ship the orders fix to prod and watch it
+Merge, deploy, canary	roll out pricing v2, canary first
+Merge, deploy, canary	deploy the inventory api and keep an eye on errors
+Merge, deploy, canary	merge #88 and push to production
+Merge, deploy, canary	release the reservation change, monitor after
+Merge, deploy, canary	its green and approved, land it
+Merge, deploy, canary	push the discount hotfix live and watch metrics
+Merge, deploy, canary	canary the stock sync change to 10% then full
+Merge, deploy, canary	get the approved refund pr into prod
+Merge, deploy, canary	deploy the web app to prod and watch dashboards
+Merge, deploy, canary	cut a release of the cli and publish it
+Merge, deploy, canary	roll the new model version out gradually
+Merge, deploy, canary	ship the pipeline change, watch the next run
+Merge, deploy, canary	apply the terraform to prod after merge
+Merge, deploy, canary	merge and deploy the mobile backend, monitor crash rate
+Merge, deploy, canary	approved, go ahead and release to prod
+Merge, deploy, canary	promote staging to production and watch for regressions
+Merge, deploy, canary	land this and do a canary rollout
+Merge, deploy, canary	get it out to prod, revert fast if the error rate jumps
+No row fits	build a webhook that tells the warehouse system when an order is placed
+No row fits	write a script to seed the inventory db w/ fake products
+No row fits	add a nightly job that recomputes prices from supplier feeds
+No row fits	small cli tool to dump orders as csv
+No row fits	hook the orders api up to stripe
+No row fits	cron to clean up expired reservations
+No row fits	export inventory to google sheets every morning
+No row fits	make a little admin page to edit prices
+No row fits	integrate shipping rates from a carrier api
+No row fits	script to backfill missing sku descriptions
+No row fits	slack integration that posts deploy notices
+No row fits	write a bash script to rotate logs
+No row fits	add a scheduled job to vacuum the db
+No row fits	small tool to diff two json configs
+No row fits	integrate sentry into the mobile backend
+No row fits	build a lambda that resizes uploaded images
+No row fits	script that pulls metrics from datadog into a csv
+No row fits	add a github action that labels prs by path
+No row fits	quick utility to convert yaml to env files
+No row fits	make a discord bot that posts build status
+Open a PR	open a pr for this
+Open a PR	create a pull request for the pricing fix
+Open a PR	make a pr from my branch to main
+Open a PR	get the inventory changes up on github for review as a pr
+Open a PR	pr this pls
+Open a PR	raise a pull request w/ the orders refactor
+Open a PR	can u open the pr for the reservation work
+Open a PR	push and open pr
+Open a PR	get a pr up for the discount stuff
+Open a PR	create pr, title something like fix rounding
+Open a PR	cli changes need a pull request against main
+Open a PR	pr for the pipeline fix pls
+Open a PR	make a pull request against develop
+Open a PR	submit this as a pr
+Open a PR	terraform updates are done, pr them
+Open a PR	create the pull request for the web app branch
+Open a PR	file a pr with these commits
+Open a PR	send this up as a pull request
+Open a PR	draft a pr description and open it
+Open a PR	ok ready, make the pull req
+Non-trivial engineering	implement multi warehouse inventory end to end, schema to api
+Non-trivial engineering	big refactor: move pricing from callbacks to async/await across the codebase
+Non-trivial engineering	build the full returns feature for orders, all layers
+Non-trivial engineering	rework the orders service into modules, big change
+Non-trivial engineering	add full multi currency support to the api
+Non-trivial engineering	migrate the whole toy api from express to fastify
+Non-trivial engineering	implement reservations from scratch with expiry, tests, docs
+Non-trivial engineering	overhaul inventory storage to an event log, all the way thru
+Non-trivial engineering	build the complete discount engine with stacking rules
+Non-trivial engineering	replace the in memory store with postgres everywhere
+Non-trivial engineering	rewrite the cli in rust, full port
+Non-trivial engineering	build the new data pipeline end to end
+Non-trivial engineering	migrate the mobile backend to a new auth provider, whole thing
+Non-trivial engineering	implement model versioning in the ml service across all endpoints
+Non-trivial engineering	move all infra from ecs to kubernetes
+Non-trivial engineering	full redesign of the web app nav, all pages
+Non-trivial engineering	break the monolith's billing out into its own service
+Non-trivial engineering	add i18n across the entire web app
+Non-trivial engineering	implement offline sync for mobile, client and server
+Non-trivial engineering	large refactor of the auth layer touching every service
+NONE	thanks thats all for now
+NONE	whats the diff between let and const again
+NONE	how are u today
+NONE	is it friday yet
+NONE	what time zone is utc+9
+NONE	cool that worked
+NONE	what does http 418 mean
+NONE	how long have u been running
+NONE	which model are you
+NONE	lol nice
+NONE	what is a monad, quick version
+NONE	remind me what idempotent means
+NONE	how many tokens have we used
+NONE	whats the weather in tokyo
+NONE	are you still there
+NONE	what do you think of vim vs emacs
+NONE	how do i exit vim lol
+NONE	is it pronounced gif or jif
+NONE	ok sounds good, lets continue tomorrow
+NONE	what can you do
+Rough idea, no plan yet	Customers keep asking whether they can reserve stock before paying, and I think the orders API could support some kind of hold. I have nothing written down beyond that thought. Could you turn it into real, scoped work we can pick up?
+Rough idea, no plan yet	Sales mentioned that bundle pricing would help them close larger accounts, so catalogue items could be sold together at a discount. I have not thought it through at all. Please shape this into tickets the team can start on.
+Rough idea, no plan yet	I've been wondering if the inventory service should warn buyers when a SKU is about to run out. It's only a hunch from a conversation with Priya in support. Can you take it from here and make it concrete?
+Rough idea, no plan yet	Rough idea: let warehouse staff flag damaged units through the inventory API so they stop counting as sellable. No plan, no design. Turn this into something we can actually schedule.
+Rough idea, no plan yet	Maybe we could offer loyalty discounts in the pricing module for repeat buyers. I'm not sure what that looks like yet. Help me get from this vague thought to a set of actionable tasks.
+Rough idea, no plan yet	A partner asked about webhooks when an order ships, and it made me think our orders API might need some notification layer. I have no spec and no estimate. Could you break that half-formed thought into filed work?
+Rough idea, no plan yet	What if the pricing endpoints supported time-limited promotions, like a weekend sale? I only have the shape of the idea in my head. Please staff it into tickets with a clear first step.
+Rough idea, no plan yet	Something about returns feels missing from the orders flow; people email us to send items back and nothing in the API handles it. I don't have a plan. Can you turn that observation into proper backlog items?
+Rough idea, no plan yet	I had a thought on the train: per-region stock levels in the inventory service, so the Osaka and Tokyo warehouses show separately. Nothing more than that so far. Take it and make it real work.
+Rough idea, no plan yet	Our finance lead floated the idea of multi-currency prices on the /prices endpoint. It's very early and I haven't scoped anything. Could you convert this into a small set of tickets we can prioritise?
+Rough idea, no plan yet	Our mobile app has no offline mode, and riders in the subway lose their cart every time. I keep thinking we should do something about it but have no plan. Could you shape this into concrete tickets?
+Rough idea, no plan yet	The data team mentioned that nightly pipeline failures are only noticed the next morning. Maybe some kind of self-healing rerun would help, but I have nothing beyond the hunch. Please turn it into scoped work.
+Rough idea, no plan yet	I'd love our CLI to remember a user's last few commands per project. It's just a wish at this point. Can you take it from here and file what's needed?
+Rough idea, no plan yet	Half-formed thought: the ML service could expose a confidence score so the web app can hide shaky recommendations. No design yet. Help me turn it into something the team can start next sprint.
+Rough idea, no plan yet	Kenji suggested dark mode for the admin dashboard during lunch. I have no requirements and no plan, only that suggestion. Could you staff it into tickets?
+Rough idea, no plan yet	maybe we could let customers export their invoices as CSV from the web app? nothing planned, just floating it. make it into real work please
+Rough idea, no plan yet	Our infra costs spike every Friday and I suspect we could scale the batch workers down on weekends. That's the whole thought so far. Please break it into actionable backlog items with a first experiment.
+Rough idea, no plan yet	I have an idea for a weekly digest email for project owners in our SaaS app. No wireframes, no tickets. Turn it into filed work we could pick from.
+Rough idea, no plan yet	The mobile backend could probably batch push notifications instead of sending them one by one. I haven't investigated. Can you turn this rough thought into tickets?
+Rough idea, no plan yet	It would be nice if the data pipeline could tag every dataset with its owner. That's where my thinking stops. Please take it and shape it into a plan of tickets.
+Acceptance criteria unknown	We want a bulk import endpoint for the inventory service, but nobody agrees on what success looks like for partial failures. Before anyone writes code, could you pin down what done means for it?
+Acceptance criteria unknown	Product asked for better discount handling in the pricing module. That phrase could mean five different things. Please help me define testable acceptance criteria before we start building.
+Acceptance criteria unknown	I need to add order cancellation to the orders API, yet it's unclear whether refunds, restocking and notifications are in scope. Can you interview me and write a short spec with checkable outcomes?
+Acceptance criteria unknown	Leadership approved holding inventory for pending checkouts, yet the ticket text is two words long. I'd like us to agree which observable outcomes mean this work is finished. Can you draft them with me?
+Acceptance criteria unknown	Before we touch the /orders/:id/status endpoint, I'd like the requirements nailed down: which transitions are legal, what errors look like, and how we'd verify each one. Can you draft those?
+Acceptance criteria unknown	Marta wants price rounding fixed properly. I honestly don't know what properly means here. Help me turn that into a concrete list of conditions the change must meet.
+Acceptance criteria unknown	We're adding low-stock alerts to the inventory API, but the thresholds, channels and recipients are all undecided. Please ask me the questions needed to write acceptance criteria.
+Acceptance criteria unknown	The ticket for tiered pricing says support volume discounts and nothing else. What should we be able to demonstrate when it's complete? Draft that with me before implementation.
+Acceptance criteria unknown	I'm about to start on partial shipments in the orders service but realised I can't say how we'd know it works. Could you define the expected behaviours and edge cases first?
+Acceptance criteria unknown	Our stakeholders want an audit trail for stock changes. Before building, can you help me write down exactly what must be recorded and how we would test it?
+Acceptance criteria unknown	We're adding SSO to the web app and every stakeholder has a different picture of the finished state. Could you run a short interview with me and produce requirements we can check off?
+Acceptance criteria unknown	The mobile team asked for faster app start. Without a target number or measurement method that's not buildable. Help me define what done looks like.
+Acceptance criteria unknown	Our CLI needs a config migration command, but I'm unsure what counts as success when a user's file is half valid. Please draft acceptance criteria before I write anything.
+Acceptance criteria unknown	The data pipeline should handle late events according to the roadmap. I'd like that turned into explicit, testable conditions first.
+Acceptance criteria unknown	what does finished even mean for the new search page? PM says make it good. help me write criteria before we build
+Acceptance criteria unknown	We want rate limiting on the public API gateway, though nobody has said which limits, which clients, or what the error response should be. Can you nail down the spec with me?
+Acceptance criteria unknown	The ML service should support model versioning. Before implementation, I need a precise list of what a caller can expect so QA has something to verify.
+Acceptance criteria unknown	Infra asked for zero-downtime database migrations. Please help me translate that into measurable acceptance criteria and failure cases.
+Acceptance criteria unknown	Our support team wants a customer impersonation feature in the admin panel. The security, logging and scope requirements are fuzzy. Can you clarify them with me one question at a time?
+Acceptance criteria unknown	Notification preferences for the mobile app exist only as a title on the board. Before estimating, please help me write outcomes QA could pass or fail against.
+Open design space	Stock counts in the inventory service drift under concurrent orders. I can see optimistic locking, a queue per SKU, or database row locks as fixes. Could you lay out the trade-offs before we pick one?
+Open design space	For caching price lookups we could use an in-process LRU, Redis, or precomputed tables refreshed on change. I'd like the options compared against our traffic before deciding.
+Open design space	There are a few ways to model order state in the orders API: a status string, an event log, or an explicit state machine. Please explore them and tell me which fits best.
+Open design space	I'm torn between soft-deleting products and moving them to an archive table in the inventory service. Can you brainstorm alternatives and weigh each?
+Open design space	Pagination for GET /orders could be offset-based, cursor-based or keyset. Before I commit, could you compare these for our access patterns?
+Open design space	We need currency conversion in pricing. Should rates be fetched live, cached hourly, or snapshotted per order? Walk me through the approaches.
+Open design space	Several designs come to mind for discount stacking rules, from a simple priority list to a small rules engine. I'd like two or three sketched and contrasted before we choose.
+Open design space	How should the inventory API notify other services of stock changes: polling, webhooks, or an event bus? Please explore the space with me.
+Open design space	Before implementing idempotency keys on POST /orders, help me consider where to store them and how long to keep them, with pros and cons for each option.
+Open design space	I could split pricing into its own service or keep it as a module in the monolith. Brainstorm the paths and tell me what each costs us.
+Open design space	Our web app's form state is a mess. We could adopt a form library, write a small reducer, or lean on the server. Could you compare these approaches before we refactor?
+Open design space	For the CLI's plugin system I see three options: dynamic require, a subprocess protocol, or WASM. Lay out the trade-offs so we can choose deliberately.
+Open design space	The data pipeline needs backfills. Should we rerun the DAG with a date range, build a separate backfill job, or snapshot and replay? Please weigh the alternatives.
+Open design space	brainstorm with me: how should the mobile backend handle feature flags, a config service, env vars, or a vendor?
+Open design space	Our ML service must serve two model versions at once for an A/B test. I can think of routing in the gateway, in the service, or in the client. Explore these and recommend one.
+Open design space	We're choosing between Terraform workspaces and separate state files per environment. What are the realistic options and their downsides?
+Open design space	Several approaches exist for search in the web app: Postgres full-text, Elasticsearch, or a hosted service. Before we pick, could you compare cost, latency and operational load?
+Open design space	Real-time updates for the dashboard could use websockets, server-sent events or polling. Please explore each against our constraints before I decide.
+Open design space	Thomas and I disagree on whether the CLI should store credentials in the OS keychain or an encrypted file. Could you list the options neutrally and evaluate them?
+Open design space	The mobile backend's image uploads could go through our API, straight to S3 with presigned URLs, or via a CDN worker. Help me think through the design space first.
+Types or API shape	Before I implement the new returns flow in the orders API, I'd like the request and response shapes designed. Could you propose the TypeScript types and the endpoint contract first?
+Types or API shape	The pricing module passes raw numbers around for money, and bugs keep appearing. Please design a Money type and the function signatures that use it before we change any logic.
+Types or API shape	We're adding warehouses to the inventory service. Can you sketch the data model for Warehouse, StockLevel and Transfer, and their relationships, before I write migrations?
+Types or API shape	I need an OpenAPI definition for POST /orders and GET /orders/:id that we can agree on with the frontend team. Draft the schema, including error bodies.
+Types or API shape	Order status is currently a free-form string. Design a discriminated union for the states so illegal combinations can't be represented.
+Types or API shape	Before building the discount engine, could you define the interfaces for a Rule, a Cart and an Evaluation result? I want the shape settled first.
+Types or API shape	What should the JSON payload for the stock-changed webhook look like? Please design the event shape and versioning before anyone emits it.
+Types or API shape	The inventory API returns slightly different product objects from three endpoints. Help me design one canonical Product shape and the field naming rules.
+Types or API shape	I'm writing a pricing SDK for internal callers. Propose the public method signatures and types; implementation comes later.
+Types or API shape	Can you design the database schema for order line items, including how we store price at time of purchase and applied discounts?
+Types or API shape	Our web app's settings page talks to the backend through ad hoc fetches. Before refactoring, I'd like a typed API client contract defined. Could you draft the interfaces?
+Types or API shape	The CLI's config file has grown organically. Please design a schema with types and validation rules before I write the loader.
+Types or API shape	The data pipeline passes records as untyped dicts between stages. Could you propose dataclasses or typed models for each stage boundary?
+Types or API shape	need a GraphQL schema for the mobile backend's feed, just the types and queries for now, no resolvers
+Types or API shape	For the ML service's prediction endpoint, design the request and response contract, including how we report model version and confidence.
+Types or API shape	We're adding a gRPC service for internal billing. Could you write the proto definitions first so both teams can look them over?
+Types or API shape	Before implementing the event bus, I'd like the envelope format designed: ids, timestamps, schema version and payload typing.
+Types or API shape	Our infra tooling reads YAML descriptions of services. Help me design the shape of that document and its type definitions before we write the parser.
+Types or API shape	Please model notifications for the mobile backend as types: channels, templates, delivery attempts. I want the domain shape right before code.
+Types or API shape	The REST API for team invites needs designing: endpoints, status codes, payloads. Can you propose the contract and we'll iterate on it?
+Bug or failing test	After yesterday's merge, creating an order with two or more line items crashes with an internal server error. The stack trace complains that sku is read from undefined in orders/create.js. Could you locate the cause and correct it?
+Bug or failing test	The pricing module rounds 19.995 down to 19.99 instead of up, so invoices are a cent short. Please track down where the rounding goes wrong.
+Bug or failing test	test/inventory.test.js started failing on CI with a timeout in reserves stock atomically, yet it passes locally. Can you work out what's different and fix it?
+Bug or failing test	Stock counts go negative when two orders hit the same SKU at once. I'd like the root cause found rather than a guard bolted on.
+Bug or failing test	GET /orders?page=2 returns the same rows as page 1. Something in the pagination query is off; can you debug it?
+Bug or failing test	CI is red on main: npm test reports 3 failures in pricing.spec.js after the dependency bump. Please investigate and get it green.
+Bug or failing test	Discount codes apply twice when a customer refreshes the checkout page. Could you reproduce and fix this bug?
+Bug or failing test	The inventory service crashes on startup with ECONNREFUSED 127.0.0.1:5432, but only in Docker. Help me figure out why.
+Bug or failing test	Orders placed after midnight UTC show yesterday's date in the confirmation email. I suspect a timezone issue in orders/format.js; can you confirm and correct it?
+Bug or failing test	The price for bundles is wrong whenever one item is out of stock; we charge the full bundle. Please find where that logic breaks.
+Bug or failing test	Users report the web app logs them out every few minutes since Tuesday's release. Session cookies look fine in the browser. Could you dig into what changed and repair it?
+Bug or failing test	Our CLI throws TypeError: path must be a string when run with no arguments. Can you track this down?
+Bug or failing test	The nightly data pipeline produced duplicate rows for 14 November. I'd like to understand why the dedupe step missed them, then fix it.
+Bug or failing test	android push notifications stopped arriving after the mobile backend upgrade, iOS still fine. what broke?
+Bug or failing test	The ML service returns NaN scores for about 2% of requests. Please find which inputs cause it and correct the preprocessing.
+Bug or failing test	terraform plan wants to recreate the production load balancer even though nothing changed. Could you figure out what is causing the drift?
+Bug or failing test	The GitHub Actions workflow dies at the lint step with an ESLint config error that nobody can reproduce locally. Please diagnose it.
+Bug or failing test	Our e2e test for the signup page flakes about one run in five. Can you identify the race and make it deterministic?
+Bug or failing test	The mobile backend's image resize endpoint leaks memory until the pod is OOM-killed after about six hours. Help me locate the leak.
+Bug or failing test	A regression on the search page: filters reset when you paginate. It worked in v2.3. Could you bisect and fix it?
+Write the tests first	I want to add a bulk discount to the pricing module, and I'd like it done test-first. Please write the failing tests for the tiers before touching calculatePrice().
+Write the tests first	For the new stock reservation endpoint, start by writing tests that describe the behaviour and confirm they fail. Only then implement the handler.
+Write the tests first	Could you build the order cancellation feature using TDD? I want to see each test go red before you write the code that makes it pass.
+Write the tests first	Before implementing currency conversion in pricing/convert.js, write the unit tests that pin down rounding and unsupported currencies, and show me them failing.
+Write the tests first	Let's add low-stock alerts to the inventory service, but begin with a red test for the threshold logic and work outward from there.
+Write the tests first	I'd like the refund calculation written so that its spec comes first: tests for partial refunds, full refunds and shipping, all failing, then the implementation.
+Write the tests first	I'd like the order history route built from its specs outward. Start with supertest cases that go red against the empty handler, then add code until each passes in turn.
+Write the tests first	When you add SKU validation to the inventory API, write the tests before the validator. I want evidence the tests caught the missing code.
+Write the tests first	Implement coupon expiry in the pricing module the red-green-refactor way, committing the failing test separately from the code.
+Write the tests first	For the tax calculation helper, please lead with tests covering each region, and only write production code once they're failing for the right reason.
+Write the tests first	We need a slugify helper in the web app. Please do it test-first: failing cases for unicode, spaces and duplicates, then the function.
+Write the tests first	Add a --dry-run flag to the CLI, but write the integration test that expects no file changes before implementing it.
+Write the tests first	For the pipeline's new dedupe stage, could you write pytest cases that fail on the current code first, and then implement the stage?
+Write the tests first	tdd please: rate limiter middleware for the mobile backend. tests first, implementation after.
+Write the tests first	I want the feature-scaling function in the ML service built from tests. Write expectations for empty input and outliers, see them fail, then code it.
+Write the tests first	Could you write failing tests for the retry-with-backoff helper in our infra scripts before implementing the helper itself?
+Write the tests first	The password strength checker for signup should be developed test-first; start with cases that describe what we accept and reject.
+Write the tests first	Build the date-range parser for the CLI by writing the tests up front, confirming they're red, and then implementing until green.
+Write the tests first	For the mobile backend's deep-link resolver, write the test suite before the code so we know the tests can actually fail.
+Write the tests first	Please add webhook signature verification to our web app, starting from a failing test with a known-good and a tampered payload.
+Parallel independent work	I have three unrelated chores in the inventory API: rename the sku column, add an index on warehouse_id, and update the setup example. None depends on the others. Could you do them at the same time?
+Parallel independent work	Please handle these independently and in parallel: clean up the lint warnings in pricing/, bump express to the latest patch, and add a health-check route to the orders service.
+Parallel independent work	There are four separate tickets for the orders API, INV-101, INV-104, INV-107 and INV-110, and they touch different files. Can you split them across workers and run them concurrently?
+Parallel independent work	Three small independent changes: add JSDoc to calculatePrice(), remove the unused moment dependency, and make the port configurable. Work them side by side rather than one after another.
+Parallel independent work	Can you fan out these tasks? Write a seed script for products, add CORS config, and convert the logger to pino. They don't share anything.
+Parallel independent work	I'd like five separate endpoints in the inventory API documented, each in its own file. Since they're unrelated, please do them all at once.
+Parallel independent work	Two independent fixes in the pricing module and one in orders, all in different files. Spin up separate agents so they proceed simultaneously.
+Parallel independent work	These migrations don't overlap: add created_at to products, add a notes column to orders, and drop the legacy prices_old table. Run them in parallel branches.
+Parallel independent work	Please run these concurrently: add tests for the discount module, upgrade Node to 22 in the Dockerfile, and tidy the error messages in /orders.
+Parallel independent work	I've got a list of six unrelated tidy-ups across the inventory service. Distribute them so they happen in parallel and report back when all are done.
+Parallel independent work	In the web app, three independent pieces are waiting: the footer redesign, the 404 page, and the newsletter form. They touch separate components, so please work on them concurrently.
+Parallel independent work	Our CLI has four unrelated issues open (#211, #214, #219, #230). Could you tackle all of them simultaneously, each on its own branch?
+Parallel independent work	The data pipeline needs separate fixes in the ingest, transform and export stages, and none of them interact. Please split them across parallel workers.
+Parallel independent work	do these at the same time: upgrade react, add sentry, correct the typo on the pricing page. unrelated
+Parallel independent work	For the mobile backend, run three independent jobs in parallel: add request IDs to logs, migrate env config to dotenv, and add a /version endpoint.
+Parallel independent work	The ML service has three separate cleanup tasks: pin numpy, delete the dead notebook folder, and add type hints to utils.py. Please handle them concurrently.
+Parallel independent work	In our infra repo, update the Terraform provider, rotate the CI cache key, and add tags to the S3 buckets. These are independent, so fan them out.
+Parallel independent work	Five translation files in the web app need the same new keys, one per language. Please work through them simultaneously rather than in sequence.
+Parallel independent work	Could you take these independent tickets, OPS-12, OPS-15 and OPS-18, and have each done by a separate worker at once?
+Parallel independent work	I have a batch of unrelated doc fixes across four microservices. Since there's no shared state, run them as parallel tasks and give me one summary.
+Code review	I just pushed feat/bulk-discount with changes to pricing/calculate.js and its tests. Could you go through the diff and point out anything that would block merging?
+Code review	PR #42 adds idempotency keys to POST /orders. Before I approve it, please review it for correctness and race conditions.
+Code review	Here is the commit that rewrote the stock reservation logic (a1b2c3d). Can you critique it and tell me what you'd change?
+Code review	Could you take a critical look at the changes on my branch against main? It's the inventory pagination rework, mostly in routes/products.js.
+Code review	Ana opened a pull request that refactors the discount rules into a table. I'd like a second pair of eyes on it before I sign off.
+Code review	Please check the uncommitted diff in the orders service for bugs, missing tests and anything that breaks the API contract.
+Code review	Review the last three commits on feat/returns and flag only blocking issues.
+Code review	Someone changed the rounding helper in pricing/money.js yesterday. Look over that change and tell me whether it's safe.
+Code review	I've finished the warehouse-transfer endpoint. Before sharing it with the team, could you assess the diff with fresh eyes?
+Code review	Can you scrutinise PR #57 on the inventory API? I'm specifically worried about how it handles concurrent updates.
+Code review	PR #318 in the web app swaps our state management to Zustand. Could you review it and list anything that would cause regressions?
+Code review	My branch adds a plugin loader to the CLI. Please go over the diff and tell me what a careful maintainer would push back on.
+Code review	A teammate submitted a change to the pipeline's dedupe step. Could you check it for correctness before it goes in?
+Code review	quick review of my diff? mobile backend auth middleware, nothing else changed
+Code review	The ML service got a new feature-store client in commit 9f8e7d6. Please critique the change, focusing on error handling.
+Code review	Here's a Terraform change that moves our databases to a new subnet. Look it over for anything that might cause downtime.
+Code review	Would you assess the open pull request that adds pagination to our GraphQL API? I want blocking issues only.
+Code review	I rewrote the retry logic in the mobile backend's payment client. Can you give the diff a hard look before I ask Daniel to approve it?
+Code review	Please evaluate the changes on feat/sso in our web app against main and tell me if anything is wrong.
+Code review	Could someone independent read through PR #77 for the data pipeline? I wrote it, so I shouldn't be the one signing it off.
+Impact of a change	I'm planning to rename the price field to unitPrice in the pricing module's output. Before I do, could you tell me every caller and test that would be affected?
+Impact of a change	We want to change the orders table's id from an integer to a UUID. What would that break across the orders API and its consumers?
+Impact of a change	If I make warehouse_id required on POST /inventory, which clients and tests would start failing? Please map the impact before I change it.
+Impact of a change	I'm about to bump express from 4 to 5 in the inventory service. Can you work out what in our code would be affected?
+Impact of a change	Before removing the deprecated /v1/prices endpoint, I'd like to know who still depends on it and what would stop working.
+Impact of a change	Changing the rounding mode in money.js from half-up to banker's rounding seems simple, but what totals, invoices or tests would shift?
+Impact of a change	We're thinking of moving stock reservations from the orders service into inventory. What's the blast radius of that move?
+Impact of a change	If I change the discount stacking order so percentage discounts apply before fixed ones, which flows and expected values would change?
+Impact of a change	Please trace what depends on calculateTax() before I change its signature to take a region object.
+Impact of a change	I want to drop the legacy status column from orders. Which queries, reports and jobs would that disturb?
+Impact of a change	We plan to upgrade the web app from React 17 to 18. Before starting, could you identify the components and libraries most likely to be affected?
+Impact of a change	I'm going to change the CLI's default output from text to JSON. What scripts and users would that break?
+Impact of a change	The pipeline's customer_id column is switching from int to string. Please list every downstream table and job this would touch.
+Impact of a change	what breaks if we turn on strict mode in the tsconfig for the mobile backend?
+Impact of a change	If we retrain the ML model with a new feature set, which services that consume its scores would notice the difference?
+Impact of a change	We're about to change the VPC CIDR range in our infra repo. Help me understand the consequences before I apply it.
+Impact of a change	Before deleting the shared utils package, I'd like to know which services import it and what would fail.
+Impact of a change	Changing the session timeout in the web app from 24 hours to 1 hour sounds small. What user flows and background jobs would it impact?
+Impact of a change	If I rename the push_tokens table in the mobile backend, which endpoints, workers and migrations would be affected?
+Impact of a change	We want to switch the event bus serialization from JSON to Avro. What consumers would need changes, and what could silently break?
+Understand code	I'm new to the orders API. Could you explain how a request to POST /orders flows from the router through validation to the database?
+Understand code	The pricing module has a function called resolveRules() that I can't follow. Please walk me through what it does step by step.
+Understand code	How does the inventory service decide which warehouse to pull stock from when an order comes in?
+Understand code	Can you explain the middleware chain in app.js and the order it runs in?
+Understand code	I keep seeing a reservationToken passed around in the orders code. What is it, where is it created, and where is it consumed?
+Understand code	Please describe how discounts are applied in calculateTotal(), including the order in which rules run.
+Understand code	Walk me through what happens when a stock update fails halfway in inventory/update.js.
+Understand code	How do errors propagate from the database layer to the HTTP response in the inventory API?
+Understand code	I need a mental model of the pricing module before I touch it. Could you outline its main pieces and how they talk to each other?
+Understand code	What does the cron job in jobs/expireReservations.js actually do, and when does it run?
+Understand code	I've just joined the web app team. Could you explain how authentication works from the login form to the session cookie?
+Understand code	How does the CLI parse subcommands and dispatch them to handlers? Please trace it for tool sync --force.
+Understand code	Walk me through the data pipeline's transform stage and what each step does to a record.
+Understand code	what does this hook in useInfiniteFeed.ts do? i don't get the ref juggling
+Understand code	Please describe how the ML service loads models at startup and how it picks one per request.
+Understand code	Can you explain how our Terraform modules are composed for the staging environment?
+Understand code	I need to understand the retry and dead-letter logic in the mobile backend's job queue before on-call. How does it work?
+Understand code	How does the web app's router handle lazy-loaded routes and their loading states?
+Understand code	Help me understand the caching layer in the API gateway: what gets cached, for how long, and how it's invalidated.
+Understand code	Could you trace how a push notification travels from the mobile backend's event to the device?
+Why a decision was made	The orders API stores prices in integer cents rather than decimals. Before I change anything, could you find out what led to that choice?
+Why a decision was made	Why does the inventory service use a separate reservations table instead of decrementing stock directly?
+Why a decision was made	Someone chose to put pricing rules in a JSON file instead of the database. Can you dig through the git history and PRs to find the reasoning?
+Why a decision was made	I'm curious about the decision to make DELETE /products a soft delete. Is there a commit message or discussion that explains it?
+Why a decision was made	The pricing module avoids floating point everywhere, even for percentages. What motivated that, according to the history?
+Why a decision was made	We pin Node to 18 in the inventory Dockerfile despite 22 being available. Is there a recorded reason?
+Why a decision was made	Why is order confirmation sent from a background job rather than inline in the request?
+Why a decision was made	Can you find the backstory behind the 15-minute expiry on stock reservations? It seems arbitrary.
+Why a decision was made	I'd like to know what problem the custom retry wrapper in orders/db.js was introduced to solve. Please check blame and linked tickets.
+Why a decision was made	The inventory API returns 200 with an empty list instead of 404 for unknown categories. Was that deliberate, and what was the argument?
+Why a decision was made	Our web app uses a hand-rolled router instead of a library. Could you find out from the commit history and ADRs why that was decided?
+Why a decision was made	Why does the CLI write its cache under ~/.local/share rather than the project folder?
+Why a decision was made	The data pipeline runs on a single large machine instead of a cluster. Is there an old design doc or discussion explaining that choice?
+Why a decision was made	who decided the mobile backend should use polling instead of websockets, and what was the reasoning?
+Why a decision was made	Please dig up the rationale for the ML service caching predictions for exactly 10 minutes.
+Why a decision was made	Our infra uses separate AWS accounts per environment. What drove that decision originally?
+Why a decision was made	I'm wondering what motivated the move from REST to GraphQL in the mobile backend two years ago. Can you trace it through old PRs?
+Why a decision was made	Why is the signup flow split into three pages in the web app? Look for the original ticket or design notes.
+Why a decision was made	The CLI deliberately ignores .gitignore when syncing. Is that intentional, and where was it argued?
+Why a decision was made	Can you find out what led the team to vendor the date library instead of installing it from npm?
+Retro or lessons	Last week the orders API double-charged about forty customers for two hours. Now that it's fixed, could you help me pull together what went wrong and what we should change in our process?
+Retro or lessons	The pricing module release slipped by three weeks. Let's look back at the project and identify the lessons for next quarter.
+Retro or lessons	Please draft a post-mortem for Tuesday's inventory outage, using the incident timeline in the channel and the related commits.
+Retro or lessons	Our migration of order statuses to a state machine is done. What went well, what didn't, and what would we do differently?
+Retro or lessons	We shipped the warehouse transfers feature yesterday. Can you run a short retrospective over the PRs and comments to find recurring problems?
+Retro or lessons	The stock-count defect took us four days to diagnose. I'd like to reflect on why it was so slow to find and what would have shortened it.
+Retro or lessons	Looking back at the last three releases of the inventory API, what patterns in our hotfixes stand out?
+Retro or lessons	Help me write up lessons learned from the discount-code abuse incident in October.
+Retro or lessons	The rewrite of calculatePrice() overran badly. Could you analyse the history of that work and tell me where the estimates went off?
+Retro or lessons	Now that the orders service migration to Postgres 16 is complete, let's capture what we learned so the next upgrade goes smoother.
+Retro or lessons	Our web app had a 90-minute outage during Black Friday. Once things calm down, I'd like a blameless write-up of causes and follow-up actions.
+Retro or lessons	The CLI v3 launch got a lot of angry issues. Can you look back over them and summarise what we should take away?
+Retro or lessons	Please run a retro on the data pipeline project that wrapped up last month: goals, outcomes, surprises.
+Retro or lessons	what did we learn from the app store rejection last sprint?
+Retro or lessons	The ML model rollout caused a drop in conversions before we rolled back. I want an honest analysis of how it got past our checks.
+Retro or lessons	Our Terraform state got corrupted on Friday. Could you help me reconstruct what happened and the process changes it suggests?
+Retro or lessons	Reflect with me on the past quarter of on-call pages for the mobile backend. Which incidents keep repeating, and what does that tell us?
+Retro or lessons	The SSO project took twice as long as planned. Please go through the tickets and PRs and draw out lessons.
+Retro or lessons	Write a post-mortem for the certificate expiry that took down the API gateway last night.
+Retro or lessons	We just closed out the search revamp. Could you look at the timeline and tell me what slowed us down most?
+Docs prose	The README for the inventory API still describes the old setup with MongoDB. Could you rewrite it for the current Postgres setup, aimed at a new contributor?
+Docs prose	Please write a short guide for frontend developers explaining how to call the orders endpoints, with examples in plain language.
+Docs prose	Our CONTRIBUTING.md is a wall of text. Can you restructure and tighten it so a first-time contributor can follow it?
+Docs prose	Draft user-facing documentation for the new bulk discount feature in the pricing module, suitable for our help centre.
+Docs prose	The text in pricing/rules.md is confusing. Rewrite that document so non-engineers on the finance team understand how prices are computed.
+Docs prose	I need a changelog entry and release notes for version 2.4 of the inventory service, written for customers rather than developers.
+Docs prose	Please polish the API reference page for GET /orders; the descriptions are terse and inconsistent.
+Docs prose	Write a one-page onboarding doc for the orders service: what it does, how to run it, and who to ask.
+Docs prose	Could you rewrite the error messages section of our docs so each error has a clear explanation and suggested remedy?
+Docs prose	The architecture overview in docs/inventory.md is outdated and hard to read. Please bring it up to date and make it clearer.
+Docs prose	Our web app's README hasn't been touched in a year. Could you rewrite it with accurate setup steps and a short project description?
+Docs prose	Please write the man page and --help text for the CLI's new sync command in friendly, clear English.
+Docs prose	Draft a runbook for the data pipeline's on-call engineers explaining what to do when the nightly job fails.
+Docs prose	pls clean up the wording in our mobile SDK getting-started page, it reads like a machine wrote it
+Docs prose	Write an explainer for product managers on how the ML service's recommendation scores should be interpreted.
+Docs prose	Our infra repo needs a document describing how environments are laid out and how to request access. Could you write it?
+Docs prose	Can you turn my rough notes on the authentication flow into a proper design doc that the wider team can read?
+Docs prose	The API gateway docs mix reference material with tutorials. Please reorganise them into separate, readable sections.
+Docs prose	Write release notes for the mobile app's 5.0 update that end users will actually read.
+Docs prose	Polish the FAQ page in our web app's help centre; several answers are vague or outdated.
+Decide an agent, model or prompt change	Our orders API has an LLM step that classifies support messages. I swapped the system prompt for a shorter one. How do we determine whether the new prompt is actually better than the old one?
+Decide an agent, model or prompt change	We're considering moving the product-description generator in the inventory service from a large model to a smaller, cheaper one. Can you set up a comparison that tells us if quality holds?
+Decide an agent, model or prompt change	The pricing assistant agent now has a new lookup_competitor_price tool. I need to decide whether adding it improved answers or just added cost.
+Decide an agent, model or prompt change	Someone tweaked the temperature on the SKU-tagging model from 0.7 to 0.2. Is that change an improvement, and how would we prove it?
+Decide an agent, model or prompt change	Before we ship the rewritten prompt for the order-summary bot, I want a controlled before-and-after measurement with a clear pass bar.
+Decide an agent, model or prompt change	We have two candidate prompts for extracting addresses from order notes. Please design an experiment to pick the winner.
+Decide an agent, model or prompt change	The returns-triage agent misroutes about 10% of tickets. I changed its instructions; how should we decide whether to keep the change?
+Decide an agent, model or prompt change	Should we switch the inventory forecasting agent to a newer model version? I want evidence, not vibes.
+Decide an agent, model or prompt change	Our LLM-based discount explainer got a new few-shot block. Can you help me judge whether it helps or hurts on real customer questions?
+Decide an agent, model or prompt change	I'm deciding whether to give the order-support agent access to the refunds API as a tool. How do we evaluate the effect safely before committing?
+Decide an agent, model or prompt change	The ML team wants to replace the summarisation model in our web app with a newer release. How should we evaluate whether it's an upgrade?
+Decide an agent, model or prompt change	Our coding assistant in the CLI got a revised system prompt. Please set up an A/B comparison and tell me if we should ship it.
+Decide an agent, model or prompt change	We changed the retrieval step in our RAG chatbot to use a reranker. Is the answer quality better? I need a defensible verdict.
+Decide an agent, model or prompt change	is the new prompt for the support bot actually better or does it just feel better? how do we check
+Decide an agent, model or prompt change	Our mobile backend's moderation classifier could move to a cheaper hosted model. Help me decide if the accuracy trade-off is acceptable.
+Decide an agent, model or prompt change	The agent that writes our incident summaries now uses step-by-step reasoning instructions. Should we keep that change? Design the comparison.
+Decide an agent, model or prompt change	We're testing whether adding a web-search tool to the research agent improves answers. Please define the experiment and decision rule.
+Decide an agent, model or prompt change	Two versions of the onboarding chatbot prompt are live for different users. How should we read the results and choose one?
+Decide an agent, model or prompt change	Before rolling out the fine-tuned intent model to production, I need to know it beats the current one on our held-out set.
+Decide an agent, model or prompt change	Should our data pipeline's LLM-based field extractor move from JSON mode to function calling? Set up an eval that answers that.
+Merge, deploy, canary	PR #61 on the inventory API has two approvals and green CI. Please merge it, deploy to production and keep an eye on error rates for the next half hour.
+Merge, deploy, canary	The pricing fix is approved. Could you ship it to prod and watch the canary before rolling it out to all instances?
+Merge, deploy, canary	Go ahead and land the orders pagination change now that sign-off is done, then confirm the production health check stays green.
+Merge, deploy, canary	Release v2.5 of the inventory service to production and monitor latency on /products afterwards.
+Merge, deploy, canary	The idempotency-key PR is approved. Merge it and roll it out gradually, starting with 5% of traffic.
+Merge, deploy, canary	Please deploy the approved hotfix for discount double-counting and verify that checkout totals look right in production.
+Merge, deploy, canary	We're ready to ship the orders service. Promote the staging build to prod and watch the dashboards for regressions.
+Merge, deploy, canary	PR #73 is good to go. Land it on main, let the pipeline roll it out, and tell me if any alarms fire.
+Merge, deploy, canary	Could you take the approved warehouse-transfer change live and keep watch over the first hour of traffic?
+Merge, deploy, canary	Merge the tax-rounding PR and do a canary release so we can roll back fast if totals drift.
+Merge, deploy, canary	The SSO branch has been approved. Please merge it, deploy the web app, and check that logins succeed in production.
+Merge, deploy, canary	Cut a new CLI release from main and publish it, then confirm the install script picks up the new version.
+Merge, deploy, canary	The pipeline change is approved and green. Promote it to the production scheduler and watch tonight's run.
+Merge, deploy, canary	ship the approved mobile backend build to prod and watch crash rates
+Merge, deploy, canary	Roll out the new ML model version behind the canary route and monitor the error budget before full traffic.
+Merge, deploy, canary	Apply the approved Terraform plan to production and confirm all services stay healthy.
+Merge, deploy, canary	The search revamp PR is approved. Land it and push it live, then monitor p95 latency for a bit.
+Merge, deploy, canary	Please do the production release of the API gateway config and keep watching 5xx rates afterwards.
+Merge, deploy, canary	Our approved payment-client fix needs to go out today. Merge, deploy and verify transactions are succeeding.
+Merge, deploy, canary	Take the approved web app build live with a staged rollout and tell me if the canary looks unhealthy.
+No row fits	We'd like the orders API to post a message to our Slack channel whenever an order over 100,000 yen comes in. Could you build that integration?
+No row fits	Please write a script that exports all products with stock below ten to a CSV file every morning.
+No row fits	Add a nightly job to the inventory service that recalculates average cost per SKU and stores it.
+No row fits	Could you write a small CLI tool that seeds the local database with fake products and orders for development?
+No row fits	I need a Stripe integration for the orders API so payments are captured when an order is confirmed.
+No row fits	Build a simple admin page that lists today's orders with their status and totals.
+No row fits	Please add an endpoint that returns the top ten best-selling products for the last 30 days.
+No row fits	Write a one-off migration script that converts all prices in the catalogue from dollars to yen at a fixed rate.
+No row fits	We need a scheduled task that emails the warehouse team a summary of reserved but unshipped orders each evening.
+No row fits	Could you hook the inventory service up to our shipping provider's API so tracking numbers are saved on the order?
+No row fits	Our web app needs a Google Calendar integration so users can push deadlines into their calendar. Please build it.
+No row fits	Write a script that cleans up stale preview environments older than a week in our infra account.
+No row fits	Add a cron job to the data pipeline that archives raw files older than 90 days to cold storage.
+No row fits	small tool pls: script that lists all open PRs across our repos with no reviewer
+No row fits	Build a webhook receiver for the mobile backend that records App Store subscription events.
+No row fits	Could you create a tiny internal dashboard showing the ML service's request volume per model?
+No row fits	Please write a Lambda that resizes uploaded avatars to three sizes.
+No row fits	Add a command to the CLI that prints the current user's quota usage.
+No row fits	We need a GitHub Action that posts the bundle size of the web app on every PR.
+No row fits	Write a small Python script that converts our legacy XML config files to YAML.
+Open a PR	My changes to the pricing module are committed on feat/bulk-discount and tests pass. Could you open a pull request against main with a short description?
+Open a PR	Please create a PR for the inventory pagination branch and request Ana as a reviewer.
+Open a PR	The orders cancellation work is done and pushed. Open the pull request, linking ticket INV-212 in the body.
+Open a PR	Can you raise a PR from fix/rounding to main for the money.js change?
+Open a PR	Everything on feat/warehouse-transfers is ready. Put it up for review on GitHub.
+Open a PR	I've finished the idempotency-key change. Please push the branch and open a PR summarising what changed and how it was tested.
+Open a PR	Propose the tax helper refactor for merging into main so the team can look at it today, with a title and a summary.
+Open a PR	Could you turn my local commits on the inventory service into a GitHub change request with a clear title?
+Open a PR	The setup guide rewrite is committed. Make a PR for it against main.
+Open a PR	Please file the PR for the discount stacking fix and mention that it closes issue #88.
+Open a PR	The SSO work in the web app is complete and verified. Please open a pull request with a concise summary and testing notes.
+Open a PR	Create a PR for my CLI plugin-loader branch and tag Thomas for review.
+Open a PR	Push the dedupe fix for the data pipeline and propose it against the develop branch on GitHub with a short description.
+Open a PR	can you open the pull request for this branch
+Open a PR	My Terraform changes for the new subnet are committed. Can you raise a pull request in the infra repo?
+Open a PR	Please put the mobile backend rate-limiter branch up on GitHub for review and link OPS-44.
+Open a PR	The ML service feature-store client is ready. Get it into the review queue on GitHub with a description of the new config options.
+Open a PR	Could you submit my search-page changes as a pull request on GitHub?
+Open a PR	Raise a merge request for the GraphQL pagination work and include the before-and-after query timings.
+Open a PR	Changes are pushed to fix/session-timeout. Please open the review on GitHub and fill in the template.
+Non-trivial engineering	We want to split the monolithic Node API into separate inventory, orders and pricing services with their own databases. Please carry this out end to end: plan, implement, migrate data and keep the tests green.
+Non-trivial engineering	Convert the whole inventory API codebase from JavaScript to TypeScript with strict mode, file by file, until the build and test suite pass.
+Non-trivial engineering	Implement multi-warehouse support across the inventory and orders services, covering schema changes, allocation logic, API updates and tests, and get it ready to ship.
+Non-trivial engineering	Replace our hand-written SQL in the orders service with a query builder throughout, migrating every query and keeping behaviour identical.
+Non-trivial engineering	Please build the complete returns and refunds feature: new endpoints, state transitions, restocking, refunds via pricing, and full test coverage.
+Non-trivial engineering	Move the pricing module from floating-point numbers to integer minor units everywhere, including the database, API and all callers.
+Non-trivial engineering	Add multi-tenant support to the entire API so each customer's products, orders and prices are isolated, then verify it end to end.
+Non-trivial engineering	Rework error handling across all three modules into a consistent typed error hierarchy and update every route and test.
+Non-trivial engineering	Take the inventory service from callbacks to async/await across the codebase and remove the legacy promise helpers when you're done.
+Non-trivial engineering	Implement event sourcing for orders: an event store, projections for current state, a migration of existing orders, and the tests to prove parity.
+Non-trivial engineering	Migrate the web app from Create React App to Vite, including the env handling, test runner and CI pipeline, and see it through until everything is green.
+Non-trivial engineering	Rewrite the CLI's config system to support layered project, user and global files, with migration from the old format and full tests.
+Non-trivial engineering	Port the data pipeline from cron scripts to Airflow DAGs, keeping outputs identical and decommissioning the old scripts at the end.
+Non-trivial engineering	move the whole mobile backend from express to fastify. all routes, middleware, tests. end to end please
+Non-trivial engineering	Add full internationalisation to the web app: extract strings, wire up a translation library, support three locales and update the tests.
+Non-trivial engineering	Replace the ML service's ad hoc feature code with a proper feature store integration across training and serving.
+Non-trivial engineering	Migrate our infra from hand-managed AWS resources to Terraform, importing existing resources and verifying no drift.
+Non-trivial engineering	Implement offline sync in the mobile backend and client API: conflict resolution, change logs, and the endpoints to support it.
+Non-trivial engineering	Upgrade the web app and its backend from Node 16 to Node 22, fixing every incompatibility and dependency along the way.
+Non-trivial engineering	Introduce role-based access control throughout the admin panel and API, from data model to UI checks, with tests at each layer.
+NONE	Thanks, that explanation of the pricing module was really helpful. I'll take it from here for today.
+NONE	Is the inventory service PR from this morning still waiting on CI, or has it finished?
+NONE	Quick question unrelated to code: what's the difference between gross margin and markup, in one sentence?
+NONE	How many open tickets do we have for the orders API right now?
+NONE	Sounds good, let's leave the discount work until after the holidays.
+NONE	What time zone is the warehouse team in Osaka using, by the way?
+NONE	Did my last message about the pricing table come through properly?
+NONE	Out of curiosity, how long have we been running the orders API in production?
+NONE	No, I meant the other inventory branch, but never mind, it's fine.
+NONE	What's the current status of the stock-count investigation?
+NONE	Good morning! How was your weekend?
+NONE	What does idempotent mean in plain English?
+NONE	Which version of Node is the current LTS release?
+NONE	ok cool thanks
+NONE	How much context do you have left in this session?
+NONE	Can you remind me what we decided about the web app's launch date?
+NONE	What's the capital of Australia?
+NONE	Is the CI on the mobile backend still running?
+NONE	Could you tell me which model you are and what your knowledge cutoff is?
+NONE	I'm stepping away for lunch; we can pick up the data pipeline thing afterwards.
+Rough idea, no plan yet	maybe we could let customers save a cart and come back later, not sure how. can you turn it into something we can actually work on?
+Rough idea, no plan yet	what if the orders API sent a heads-up when stock gets low? nothing planned yet
+Rough idea, no plan yet	I keep thinking the pricing service should support coupons someday. could you shape that into real tasks?
+Rough idea, no plan yet	half-baked thought: bulk import of products from a spreadsheet. where would we even start?
+Rough idea, no plan yet	is there a way to turn "warehouses per region" into actual work items? right now it is only a feeling
+Rough idea, no plan yet	my manager say inventory should have reservations. I don't know more than that. please make it into work
+Rough idea, no plan yet	customers asked about subscription orders on the call today. nobody has a plan. can you take it from here?
+Rough idea, no plan yet	rough idea: price history per product so we can show trends. make tickets?
+Rough idea, no plan yet	we talked at lunch about a returns flow for the orders API, could you turn that chat into something real
+Rough idea, no plan yet	I have an idea for a loyalty points thing on top of pricing, very vague
+Rough idea, no plan yet	would it make sense to give the mobile app offline mode? just a hunch, no spec, help me make it concrete
+Rough idea, no plan yet	the data team keeps saying "self-serve dashboards". can you make that into actual backlog items?
+Rough idea, no plan yet	thinking out loud: a plugin system for our CLI. can you break this fuzzy thing into pieces of work
+Rough idea, no plan yet	what would it take to add dark mode to the web app? only a vague wish now, please file it properly
+Rough idea, no plan yet	someone suggested the ML service could explain its predictions to users. no plan, can you start shaping it
+Rough idea, no plan yet	our infra could maybe scale down at night by itself, I only have this thought, nothing written
+Rough idea, no plan yet	I want something like team workspaces in the web app but honestly I dont know what it means yet
+Rough idea, no plan yet	idea from a customer: push notifications when a pipeline job finishes. turn into tickets please
+Rough idea, no plan yet	feels like the CLI needs a setup wizard someday. take this loose thought and make it work we can schedule
+Rough idea, no plan yet	there's a gut feeling the mobile backend should handle multiple currencies, no one owns it, can you get it going
+Acceptance criteria unknown	before anyone builds the discount endpoint, what exactly counts as finished?
+Acceptance criteria unknown	we need a stock reservation feature but I can not say when it is done. help me write down the conditions
+Acceptance criteria unknown	can you pin down the requirements for order cancellation before we code it?
+Acceptance criteria unknown	what should "partial refund works" mean for the orders API? I want a checklist we agree on first
+Acceptance criteria unknown	the PM asked for better low stock handling with no detail. could you work out what success looks like
+Acceptance criteria unknown	define acceptance criteria for the bulk price update endpoint please
+Acceptance criteria unknown	is there a way to make the order export request testable? right now it is just one sentence in a ticket
+Acceptance criteria unknown	I am going to build tiered pricing but the definition of done is a mystery. list the conditions it must meet
+Acceptance criteria unknown	what would make the inventory sync feature complete, in concrete checkable statements?
+Acceptance criteria unknown	spell out the edge cases and expected results for currency rounding in pricing before I start
+Acceptance criteria unknown	the ticket for SSO login on the web app says "make it work". can we nail down what that means first?
+Acceptance criteria unknown	before building the retry logic for the pipeline, what are the must-have behaviours?
+Acceptance criteria unknown	write acceptance criteria for the CLI's new --dry-run flag
+Acceptance criteria unknown	could you help me figure out when "faster image upload" on the mobile backend is actually done?
+Acceptance criteria unknown	the model monitoring feature has no clear scope. what checks should it pass to be accepted?
+Acceptance criteria unknown	my lead want reliable infra rollouts but nobody knows the target. please make measurable conditions first
+Acceptance criteria unknown	I have a feature for search filters but no spec, what should be true when it ships?
+Acceptance criteria unknown	turn the vague notification preferences story into testable requirements before coding
+Acceptance criteria unknown	what does good look like for the data backfill job? I need it written before I start
+Acceptance criteria unknown	the acceptance criteria for password reset are missing, can you draft them from what the ticket implies
+Open design space	there are a few ways to store price history, could you lay out the options and weigh them before we pick?
+Open design space	should stock counts live in the orders table or a separate service? walk me through the tradeoffs of each
+Open design space	what are the different approaches for idempotent order creation? I don't want to commit to one yet
+Open design space	brainstorm ways to handle concurrent stock updates in the inventory API
+Open design space	polling vs webhooks vs a queue for order status updates. which one? show me all three first
+Open design space	I can see maybe three designs for discount rules. explore them side by side
+Open design space	is caching prices in memory better than redis here? or something else? let's explore first
+Open design space	how many ways could we model bundles of products? list them with pros and cons
+Open design space	not sure if pricing should be computed on read or on write, can you weigh both
+Open design space	before I choose, sketch two or three ways to paginate the products endpoint
+Open design space	for the web app state, redux, zustand, or just context? help me think through them
+Open design space	what are my choices for scheduling the pipeline jobs: cron, airflow, or something lighter?
+Open design space	I want to contrast a few strategies for rolling out the new ML model before deciding
+Open design space	the CLI can read config from env, file or flags. which design is nicer? explore alternatives
+Open design space	mobile backend auth could be sessions or JWT or something third. help me look at all of them
+Open design space	brainstorm a few layouts for the infra repo, monorepo vs per-service
+Open design space	several patterns come to mind for feature flags in the web app, can you lay them out and contrast
+Open design space	what different shapes could the data pipeline's dead letter handling take?
+Open design space	many ways to do search in the mobile app, I like to see them next to each other before we go
+Open design space	two teammates disagree on GraphQL vs REST for the new service, can you map out the options fairly
+Types or API shape	before writing the handler, design the request and response shape for POST /orders
+Types or API shape	what should the TypeScript types for an inventory item look like? include variants
+Types or API shape	sketch the data model for products, prices and discounts first, no code yet
+Types or API shape	can you define the function signature for calculatePrice so the callers are clear?
+Types or API shape	I need the JSON contract for the stock adjustment endpoint agreed before implementing
+Types or API shape	how would you shape an Order type so a cancelled order can't also have a ship date?
+Types or API shape	design the interface between the pricing module and the orders module
+Types or API shape	please make the schema for warehouses and stock levels, we implement after
+Types or API shape	what fields should the refund object have? I want the shape fixed first
+Types or API shape	write the OpenAPI spec for the products endpoints before any code
+Types or API shape	design the types for the web app's form state before I build the form
+Types or API shape	can you propose the protobuf messages for the ML service's predict call?
+Types or API shape	what's a good shape for the CLI's config object? types only for now
+Types or API shape	the mobile backend needs a user profile API, please draft the endpoints and payloads first
+Types or API shape	design the table schema for the pipeline's run history
+Types or API shape	define an interface for pluggable storage backends in the infra tool
+Types or API shape	how should the event payloads look for the notifications service? model them before coding
+Types or API shape	I want the GraphQL schema for comments decided before anybody writes resolvers
+Types or API shape	give me the Rust structs and enums for the job state, so invalid states are not possible
+Types or API shape	what should the contract between the web frontend and the search API be?
+Bug or failing test	GET /products returns 500 when the category is empty, can you find out why?
+Bug or failing test	the order total is off by one cent sometimes. what is going on
+Bug or failing test	test "reserves stock on checkout" fails on CI but passes for me locally
+Bug or failing test	after the last change, discounts are applied twice. please track it down
+Bug or failing test	how come the inventory count goes negative when two orders come in at once?
+Bug or failing test	npm test is red on the pricing suite since this morning
+Bug or failing test	TypeError: cannot read properties of undefined (reading 'sku') in orders.js line 42, help
+Bug or failing test	the stock endpoint returns old values after an update, looks like something is stale
+Bug or failing test	cancelling an order does not put items back into stock. it should
+Bug or failing test	CI broke on main, the orders integration test times out
+Bug or failing test	people keep getting kicked out of the web app session every few minutes, please hunt down the cause
+Bug or failing test	the pipeline job crashes with out of memory on Mondays only
+Bug or failing test	my CLI prints nothing when the file path has a space in it
+Bug or failing test	the mobile backend sends push notifications twice, could you dig into it
+Bug or failing test	the ML service returns NaN for some inputs and I don't know the cause
+Bug or failing test	terraform plan keeps wanting to recreate the database, something is off
+Bug or failing test	is there a reason the login page is blank in Safari? it works in chrome
+Bug or failing test	the flaky e2e test on checkout failed again, please make it stable by finding the real cause
+Bug or failing test	we get 403 from the S3 upload after rotating keys, can you debug
+Bug or failing test	dates in the export are shifted one day for users in Tokyo, it's a bug I think
+Write the tests first	add a bulk discount rule to pricing, but write the failing tests before any code
+Write the tests first	stock reservation should be done red-green style, specs before any logic, then turn them green
+Write the tests first	can you start by writing specs for the refund endpoint that fail, and only then implement?
+Write the tests first	TDD the new order status transitions please
+Write the tests first	before touching orders.js, write tests that show the cancel behaviour we want, and watch them fail
+Write the tests first	let's build the price rounding helper test-first
+Write the tests first	is there a way to do the low stock alert where tests come before implementation?
+Write the tests first	write tests for GET /products/search first, confirm they're red, then code it
+Write the tests first	first the test cases for tax calculation, then the function. in this order please
+Write the tests first	for the inventory transfer feature, I want a failing test for each case before writing logic
+Write the tests first	build the CLI's new export command test-driven
+Write the tests first	can you add the rate limiter to the web app starting from failing tests?
+Write the tests first	write the unit tests for the pipeline's dedup step first, implementation after they fail
+Write the tests first	please do the mobile backend's password rules with tests leading the code
+Write the tests first	I'd like the ML feature scaler done TDD, tests then code
+Write the tests first	start with a failing test for the infra tagging module, then make it pass
+Write the tests first	for the date parser in the CLI, tests first please, I want to see them fail
+Write the tests first	could we develop the new webhook signature check by writing the spec tests up front?
+Write the tests first	implement pagination in the API gateway, but red tests have to exist before the code
+Write the tests first	the retry helper in the data pipeline should be written test-first, no code until tests fail
+Parallel independent work	three unrelated things: add a sku index, rename the price field in the docs, and bump express. do them at the same time
+Parallel independent work	can you split these up and run them concurrently: fix the orders lint warnings, add a health endpoint, update the seed data
+Parallel independent work	here are four separate tasks for the inventory API, none depend on each other, please work on them in parallel
+Parallel independent work	these tickets don't touch the same files: discount cap, product image url, order notes field. handle all at once
+Parallel independent work	is there a way to get the pricing cleanup, the logging change and the new test fixture done simultaneously?
+Parallel independent work	I have five small independent fixes in the orders service, please spread them across workers
+Parallel independent work	do these together, not one by one: update node version, add CORS config, write a migration for warehouses
+Parallel independent work	could several agents each take one of these: currency field, stock export, order search
+Parallel independent work	the backlog has six small items for the inventory API, all isolated. knock them out side by side
+Parallel independent work	give each of these its own worker: price rounding, inventory audit log, order status enum
+Parallel independent work	in the web app: fix the footer, add a favicon, update the copyright year. they are independent, run them all at once
+Parallel independent work	can you farm out these three pipeline changes to separate agents? they share nothing
+Parallel independent work	please do in parallel: CLI help text, CLI version flag, CLI shell completion
+Parallel independent work	mobile backend has four unrelated chores, can they run concurrently?
+Parallel independent work	these infra tasks are independent: rotate certs, tag resources, write the snapshot policy doc. split across workers
+Parallel independent work	the ML service needs a new metric, a smaller docker image, and a typo fix in logs. they don't overlap, do them simultaneously
+Parallel independent work	I'm handing you a list of independent bugs in different modules of the web app, fan them out
+Parallel independent work	what would be fastest for these 5 unrelated web app issues? I think one agent each
+Parallel independent work	work on these separately and at the same time: update deps, add a CI badge, rename a config key
+Parallel independent work	several unrelated tasks in the CLI repo, please run them concurrently rather than in sequence
+Code review	can you look over my diff for the discount endpoint before I push?
+Code review	check this branch against main, anything wrong with the stock reservation change?
+Code review	please critique the last commit in the orders service
+Code review	is PR 42 safe? it changes how prices are rounded
+Code review	review the changes in pricing.js I made today
+Code review	take a look at what I changed in inventory and tell me what you'd push back on
+Code review	I finished the refund flow, could you go through the diff and flag problems
+Code review	my teammate opened a PR for order search, give it a careful read and leave feedback
+Code review	does this commit look ok to you? it touches the orders model
+Code review	go over the uncommitted changes in the products router, find anything risky
+Code review	review PR #118 in the web app repo
+Code review	can you sanity check the diff on my feature branch for the CLI?
+Code review	what's wrong with my changes to the pipeline's join step, if anything
+Code review	look at the mobile backend PR from yesterday and point out issues
+Code review	I'd like a second pair of eyes on the ML service branch before it goes in
+Code review	please read my terraform diff and tell me what looks wrong
+Code review	give feedback on the last three commits in the web app
+Code review	critique this pull request, the auth middleware refactor
+Code review	my colleague asked me to check his code but I'm short on time, can you read the diff and comment
+Code review	is there anything you would change in the branch fix-cache of the CLI?
+Impact of a change	if I rename sku to productCode, what else breaks?
+Impact of a change	I want to change the price field from float to integer cents. what would be affected?
+Impact of a change	which callers depend on reserveStock? I'm about to change its return value
+Impact of a change	before I remove the legacy /v1/orders route, tell me who still uses it
+Impact of a change	what happens downstream if order status gets a new value "on_hold"?
+Impact of a change	we plan to split the inventory table in two. what is the blast radius?
+Impact of a change	is it safe to drop the discount column? what code would stop working
+Impact of a change	if I make calculateTotal async, which places need updates?
+Impact of a change	changing the default currency in pricing config, what would that touch?
+Impact of a change	I'm going to upgrade express to the next major. what could break in the orders API?
+Impact of a change	what would be affected if we change the user id from int to uuid in the web app?
+Impact of a change	before swapping the pipeline's date library, list everything that relies on it
+Impact of a change	if the CLI drops support for node 18, who gets hurt?
+Impact of a change	what's the impact of changing the mobile login response shape on old app versions?
+Impact of a change	I want to bump the ML model's input size, which services feed it data?
+Impact of a change	we're going to rename the VPC in terraform, what depends on that name?
+Impact of a change	is there a way to find what relies on this env variable before I delete it?
+Impact of a change	the shared button component will change props. which pages use it?
+Impact of a change	think about what moving the cron schedule from 1am to 3am would affect
+Impact of a change	before I change the logging format, what dashboards and alerts would break?
+Understand code	how does the checkout flow work, from the request to the database?
+Understand code	explain what applyDiscounts does in pricing.js
+Understand code	I'm new here, can you walk me through the orders module?
+Understand code	what happens when a stock reservation expires?
+Understand code	I don't get the middleware chain in app.js, what is each piece doing
+Understand code	where is tax calculated and how does it reach the order total?
+Understand code	can you tell me how the inventory sync job decides what to update?
+Understand code	trace a PATCH /products/:id call through the code for me
+Understand code	what does this regex in validateSku actually match?
+Understand code	give me a tour of the repo structure of the inventory API
+Understand code	how does the web app handle auth tokens between page loads?
+Understand code	explain the pipeline's partitioning logic in simple words
+Understand code	what is this CLI's plugin loader doing at startup?
+Understand code	I'm reading the mobile backend and confused by the queue workers, how do they fit together?
+Understand code	how are features computed before the ML model gets them?
+Understand code	walk me through how our terraform modules are wired
+Understand code	could you describe the flow when a user uploads a photo in the app?
+Understand code	which function is called when the CLI receives --watch, and what does it do after?
+Understand code	help me understand the retry loop in the sync service
+Understand code	what does the event bus in the web backend do, I see it everywhere
+Why a decision was made	why do we store prices as strings in the orders table?
+Why a decision was made	what was the reason for putting inventory in its own service?
+Why a decision was made	someone chose to not use a transaction in reserveStock, was that on purpose?
+Why a decision was made	how did we end up with two discount tables? I want the history
+Why a decision was made	is there a story behind the v1 and v2 order routes both existing?
+Why a decision was made	what made the team pick express over fastify for this API?
+Why a decision was made	the pricing code rounds at every step instead of at the end. what was the thinking?
+Why a decision was made	who decided the SKU must be uppercase, and for what reason?
+Why a decision was made	look in the git log and tell me what problem the stock cache was meant to solve back then
+Why a decision was made	what motivated soft deletes for products?
+Why a decision was made	why does the web app use its own date library instead of a common one?
+Why a decision was made	what was the rationale for the CLI writing config to the home folder?
+Why a decision was made	our pipeline is scheduled once per day instead of every hour, did someone choose this deliberately?
+Why a decision was made	I wonder what led to the mobile backend having separate user and account tables
+Why a decision was made	is there a design note explaining the choice to batch requests in the ML service?
+Why a decision was made	why was the infra split into two AWS accounts?
+Why a decision was made	find the PR or commit that introduced the custom retry wrapper and tell me its reasoning
+Why a decision was made	the team picked postgres for the queue. what was behind that choice?
+Why a decision was made	what's the background of the weird feature flag naming in the web app?
+Why a decision was made	somebody made the cache TTL 37 seconds, I want to know what drove that number
+Retro or lessons	the orders API was down for two hours yesterday. what should we learn from it?
+Retro or lessons	looking back at the pricing rewrite, what went well and what went badly?
+Retro or lessons	write up lessons from last week's stock count incident
+Retro or lessons	the inventory migration took three weeks instead of one, can we reflect on what to change
+Retro or lessons	run a retro on the discount launch
+Retro or lessons	what did we learn from the double-charge outage in the orders service?
+Retro or lessons	after the v2 release of the inventory API, let's look back and list what to do differently
+Retro or lessons	can you go through the incident notes for the price sync failure and pull out takeaways?
+Retro or lessons	the checkout project is finished. what would you keep and what would you drop next time?
+Retro or lessons	post-mortem for the bad rollout of the products endpoint please
+Retro or lessons	the web app release went poorly, help me reflect and gather lessons
+Retro or lessons	now the pipeline migration is done, what are the learnings?
+Retro or lessons	we lost data in the CLI's sync last month. write a blameless postmortem
+Retro or lessons	looking back over the mobile backend project, what patterns kept slowing us?
+Retro or lessons	the ML model regression made it to prod. what can we take away from that?
+Retro or lessons	infra had three pages this weekend, help me see what we should change after
+Retro or lessons	sprint is over, what lessons should the team carry forward?
+Retro or lessons	I'd like to reflect on how the search feature shipped so late
+Retro or lessons	that outage on Friday, let's dig into what went wrong and what we change in process
+Retro or lessons	quarter is done for the data team. can you help summarise what we learned
+Docs prose	rewrite the README for the inventory API so a new developer can get started
+Docs prose	the setup guide for the orders service is confusing, could you polish the wording?
+Docs prose	write a short intro page explaining what the pricing API does for non-engineers
+Docs prose	can you make the API usage guide easier to read? English is my second language and it shows
+Docs prose	draft the getting started section for the products endpoints
+Docs prose	please write a friendly explanation of how discounts work for our support team
+Docs prose	improve the prose in docs/architecture.md of the orders API, it is very dry
+Docs prose	our changelog entries for the inventory service are messy. clean them up into readable sentences
+Docs prose	write a how-to for adding a new warehouse, aimed at operations people
+Docs prose	the contributing guide for the pricing repo needs a rewrite, it's out of date and hard to follow
+Docs prose	write the user guide for the CLI's new commands
+Docs prose	the web app's onboarding doc reads like notes, turn it into proper text
+Docs prose	can you write a page explaining the data pipeline to analysts?
+Docs prose	improve the README of the mobile backend
+Docs prose	draft a design doc for the ML service so the wider team can read it
+Docs prose	write runbook prose for the infra on-call, clear and calm
+Docs prose	polish this announcement email about the new feature, make it friendlier
+Docs prose	the FAQ page for our API is full of grammar mistakes, fix the writing
+Docs prose	turn my bullet notes into a readable blog post about how we migrated to postgres
+Docs prose	can you help word the release notes for version 3 of the app?
+Decide an agent, model or prompt change	I changed the system prompt for the order assistant bot, is it actually better?
+Decide an agent, model or prompt change	should we switch the product description generator to a smaller model? need to know if quality holds
+Decide an agent, model or prompt change	we added a new tool to the pricing agent. how do we tell if it helps or hurts?
+Decide an agent, model or prompt change	is the new prompt for classifying return reasons an improvement over the old one?
+Decide an agent, model or prompt change	set the old and new versions of the inventory chatbot's instructions against each other and tell me which wins
+Decide an agent, model or prompt change	the agent that answers order questions got a rewritten prompt, can we measure if it's an upgrade?
+Decide an agent, model or prompt change	would swapping to a cheaper LLM for the SKU tagging step lose accuracy? I want evidence before deciding
+Decide an agent, model or prompt change	we tweaked the temperature on the pricing advisor. is it doing better or worse?
+Decide an agent, model or prompt change	can you set up a fair comparison of two instruction sets for the order summary feature?
+Decide an agent, model or prompt change	is it worth moving the support agent from model A to model B? decide with data
+Decide an agent, model or prompt change	the coding agent got new tool permissions. does it perform better now?
+Decide an agent, model or prompt change	our ML service's LLM reranker has a new prompt; how do I know if it's a real win?
+Decide an agent, model or prompt change	is there a way to prove the new agent config in the CLI assistant isn't worse?
+Decide an agent, model or prompt change	we want to upgrade the chatbot in the mobile app to the latest model, should we?
+Decide an agent, model or prompt change	the summarizer prompt was shortened to save tokens. did quality drop?
+Decide an agent, model or prompt change	I gave the infra helper agent a few-shot examples block. is that better than before?
+Decide an agent, model or prompt change	team is arguing whether the new retrieval tool makes our agent smarter. settle it with an experiment
+Decide an agent, model or prompt change	before rolling out the new prompt to all users of the web assistant, decide if it's an improvement
+Decide an agent, model or prompt change	my agent uses a different model now and the answers feel different. better? worse? how to tell
+Decide an agent, model or prompt change	should the data pipeline's LLM extraction step keep the old instructions or the new ones?
+Merge, deploy, canary	the discount PR is approved, please merge it and watch production
+Merge, deploy, canary	ship the orders fix to prod and keep an eye on errors for a while
+Merge, deploy, canary	PR 57 got two approvals. land it and monitor the release
+Merge, deploy, canary	can you roll out the new pricing version and check the dashboards after?
+Merge, deploy, canary	release the inventory API change to production and make sure nothing spikes
+Merge, deploy, canary	it's reviewed and green, go ahead and merge the stock endpoint change
+Merge, deploy, canary	push the approved refund feature live and watch the error rate
+Merge, deploy, canary	deploy the products service and do a canary check
+Merge, deploy, canary	is there a way to roll this approved orders change out slowly and watch for problems?
+Merge, deploy, canary	the checkout change passed review. get it onto prod and verify health
+Merge, deploy, canary	merge the approved web app PR and follow the rollout
+Merge, deploy, canary	roll the ML model release to 5 percent of traffic and watch the metrics
+Merge, deploy, canary	the CLI release is approved, publish it and confirm it installs fine
+Merge, deploy, canary	the mobile backend PR is ready, merge and keep watching prod for 30 minutes
+Merge, deploy, canary	deploy the infra change and check the alarms afterwards
+Merge, deploy, canary	land the pipeline fix, then confirm the next run succeeds in production
+Merge, deploy, canary	approved and CI green, take it all the way to production please
+Merge, deploy, canary	can you ship this to staging then prod and monitor latency?
+Merge, deploy, canary	go live with the search feature, it was approved this morning
+Merge, deploy, canary	once the web app change is in main, keep watching the canary hosts and revert if errors climb
+No row fits	add a Slack notification when an order over $1000 comes in
+No row fits	write a script that exports all products to CSV
+No row fits	can you set up a nightly job that recalculates prices from the supplier feed?
+No row fits	integrate the inventory API with Shopify so stock stays in sync
+No row fits	build a small admin command to reset stock levels for local testing
+No row fits	make a cron that emails the low-stock list every morning
+No row fits	I need a webhook receiver for payment events in the orders API
+No row fits	add a /metrics endpoint for Prometheus to the pricing service
+No row fits	create a seed script with fake orders for local development
+No row fits	hook the orders service up to Stripe for refunds
+No row fits	write a little tool that checks broken links in our web app
+No row fits	can you build a script to rename files in the S3 bucket by date?
+No row fits	add a GitHub Action that posts the coverage number as a comment
+No row fits	set up a scheduled job in the pipeline that cleans old partitions
+No row fits	connect the mobile backend to SendGrid for welcome emails
+No row fits	make a small CLI that shows the status of all our services
+No row fits	wire the ML service to log predictions into BigQuery
+No row fits	I'd like a Discord bot that tells us when the infra costs jump
+No row fits	create a script to bulk invite users to the web app from a CSV
+No row fits	is it possible to add a google calendar sync to our app?
+Open a PR	open a pull request for the discount changes
+Open a PR	please make a PR from my branch with the stock fix
+Open a PR	the refund endpoint branch is ready, put it up on GitHub so others can look
+Open a PR	push this orders branch and propose it against main
+Open a PR	my pricing changes are committed, put up a PR
+Open a PR	raise a pull request for the orders cleanup
+Open a PR	is it possible to get today's inventory work in front of reviewers on GitHub?
+Open a PR	send the products branch up for merging, with a title and description
+Open a PR	create PR please, branch feat/order-notes
+Open a PR	I'm done with the currency field. could you get a pull request open?
+Open a PR	in the web app repo, publish my footer branch as a change request to main
+Open a PR	file the CLI flag change on GitHub so the team can approve it
+Open a PR	put the pipeline fix up against develop with a summary
+Open a PR	make the PR for the mobile backend changes, title it nicely
+Open a PR	please create a pull request for the ML service update with a short description
+Open a PR	the terraform branch should go to GitHub as a proposed change now
+Open a PR	everything passes, now please get this onto GitHub for approval
+Open a PR	the branch is pushed, just open the PR for me
+Open a PR	submit my changes as a pull request
+Open a PR	could you create a merge request for this branch? gh is installed
+Non-trivial engineering	add multi-warehouse support to the inventory API end to end: schema, endpoints, tests, migration
+Non-trivial engineering	refactor the whole orders service from callbacks to async/await and keep everything passing
+Non-trivial engineering	implement full returns handling: new endpoints, stock restore, refunds, docs
+Non-trivial engineering	move the pricing engine out of the monolith into its own module with clean boundaries, all the way through
+Non-trivial engineering	can you build the complete promotions feature in the API? it touches pricing, orders and inventory
+Non-trivial engineering	replace the in-memory store with postgres across the inventory API, including migrations and tests
+Non-trivial engineering	convert the entire codebase of the orders API to TypeScript
+Non-trivial engineering	rework how prices are calculated everywhere so tax is handled per region; this is a big one
+Non-trivial engineering	implement order fulfillment states with webhooks, retries and an admin view, from start to finish
+Non-trivial engineering	is there a way you can take on the whole authentication layer for the orders API, design to merged code?
+Non-trivial engineering	migrate the web app from class components to hooks across all pages
+Non-trivial engineering	rebuild the data pipeline on the new orchestrator, every job, with tests
+Non-trivial engineering	the CLI needs a plugin architecture; carry it out from design through implementation
+Non-trivial engineering	add offline sync to the mobile backend end to end, conflict resolution included
+Non-trivial engineering	split the ML service into training and serving services and wire everything up
+Non-trivial engineering	move all our infra from hand-made AWS resources to terraform, module by module
+Non-trivial engineering	implement multi-tenant support in the web backend, which touches almost every table
+Non-trivial engineering	I need the search feature done fully: indexing, API, UI, and tests. multi-day work
+Non-trivial engineering	upgrade the app from Django 3 to 5 and fix whatever falls out across the code
+Non-trivial engineering	big job: replace the homegrown queue with SQS in all services and keep it running
+NONE	is the orders API server still running in the other terminal?
+NONE	did the pricing test run finish yet?
+NONE	quick check, which branch am I on in the inventory repo?
+NONE	how long have we been working on the orders project today?
+NONE	what's the node version in this inventory project, just the number
+NONE	nice, the discount endpoint works now, thank you
+NONE	any idea for a fun mascot name for the pricing service? just joking around
+NONE	remind me what we did on the orders API earlier
+NONE	how much context is left in this session? I'd like to keep going with the inventory work later
+NONE	cool that the stock fix landed, I'm going to grab lunch
+NONE	what's the capital of Australia?
+NONE	thanks, that was helpful
+NONE	how are you today?
+NONE	what's the difference between a mutex and a semaphore in one sentence?
+NONE	what model are you running on?
+NONE	ok sounds good, let's stop for today
+NONE	can you recommend a good book about distributed systems?
+NONE	what does HTTP 418 mean?
+NONE	is it raining in Osaka? never mind, not important
+NONE	no I meant the other one, the earlier thing we talked about with the cache, but it's fine leave it
+No row fits	Whenever a new supplier signs up they should get a welcome message with their account details. Wire that in.
+No row fits	New items should show up in the search index within a minute of being created. Make that happen.
+No row fits	every new user should get a verification text on signup, please add that
+No row fits	When a shipment is marked delivered, the buyer should get a short email. Can you set that up?
+No row fits	I want a nightly email to finance with yesterday's sales totals.
+No row fits	Add a webhook so the warehouse system hears about each new order.
+No row fits	New products should be pushed to the storefront feed automatically.
+No row fits	Send a push notification to the courier app whenever a parcel is ready for pickup.
+No row fits	Each new invoice should land in the accounting tool without anyone copying it by hand.
+No row fits	Can you add an endpoint that returns the price history for a product as JSON?
+No row fits	We should email customers a reminder when their cart sits untouched for a day. Build it.
+No row fits	Every new ticket in the help desk should create a matching card on our board.
+No row fits	hook the payment provider's refund events up to our ledger
+No row fits	the dashboard should show a live count of open orders, add that widget
+No row fits	New signups should be added to the mailing list automatically. Please build that.
+No row fits	Write a small CLI that exports all suppliers to a spreadsheet.
+No row fits	Whenever stock drops under five units, text the buyer on duty.
+No row fits	Add a monthly report job that emails the top selling items to the owners.
+No row fits	Customers should be able to download their order history as a PDF. Add that.
+No row fits	Let's send a thank-you email after each customer's first purchase.
+No row fits	Every new deploy should post its changelog to the team channel.
+No row fits	Connect our form builder so new leads go straight into the CRM.
+No row fits	Make the API send an SMS confirmation when a booking is made.
+No row fits	New photos uploaded by sellers should get thumbnails generated in the background.
+No row fits	Add a cron task that archives orders older than two years.
+NONE	turn off notifications in the app settings
+NONE	change my default model to opus
+NONE	set the output style to concise
+NONE	enable auto-archive for finished sessions
+NONE	disable keep-awake
+NONE	change the branch prefix to dev/
+NONE	allow npm test without asking every time
+NONE	add a permission for gh pr view
+NONE	set an env var for the gcloud config dir
+NONE	update my settings.json so the statusline shows the branch
+NONE	switch the theme to dark
+NONE	turn on remote control by default
+NONE	why did the hook print that warning just now
+NONE	what does this session's permission mode mean
+NONE	how much context have we used so far
+NONE	how much did this session cost
+NONE	rename this session to router fix
+NONE	stop the background agent
+NONE	is the other session still running?
+NONE	archive the finished sessions
+NONE	open the diff pane
+NONE	show me the terminal output again
+NONE	run make health
+NONE	check whether gh is logged in
+NONE	pull main and tell me what changed
+NONE	what time is the standup tomorrow
+NONE	draft a reply to that email thanking them
+NONE	translate this paragraph into japanese
+NONE	remember that I prefer short PR descriptions
+NONE	forget the note about the old deploy script
+NONE	from now on answer in japanese
+NONE	stop asking me before every commit
+NONE	please use plainer words in your answers
+NONE	keep your answers shorter
+NONE	what skill would you use for this?
+NONE	list the plugins I have installed
+NONE	which version of the plugin is installed
+NONE	reinstall the plugin from the main checkout
+NONE	is the mcp server connected?
+NONE	reconnect the slack connector
+NONE	what's my gcloud account
+NONE	show my calendar for friday
+NONE	look up the latest node release
+NONE	what is the difference between rebase and merge
+NONE	what does ADC stand for in gcloud
+NONE	summarise this article for me
+NONE	sign in to the dashboard for me
+Bug or failing test	the session-start hook keeps crashing with the wrong repo name in the error
+Bug or failing test	the plugin keeps sending plain requests to the wrong handler
+Bug or failing test	the branch label keeps showing the old branch after I switch, it never refreshes
+Bug or failing test	our hook picks the wrong file every time a path has a space in it
+Bug or failing test	the classifier keeps labelling short questions as feature requests
+Code review	run the review on this branch
+Code review	review round on feat/export-csv over main..HEAD
+Code review	read the handoff, then do a fresh-context review of the diff
+Code review	fresh review of the last three commits before I open the PR
+Code review	run a review round on the whole branch again
+Code review	review the branch again after the fixes
+Code review	review the diff in src/api before we merge
+Bug or failing test	Error: Cannot find module 'dotenv'
+Bug or failing test	TypeError: Cannot read properties of undefined (reading 'map')
+Bug or failing test	build fails with: Output directory is empty
+Bug or failing test	the deploy errors out with exit code 1, see the log above
+Bug or failing test	CI is red on main again, find out why
+Bug or failing test	npm test fails on the date tests since this morning
+Bug or failing test	the PR merged and now the signup page crashes, find out why
+Bug or failing test	since we merged the cache change the API returns stale data, track it down
+Bug or failing test	after the deploy the nightly job stopped running, figure out why
+Bug or failing test	merged it and now the build is red
+Bug or failing test	just shipped and login throws a 401 for everyone
+Bug or failing test	bash: jq: command not found
+Bug or failing test	NameError: name 'df' is not defined
+Bug or failing test	undefined local variable or method `total' for main:Object (NameError)
+Understand code	help me understand how the release process is wired in this repo
+Why a decision was made	is there a reason the database driver is pinned to an old version?

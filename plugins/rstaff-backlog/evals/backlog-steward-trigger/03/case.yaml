@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-trigger-03",
+  "tags": [
+    "backlog-steward",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Can you build a roadmap for this repo from its open tickets, so I can see what comes first and why?",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    }
+  ]
+}

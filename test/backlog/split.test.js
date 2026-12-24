@@ -15,10 +15,10 @@ function fixture(t) {
   fs.cpSync(path.join(root, 'plugins', 'rstaff'), core, { recursive: true });
   const home = path.join(temp, 'control');
   fs.mkdirSync(path.join(home, 'profiles'), { recursive: true });
-  fs.mkdirSync(path.join(home, 'backlog'));
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{"rstaff":"control-repo"}');
   fs.writeFileSync(path.join(home, 'profiles', 'control.md'), '# Isolated profile\nVerify: make verify\n');
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'),
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'),
     '## TASK-1: Fixture\n- status: open\n- pri: P0\n- route: plan\n- deps: -\n'
     + '- source: hand\n- filed: 2026-07-25\n- falsifier: -\n- cheapest-test: -\n'
     + '- links: -\n- context: Fixture context\n');
@@ -89,4 +89,14 @@ test('backlog vendors the core hook helper and locator without drift', () => {
     assert.deepEqual(fs.readFileSync(path.join(root, 'plugins', 'rstaff-backlog', relative)),
       fs.readFileSync(path.join(root, 'plugins', 'rstaff', relative)), relative);
   }
+});
+
+test('backlog owns the backlog-steward skill, its evals, the roadmap and prune helpers and the always-on pass', () => {
+  for (const relative of ['skills/backlog-steward/SKILL.md', 'evals/backlog-steward-trigger',
+    'evals/backlog-steward-compliance', 'scripts/lib-roadmap.js', 'scripts/lib-prune.js',
+    'scripts/lib-steward-pass.js', 'hooks/steward.js', 'hooks/hooks.json']) {
+    assert.ok(fs.existsSync(path.join(root, 'plugins', 'rstaff-backlog', relative)), `backlog missing ${relative}`);
+  }
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'plugins', 'rstaff-backlog', '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.deepEqual(manifest.dependencies, ['rstaff']);
 });

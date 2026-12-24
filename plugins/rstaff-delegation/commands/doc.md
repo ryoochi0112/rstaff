@@ -17,8 +17,7 @@ aspiration — stale docs are worse than none.
 3. **Build a brief and get a Gemini draft.** Turn the gap list into a temporary
    brief shaped by `${CLAUDE_PLUGIN_ROOT}/templates/brief-doc.md`. Claude owns this step: record
    the audience, purpose, numbered facts with file:line citations, decisions,
-   constraints (keep the template's first bullet: one-shot, non-interactive,
-   nobody can answer questions, return only the document), the existing
+   constraints, the existing
    document's style, and a Do-not-invent list. Tell
    Gemini to propose only the minimal edits that make the docs true, with exact
    file paths and replacement text. Do not call Gemini before the brief exists.
@@ -28,14 +27,7 @@ aspiration — stale docs are worse than none.
    so emit that warning once per `/rstaff-delegation:doc` invocation; do not repeat it if you make
    one re-draft.
 
-   Run `command -v gemini` first. If it fails, stop with exactly:
-
-   ```text
-   gemini unavailable, FIX: npm i -g @google/gemini-cli
-   ```
-
-   Do not fall back to Claude drafting prose itself. If Gemini is available,
-   choose a scratch `$draftFile` outside the repository, then capture and parse
+   Choose a scratch `$draftFile` outside the repository, then capture and parse
    the JSON stdout from this call in `$resultFile`, also outside the repository:
 
    ```bash
@@ -45,18 +37,21 @@ aspiration — stale docs are worse than none.
      --label "${repo}/doc/${slug}" > "$resultFile"
    ```
 
-   The delegate may exit 1 for `ok: false`; still parse its JSON line. Require
-   `ok: true` from the envelope, then read the draft text from `$draftFile`.
+   The delegate may exit 1 for `ok: false`; still parse its JSON line. If the
+   envelope has `ok: false` and `stderrTail` has a line containing
+   `unavailable — FIX:`, print that line verbatim and stop. Do not fall back to
+   Claude drafting prose itself. Otherwise require `ok: true` from the
+   envelope, then read the draft text from `$draftFile`.
    Show `stderrTail`, `timedOut`, and `exitCode` on failure, including
    `FIX: gcloud auth application-default login` for ADC or authentication failures.
    Empty, timed-out, unknown-model, and other failed drafts stop without
    editing. Never choose a fallback model.
 
-   Print the draft verbatim with this exact header shape, using the brief's
-   counts:
+   Print the draft verbatim with this exact header shape, using the envelope's
+   `model` field and the brief's counts:
 
    ```text
-   Draft from gemini-3.8-flash (brief: 6 facts, 2 decisions). Not yet written.
+   Draft from <model> (brief: N facts, M decisions). Not yet written.
    ---
    <the exact contents of $draftFile>
    ---

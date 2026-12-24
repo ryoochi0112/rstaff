@@ -9,7 +9,7 @@ const { scan } = require('./leak-scan.js');
 
 const EMAIL = '31046022+ryoochi0112@users.noreply.github.com';
 const OVERLAY = 'maintainer/public-overlay/';
-const OPERATOR_PATHS = ['backlog', 'profiles', 'specs', 'var', 'rstaff.json', 'HANDOFF.md',
+const OPERATOR_PATHS = ['backlog', 'roadmaps', 'profiles', 'specs', 'var', 'rstaff.json', 'HANDOFF.md',
   'LEARNINGS.md', 'docs/research', '.claude', 'maintainer/public-overlay'];
 const USAGE = 'Usage: node maintainer/build-public-tree.js --out <dir> [--verify] [--src <git repo root>] [--terms <file>]';
 
@@ -86,6 +86,20 @@ function matches(file, prefix) {
     : file === prefix || file.startsWith(prefix + '/');
 }
 
+function publicFiles(root, trackedFiles) {
+  const { allows, denies } = allowlist(root);
+  const allowed = target => allows.some(prefix => matches(target, prefix))
+    && !denies.some(prefix => matches(target, prefix));
+  const files = trackedFiles.filter(allowed);
+  const overlays = trackedFiles.filter(file => file.startsWith(OVERLAY)).map(source => {
+    const target = source.slice(OVERLAY.length);
+    if (target.startsWith(OVERLAY)) throw new Error('overlay cannot contain its source directory');
+    if (!allowed(target)) throw new Error(`overlay target is not allowed: ${target}`);
+    return { source, target };
+  });
+  return { files, overlays };
+}
+
 function copyFile(archive, relative, out, target = relative) {
   const source = path.join(archive, relative);
   const stat = fs.lstatSync(source);
@@ -133,25 +147,17 @@ function build(options) {
     git(options.src, ['archive', '--format=tar', '--output', tar, 'HEAD'], env);
     run('tar', ['-xf', tar, '-C', archive], env);
     const files = filesUnder(archive);
-    const { allows, denies } = allowlist(archive);
+    const { allows } = allowlist(archive);
     for (const prefix of allows) {
       if (!files.some(file => matches(file, prefix))) throw new Error(`allowlist entry matches nothing: ${prefix}`);
     }
     fs.mkdirSync(options.out, { recursive: true });
-    for (const file of files) {
-      if (!allows.some(prefix => matches(file, prefix))) continue;
-      if (denies.some(prefix => matches(file, prefix))) continue;
-      copyFile(archive, file, options.out);
-    }
-    for (const file of files.filter(file => file.startsWith(OVERLAY))) {
-      const target = file.slice(OVERLAY.length);
-      if (target.startsWith(OVERLAY)) throw new Error('overlay cannot contain its source directory');
-      if (!allows.some(prefix => matches(target, prefix)) || denies.some(prefix => matches(target, prefix))) {
-        throw new Error(`overlay target is not allowed: ${target}`);
-      }
+    const selected = publicFiles(archive, files);
+    for (const file of selected.files) copyFile(archive, file, options.out);
+    for (const { source, target } of selected.overlays) {
       const destination = path.join(options.out, target);
       if (fs.existsSync(destination)) fs.unlinkSync(destination);
-      copyFile(archive, file, options.out, target);
+      copyFile(archive, source, options.out, target);
     }
     git(options.out, ['init', '-b', 'main'], env);
     git(options.out, ['add', '--force', '--all'], env);
@@ -196,5 +202,7 @@ function main(argv) {
     return 1;
   }
 }
+
+module.exports = { allowlist, matches, OVERLAY, publicFiles };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

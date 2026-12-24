@@ -1,54 +1,65 @@
 'use strict';
 const assert = require('node:assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+// Every temp dir this file creates is recorded here and removed by cleanupTmpDirs,
+// from the after() hook and, as a backstop, on process exit.
+const tmpDirs = [];
+function mkTmpDir(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tmpDirs.push(dir);
+  return dir;
+}
+// `from` limits removal to paths recorded at or after that index of the list.
+function cleanupTmpDirs(from = 0) {
+  for (const dir of tmpDirs.splice(from)) fs.rmSync(dir, { recursive: true, force: true });
+}
+after(() => cleanupTmpDirs());
+process.on('exit', () => cleanupTmpDirs());
 // resolveTask reads the quota brake from $RSTAFF_HOME's rstaff.json + var/usage.jsonl.
 // Point it at an empty control repo (no codexQuota key => brake off) so these tests
 // never depend on the real log's current weekly percentage.
-process.env.RSTAFF_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-route-home-'));
+process.env.RSTAFF_HOME = mkTmpDir('rstaff-route-home-');
 fs.writeFileSync(path.join(process.env.RSTAFF_HOME, 'rstaff.json'), '{}\n');
 const R = require(path.join(__dirname, '../..', 'plugins', 'rstaff-delegation', 'scripts', 'route.js'));
 
-test('resolveRoute applies the automatic cross-provider policy', () => {
+// delegate.js offers codex `execute` only, so nothing can run a codex reviewer.
+// No route may name one: not resolved, not requested, not replayed from a ledger.
+test('no route names a reviewer delegate.js cannot run', () => {
+  for (const risk of ['low', 'medium', 'high']) {
+    for (const impl of ['auto', 'claude', 'codex']) {
+      for (const codexAvailable of [true, false]) {
+        const r = R.resolveRoute({ risk, impl, reviewer: 'auto', codexAvailable });
+        assert.equal(r.reviewer, 'claude', `${risk} risk, impl ${impl}, codex available ${codexAvailable}: ${r.route}`);
+      }
+    }
+  }
+  assert.throws(
+    () => R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'codex', codexAvailable: true }),
+    /reviewer must be auto or claude/,
+  );
+  assert.equal(R.parseRoute('claude/sonnet -> codex/gpt-6-luna@max'), null);
+});
+
+test('resolveRoute reviews a Claude-authored task in a fresh Claude context', () => {
   assert.deepEqual(R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'auto', codexAvailable: true }), {
     risk: 'low', impl: 'claude', writerModel: 'sonnet', writerEffort: null,
-    reviewer: 'codex', reviewerModel: 'gpt-6-luna', reviewerEffort: 'max',
+    reviewer: 'claude', reviewerModel: 'sonnet', reviewerEffort: null,
     implReason: null,
-    reviewReason: 'low-risk Claude-authored task uses cross-provider review',
-    reason: 'low-risk Claude-authored task uses cross-provider review',
-    route: 'claude/sonnet -> codex/gpt-6-luna@max',
+    reviewReason: 'Claude-authored task is reviewed in a fresh Claude context',
+    reason: 'Claude-authored task is reviewed in a fresh Claude context',
+    route: 'claude/sonnet -> claude/sonnet',
   });
-  const medium = R.resolveRoute({ risk: 'medium', impl: 'claude', reviewer: 'auto', codexAvailable: true });
-  assert.equal(medium.reviewerModel, 'gpt-6.1-sol');
-  assert.equal(medium.reviewerEffort, 'medium');
 });
 
-test('resolveRoute keeps high-risk and external-writer review on Claude', () => {
-  assert.equal(R.resolveRoute({ risk: 'high', impl: 'claude', reviewer: 'auto', codexAvailable: true }).reviewer, 'claude');
-  assert.equal(R.resolveRoute({ risk: 'low', impl: 'codex', reviewer: 'auto', codexAvailable: true }).reviewer, 'claude');
-});
-
-test('resolveRoute records automatic fallback and rejects unavailable explicit Codex', () => {
-  const fallback = R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'auto', codexAvailable: false });
-  assert.equal(fallback.reviewer, 'claude');
-  assert.match(fallback.reason, /fallback/);
-  assert.throws(() => R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'codex', codexAvailable: false }), /explicit Codex reviewer/);
-});
-
-test('resolveRoute honors explicit Claude and Codex reviewer overrides', () => {
+test('resolveRoute honors an explicit Claude reviewer override', () => {
   const claude = R.resolveRoute({
     risk: 'low', impl: 'claude', reviewer: 'claude', codexAvailable: true,
   });
   assert.equal(claude.route, 'claude/sonnet -> claude/sonnet');
   assert.match(claude.reason, /explicit reviewer override/);
-
-  const codex = R.resolveRoute({
-    risk: 'high', impl: 'claude', reviewer: 'codex', codexAvailable: true,
-  });
-  assert.equal(codex.route, 'claude/opus -> codex/gpt-6.1-sol@xhigh');
-  assert.equal(codex.reviewerEffort, 'xhigh');
 });
 
 // The tier TABLE itself. Re-tiered 2026-09-23 to the gpt-6 luna/sol generation:
@@ -154,7 +165,7 @@ test('impl: gemini is refused on anything but a docs task', () => {
   assert.equal(ok.route, 'gemini/gemini-3.8-flash -> claude/sonnet');
   assert.throws(
     () => R.resolveRoute({ risk: 'low', class: 'docs', impl: 'gemini', reviewer: 'gemini', codexAvailable: true, geminiAvailable: true }),
-    /reviewer must be auto, claude, or codex/,
+    /reviewer must be auto or claude/,
   );
 });
 
@@ -428,10 +439,6 @@ test('a CODEX_TIER band with an unknown effort fails when the tier is READ', () 
 test('resolveRoute rejects an effort override the codex CLI does not know', () => {
   const base = { risk: 'low', impl: 'auto', reviewer: 'auto', codexAvailable: true };
   assert.throws(() => R.resolveRoute({ ...base, implEffort: 'maxx' }), /--impl-effort "maxx" is not a codex reasoning effort/);
-  assert.throws(
-    () => R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'auto', codexAvailable: true, reviewEffort: 'ludicrous' }),
-    /--review-effort "ludicrous" is not a codex reasoning effort/,
-  );
   // xhigh/ultra are real levels rstaff's table does not currently use — they must
   // pass, or the guard would quietly become a table-only allowlist.
   assert.equal(R.resolveRoute({ ...base, implEffort: 'xhigh' }).writerEffort, 'xhigh');
@@ -512,11 +519,6 @@ test('a resolved override is checked against the catalog, not just the CLI enum'
 
   assert.throws(() => R.resolveRoute({ ...base, implEffort: 'ultra' }),
     /writer model gpt-6-luna does not offer reasoning effort "ultra" \(offers .*max\)/);
-  assert.throws(
-    () => R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'auto', codexAvailable: true, catalog, reviewEffort: 'ultra' }),
-    /reviewer model gpt-6-luna does not offer reasoning effort "ultra"/,
-    'the reviewer axis carries the same failure and needs the same check',
-  );
   // A level the model DOES offer still resolves.
   assert.equal(R.resolveRoute({ ...base, implEffort: 'xhigh' }).writerEffort, 'xhigh');
   // An unknown model must not block: a stale catalog cannot stop a dispatch.
@@ -531,24 +533,16 @@ test('a resolved override is checked against the catalog, not just the CLI enum'
 
 // The operator's explicit call: the tier table is NEVER blocked at resolve time,
 // because the catalog is a cache and a stale one would take down all routing.
-// Asserted at the LIBRARY level so it survives without spawning anything — the
-// claim in routing.md must not rest on a single CLI test.
-test('a stale catalog never blocks a tier-derived pair, on either axis', () => {
+// Asserted at the LIBRARY level so it survives without spawning anything; the
+// claim must not rest on a single CLI test.
+test('a stale catalog never blocks a tier-derived writer pair', () => {
   const stale = catalogFor(['low', 'medium']);   // predates the table's max/high
   const writer = R.resolveRoute({ risk: 'low', impl: 'auto', reviewer: 'auto', codexAvailable: true, catalog: stale });
   assert.equal(writer.writerEffort, 'max', 'the tier writer resolves regardless of what the cache knows');
 
-  const reviewer = R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'auto', codexAvailable: true, catalog: stale });
-  assert.equal(reviewer.reviewerEffort, 'max', 'and so does the tier reviewer');
-
   // The narrow case that DOES block: a human-typed override on that same cache.
   assert.throws(() => R.resolveRoute({ risk: 'low', impl: 'auto', reviewer: 'auto', codexAvailable: true, catalog: stale, implEffort: 'max' }),
     /does not offer reasoning effort "max"/);
-  // …and an override on ONE axis must not drag the untouched axis into the check.
-  assert.equal(
-    R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'auto', codexAvailable: true, catalog: stale, implEffort: 'low' }).reviewerEffort,
-    'max', 'the reviewer axis took the tier value and was never overridden',
-  );
 });
 
 // A PER-TASK `- impl: codex` pin resolves to the `default` sentinel and the runner
@@ -729,7 +723,7 @@ test('Catalog parity is the only signal that separates the two model states', ()
 // in both directions. /bin stays on PATH because isAvailable shells out to `sh`.
 function mkCodexStub() {
   const os = require('node:os');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-stub-'));
+  const dir = mkTmpDir('rstaff-stub-');
   fs.writeFileSync(path.join(dir, 'codex'), '#!/bin/sh\nexit 0\n');
   fs.chmodSync(path.join(dir, 'codex'), 0o755);
   return dir;
@@ -743,7 +737,7 @@ function routeCLI(args, codexHome) {
 }
 function mkLedger(tag) {
   const os = require('node:os');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `rstaff-${tag}-`));
+  const dir = mkTmpDir(`rstaff-${tag}-`);
   const file = path.join(dir, 'feat.tasks.md');
   fs.writeFileSync(file, '# Tasks\nimpl: auto\nreviewer: auto\n\n## T1: One\n- status: pending\n- risk: low\n- route: pending\n');
   return file;
@@ -798,7 +792,7 @@ function healthCheck(name, codexHome, opts = {}) {
       // spawns of dead time bolted onto the DoD gate. Nothing here asserts on
       // those checks, so they can simply be absent.
       PATH: codexStubPath(opts.codexVersion),
-      HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-ch-')),
+      HOME: mkTmpDir('rstaff-ch-'),
       RSTAFF_HOME: ROOT,
       RSTAFF_CODEX_HOME: codexHome,
       // The operator's own home. delegate.run() symlinks its config.toml into the
@@ -809,10 +803,10 @@ function healthCheck(name, codexHome, opts = {}) {
   });
   return JSON.parse(r.stdout).results.find((x) => x.check === name);
 }
-const healthTierCheck = (codexHome) => healthCheck('codex tier support', codexHome);
+const healthTierCheck = (codexHome, opts = { codexVersion: 'codex-cli 0.159.0' }) => healthCheck('codex tier support', codexHome, opts);
 function mkCodexHome(tag, catalog, configModel) {
   const os = require('node:os');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `rstaff-${tag}-`));
+  const dir = mkTmpDir(`rstaff-${tag}-`);
   if (catalog) fs.writeFileSync(path.join(dir, 'models_cache.json'), JSON.stringify(catalog));
   if (configModel) fs.writeFileSync(path.join(dir, 'config.toml'), `model = "${configModel}"\n`);
   return dir;
@@ -824,7 +818,7 @@ function codexStubPath(version) {
   const base = `${path.dirname(process.execPath)}:/usr/bin:/bin`;
   if (version === undefined) return base;
   const os = require('node:os');
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-bin-'));
+  const bin = mkTmpDir('rstaff-bin-');
   fs.writeFileSync(path.join(bin, 'codex'), `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(version)}\n`, { mode: 0o755 });
   return `${bin}:${base}`;
 }
@@ -876,18 +870,6 @@ reviewer: auto
   assert.throws(
     () => R.persistRoute('# t\n\n## T9: Nine\nprose only, no fields\n', 'T9', resolved),
     /no - status:\/- risk:\/- reviewer:\/- route: line to anchor/,
-  );
-});
-
-test('an external writer is refused as its own reviewer', () => {
-  assert.throws(
-    () => R.resolveRoute({ risk: 'low', impl: 'codex', reviewer: 'codex', codexAvailable: true }),
-    /codex cannot review its own diff/,
-  );
-  // Claude/Claude is NOT a violation — the reviewer is a fresh, independent context.
-  assert.equal(
-    R.resolveRoute({ risk: 'high', impl: 'claude', reviewer: 'claude', codexAvailable: true }).reviewer,
-    'claude',
   );
 });
 
@@ -1020,8 +1002,8 @@ reviewer: auto
   assert.equal(task.reviewer, 'auto');
   const resolved = R.resolveRoute({ ...task, codexAvailable: true });
   const updated = R.persistRoute(ledger, 'T1', resolved);
-  assert.match(updated, /- route: claude\/sonnet -> codex\/gpt-6-luna/);
-  assert.match(updated, /- route-reason: low-risk Claude-authored task/);
+  assert.match(updated, /- route: claude\/sonnet -> claude\/sonnet/);
+  assert.match(updated, /- route-reason: Claude-authored task is reviewed in a fresh Claude context/);
   assert.match(updated, /## T2: Two[\s\S]*- route: pending/);
   assert.equal(R.parseTask(updated, 'T1').route, resolved.route);
 });
@@ -1537,12 +1519,9 @@ test('no plugin instruction file claims high-risk IMPLEMENTATION stays on Claude
   // and "stays on Claude" is legitimately true on the REVIEWER axis, so a naive
   // grep would either false-positive forever or be weakened until it catches
   // nothing. An author adding the phrase anywhere must consciously edit this map.
-  const EXPECTED = {
-    // The one legitimate occurrence: reviewer axis. A Claude-authored high-risk
-    // task does keep Claude review (route.js: 'high-risk task stays on the fresh
-    // Claude quality gate'). The WRITER for that same task is still Codex.
-    'plugins/rstaff-engineer/skills/parallel-build/references/task-format.md': 1,
-  };
+  // No occurrence is left: the one reviewer-axis line lived in the removed
+  // parallel-build task-format reference.
+  const EXPECTED = {};
   const root = path.join(__dirname, '../..');
   const found = {};
   const walk = (rel) => {
@@ -1577,47 +1556,7 @@ test('no plugin instruction file claims high-risk IMPLEMENTATION stays on Claude
       if (fs.existsSync(path.join(root, dir))) walk(dir);
     }
   }
-  // Fail-closed: an empty result is a change too (the reviewer line was deleted).
   assert.deepEqual(found, EXPECTED);
-});
-
-// The tier rows in both routing docs must equal
-// CODEX_TIER. Parsed, not grepped: a doc that drifts reds against the code.
-test('routing.md and task-format.md tier rows equal CODEX_TIER', () => {
-  const root = path.join(__dirname, '../..');
-  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
-  const asTier = (pairs) => Object.fromEntries(pairs.map(([band, model, effort]) => [band, { model, effort }]));
-
-  // routing.md writer table: `| low | Codex | `gpt-6-luna` | max |`
-  const routing = read('plugins/rstaff-delegation/skills/token-efficient-delegation/references/routing.md');
-  const writerRows = [...routing.matchAll(/^\| (low|medium|high) \| Codex \| `([^`]+)` \| (\w+) \|$/gm)]
-    .map((m) => [m[1], m[2], m[3]]);
-  assert.equal(writerRows.length, 3, 'routing.md writer table must list all three bands');
-  assert.deepEqual(asTier(writerRows), R.CODEX_TIER, 'routing.md writer table drifted from CODEX_TIER');
-
-  // routing.md reviewer table: the Claude-writer low/medium rows judge at the same tier.
-  const reviewerRows = [...routing.matchAll(/^\| Claude \| (low|medium) \| Codex \| `([^`]+)` \| (\w+) \|$/gm)]
-    .map((m) => [m[1], m[2], m[3]]);
-  assert.equal(reviewerRows.length, 2, 'routing.md reviewer table must list the low and medium Codex rows');
-  for (const [band, model, effort] of reviewerRows) {
-    assert.deepEqual({ model, effort }, R.CODEX_TIER[band], `routing.md reviewer row for ${band} drifted from CODEX_TIER`);
-  }
-
-  // task-format.md writer bullet: `low → `gpt-6-luna@max`, medium → …`
-  const taskFormat = read('plugins/rstaff-engineer/skills/parallel-build/references/task-format.md');
-  const bulletRows = [...taskFormat.matchAll(/(low|medium|high) → `([^`@]+)@(\w+)`/g)]
-    .map((m) => [m[1], m[2], m[3]]);
-  assert.equal(bulletRows.length, 3, 'task-format.md must spell out all three writer tiers as `model@effort`');
-  assert.deepEqual(asTier(bulletRows), R.CODEX_TIER, 'task-format.md writer bullet drifted from CODEX_TIER');
-
-  // routing.md Claude tier table: `| low | Claude | `sonnet` |`
-  const claudeRows = [...routing.matchAll(/^\| (low|medium|high) \| Claude \| `(\w+)` \|$/gm)]
-    .map((m) => [m[1], m[2]]);
-  assert.equal(claudeRows.length, 3, 'routing.md Claude tier table must list all three bands');
-  assert.deepEqual(Object.fromEntries(claudeRows.map(([b, model]) => [b, { model }])), R.CLAUDE_TIER, 'routing.md Claude tier drifted from CLAUDE_TIER');
-  // The docs-class row names the Gemini drafter route.js uses.
-  assert.match(routing, new RegExp('class: docs.*`' + R.GEMINI_DOCS_MODEL + '`'), 'routing.md must state the class: docs Gemini drafter');
-  assert.match(taskFormat, new RegExp('class: docs.*`' + R.GEMINI_DOCS_MODEL + '`'), 'task-format.md must state the class: docs Gemini drafter');
 });
 
 test('splitComment keeps enum values clean and free-text reasons intact', () => {
@@ -1630,64 +1569,6 @@ test('splitComment keeps enum values clean and free-text reasons intact', () => 
   assert.equal(R.parseTask(ledger, 'T1').impl, 'auto');   // inherited header, not a pin
   assert.equal(R.parseTask(ledger, 'T1').implPinned, false);
   assert.equal(R.resolveTask(ledger, 'T1', { codexAvailable: true }).impl, 'codex');
-});
-
-function extractParseTaskFields(routeSource) {
-  const parseTaskStart = routeSource.indexOf('function parseTask(');
-  assert.ok(parseTaskStart >= 0, 'route.js must contain parseTask');
-  const parseTaskEndMarker = '\n}\n\nfunction resolveRoute(';
-  const parseTaskEnd = routeSource.indexOf(parseTaskEndMarker, parseTaskStart);
-  assert.ok(parseTaskEnd > parseTaskStart, 'route.js parseTask boundary must be found');
-  const parseTaskSource = routeSource.slice(parseTaskStart, parseTaskEnd);
-  return new Set(
-    [...parseTaskSource.matchAll(/value\s*\(\s*section\.text\s*,\s*['"]([^'"]+)['"]/g)]
-      .map(([, field]) => field),
-  );
-}
-
-const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-test('parseTask fields stay synchronized with the schema and /design ledger enumeration', () => {
-  const root = path.join(__dirname, '../..');
-  const routeSource = fs.readFileSync(path.join(root, 'plugins', 'rstaff-delegation', 'scripts', 'route.js'), 'utf8');
-  const taskFields = extractParseTaskFields(routeSource);
-  assert.ok(taskFields.size > 0, 'route.js field extractor must find at least one parseTask field');
-
-  const taskFormat = fs.readFileSync(
-    path.join(root, 'plugins', 'rstaff-engineer', 'skills', 'parallel-build', 'references', 'task-format.md'),
-    'utf8',
-  );
-  const schemaStartMarker = '## Schema\n\n```markdown\n';
-  const schemaStart = taskFormat.indexOf(schemaStartMarker);
-  assert.ok(schemaStart >= 0, 'task-format.md schema block must be found');
-  const schemaEndMarker = '\n```\n\n## Rules';
-  const schemaEnd = taskFormat.indexOf(schemaEndMarker, schemaStart + schemaStartMarker.length);
-  assert.ok(schemaEnd > schemaStart, 'task-format.md schema block boundary must be found');
-  const schemaBlock = taskFormat.slice(schemaStart + schemaStartMarker.length, schemaEnd);
-  assert.ok(schemaBlock.length > 0, 'task-format.md schema block must be non-empty');
-
-  const plan = fs.readFileSync(path.join(root, 'plugins', 'rstaff-engineer', 'commands', 'design.md'), 'utf8');
-  const enumerationStartMarker = 'with `deps`';
-  const enumerationStart = plan.indexOf(enumerationStartMarker);
-  assert.ok(enumerationStart >= 0, 'design.md ledger-field enumeration must be found');
-  const enumerationEndMarker = '; set the ledger';
-  const enumerationEnd = plan.indexOf(enumerationEndMarker, enumerationStart + enumerationStartMarker.length);
-  assert.ok(enumerationEnd > enumerationStart, 'design.md ledger-field enumeration boundary must be found');
-  const enumeration = plan.slice(enumerationStart, enumerationEnd);
-  assert.ok(enumeration.length > 0, 'design.md ledger-field enumeration must be non-empty');
-
-  const schemaMissing = [...taskFields].filter((field) => !new RegExp(
-    `^\\s*-\\s*${escapeRegExp(field)}\\s*:`,
-    'm',
-  ).test(schemaBlock));
-  const enumerationMissing = [...taskFields].filter((field) => !new RegExp(
-    '`' + escapeRegExp(field) + '(?:`|:)',
-  ).test(enumeration));
-  assert.deepStrictEqual(
-    { schemaMissing, enumerationMissing },
-    { schemaMissing: [], enumerationMissing: [] },
-    'every field parseTask reads must appear in both documentation regions',
-  );
 });
 
 // --- The `codex default model` check reads the dedicated CLI home ---
@@ -1794,7 +1675,7 @@ const withCodexHomes = (dedicated, shared, fn) => {
 };
 
 test('route.codexHome is delegate.codexHome — one resolver, not two copies of a path', () => {
-  const ctrl = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-route-ctrl-'));
+  const ctrl = mkTmpDir('rstaff-route-ctrl-');
   fs.writeFileSync(path.join(ctrl, 'rstaff.json'), '{}');
   withCodexHomes(path.join(ctrl, 'var', 'codex-home'), ctrl, () => {
     assert.equal(R.codexHome(), D.codexHome());
@@ -1802,8 +1683,8 @@ test('route.codexHome is delegate.codexHome — one resolver, not two copies of 
 });
 
 test('loadCodexCatalog reads the dedicated home, not the shared ~/.codex', () => {
-  const dedicated = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-ded-'));
-  const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-shared-'));
+  const dedicated = mkTmpDir('rstaff-ded-');
+  const shared = mkTmpDir('rstaff-shared-');
   fs.writeFileSync(path.join(dedicated, 'models_cache.json'), JSON.stringify({ client_version: '0.153.2', models: [] }));
   fs.writeFileSync(path.join(shared, 'models_cache.json'), JSON.stringify({ client_version: '0.153.4', models: [] }));
   const catalog = withCodexHomes(dedicated, shared, () => R.loadCodexCatalog());
@@ -1811,8 +1692,8 @@ test('loadCodexCatalog reads the dedicated home, not the shared ~/.codex', () =>
 });
 
 test('loadCodexDefaultModel reads the dedicated home, not the shared ~/.codex', () => {
-  const dedicated = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-ded-'));
-  const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-shared-'));
+  const dedicated = mkTmpDir('rstaff-ded-');
+  const shared = mkTmpDir('rstaff-shared-');
   fs.writeFileSync(path.join(dedicated, 'config.toml'), 'model = "gpt-6-astra"\n');
   fs.writeFileSync(path.join(shared, 'config.toml'), 'model = "decoy"\n');
   assert.equal(withCodexHomes(dedicated, shared, () => R.loadCodexDefaultModel()), 'gpt-6-astra');
@@ -1858,7 +1739,7 @@ ${extra}- route: pending
 `;
 
 function quotaHome(percent, { rows, json } = {}) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-brake-'));
+  const home = mkTmpDir('rstaff-brake-');
   fs.mkdirSync(path.join(home, 'var'));
   fs.writeFileSync(path.join(home, 'rstaff.json'), JSON.stringify(json === undefined ? { codexQuota: { weeklyBrakePercent: 85 } } : json));
   const row = (ts, adapter, end, resetsAt = NOW / 1000 + 3600) => JSON.stringify({
@@ -1881,24 +1762,13 @@ test('quota brake: auto writer falls back to claude with the reason, else codex 
   assert.equal(high.impl, 'claude');
 });
 
-test('quota brake: auto reviewer on a Claude-authored low-risk task falls back to claude', () => {
-  const t = R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'auto', codexAvailable: true, quotaBrake: brake(90) });
-  assert.equal(t.reviewer, 'claude');
-  assert.equal(t.reviewReason, 'codex weekly quota 90% >= 85% brake (rstaff.json codexQuota.weeklyBrakePercent); recorded fallback to Claude');
-  assert.equal(R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'auto', codexAvailable: true, quotaBrake: brake(80) }).reviewer, 'codex');
-});
-
-test('quota brake: explicit codex writer and reviewer pass through', () => {
+test('quota brake: an explicit codex writer passes through', () => {
   assert.equal(R.resolveRoute({ risk: 'low', impl: 'codex', reviewer: 'auto', codexAvailable: true, quotaBrake: brake(90) }).impl, 'codex');
-  const r = R.resolveRoute({ risk: 'low', impl: 'claude', reviewer: 'codex', codexAvailable: true, quotaBrake: brake(90) });
-  assert.equal(r.reviewer, 'codex');
-  assert.match(r.reviewReason, /explicit reviewer override/);
 });
 
 test('quota brake: codex unavailable keeps the existing unavailable reason', () => {
   const r = R.resolveRoute({ risk: 'low', impl: 'auto', reviewer: 'auto', codexAvailable: false, quotaBrake: brake(90) });
   assert.equal(r.implReason, 'automatic Codex writer unavailable; recorded fallback to Claude');
-  assert.equal(r.reviewReason, 'automatic Codex review unavailable; recorded fallback to Claude');
   assert.doesNotMatch(r.reason, /weekly quota/);
 });
 
@@ -1950,8 +1820,38 @@ test('readQuotaBrake: stale reading, bad key, and missing log all mean brake off
     { codexQuota: { weeklyBrakePercent: 150 } }, { codexQuota: { weeklyBrakePercent: 'x' } }]) {
     assert.equal(R.readQuotaBrake({ home: quotaHome(95, { json }), nowMs: NOW }), null, JSON.stringify(json));
   }
-  const noLog = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-brake-'));
+  const noLog = mkTmpDir('rstaff-brake-');
   fs.writeFileSync(path.join(noLog, 'rstaff.json'), JSON.stringify({ codexQuota: { weeklyBrakePercent: 85 } }));
   assert.equal(R.readQuotaBrake({ home: noLog, nowMs: NOW }), null);
   assert.equal(R.readQuotaBrake({ home: '/nonexistent/xyz', nowMs: NOW }), null);
+});
+
+test('test harness removes every temp dir it creates', () => {
+  const realTmp = os.tmpdir();
+  const priv = fs.mkdtempSync(path.join(realTmp, 'rstaff-private-'));
+  const hadTmpdir = Object.prototype.hasOwnProperty.call(process.env, 'TMPDIR');
+  const oldTmpdir = process.env.TMPDIR;
+  const snapshot = tmpDirs.length;
+  const listing = () => fs.readdirSync(priv).filter((e) => e.startsWith('rstaff-'));
+  try {
+    process.env.TMPDIR = priv;
+    assert.equal(os.tmpdir(), priv, 'os.tmpdir() must follow TMPDIR');
+    const before = listing();
+    for (let i = 0; i < 2; i++) {
+      const c = healthCheck('codex tier support', mkCodexHome('cleanup-probe', catalogFor(['low'])), { codexVersion: 'codex-cli 0.159.0' });
+      assert.ok(c, 'health must really run');
+    }
+    assert.ok(tmpDirs.length > snapshot, 'the spawns must record their dirs');
+    const added = tmpDirs.slice(snapshot);
+    // Only the paths this test added: the RSTAFF_HOME dir and other tests' dirs stay.
+    cleanupTmpDirs(snapshot);
+    const after2 = listing().filter((e) => !before.includes(e));
+    assert.deepEqual(after2, [], 'no rstaff-* entry may remain');
+    for (const dir of added) assert.ok(!fs.existsSync(dir), `${dir} must be gone`);
+    assert.equal(tmpDirs.length, snapshot, 'the recorded list must be back to the snapshot');
+  } finally {
+    if (hadTmpdir) process.env.TMPDIR = oldTmpdir;
+    else delete process.env.TMPDIR;
+    fs.rmSync(priv, { recursive: true, force: true });
+  }
 });

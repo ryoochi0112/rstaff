@@ -1,12 +1,23 @@
 #!/usr/bin/env node
-// SessionStart injects install drift, the matching product profile,
-// credential preflight, and backlog counts.
+// SessionStart injects the recipe map, install drift, the matching product
+// profile, credential preflight, backlog counts, and the memory store.
 'use strict';
 const { path, readEvent, resolveHome, isControlRepo, slug, safeRead, ensureDir, warn, emitContext, fs } = require('./lib');
 
 const ev = readEvent();
 const cwd = ev.cwd || process.cwd();
 const home = resolveHome(cwd);
+
+// The recipe map goes FIRST, in every repo, control repo or not. This hook's
+// output already runs past Claude Code's hook cap, so the model sees only a
+// ~2KB preview; the table has to sit inside it. A failure is a line, never a crash.
+let recipes;
+try {
+  const R = require('../scripts/lib-recipes.js');
+  recipes = `## Recipes — use the matching skill\n${R.render(R.read())}\n`;
+} catch (e) {
+  recipes = `rstaff recipes: recipes.md unreadable (${e.code || e.message})\n`;
+}
 
 // No control repo anywhere → memory is OFF. Say so once, loudly — silent
 // no-op is silent memory loss. RSTAFF_QUIET=1 restores the old silence.
@@ -17,7 +28,7 @@ if (!fs.existsSync(path.join(home, 'rstaff.json'))) {
     : 'RSTAFF_HOME unset, no rstaff.json found walking up';
   const msg = `rstaff: control repo NOT found (${why}) — memory OFF. Fix: export RSTAFF_HOME=<control repo path> in your shell profile (create one with /rstaff:setup), then /rstaff:health.`;
   warn(msg);
-  emitContext('SessionStart', msg);
+  emitContext('SessionStart', `${msg}\n\n${recipes}`);
 }
 
 // Liveness marker: proof for /health that this hook actually fired. Only write
@@ -49,16 +60,17 @@ function credentialWarnings(profileText, nowMs = Date.now()) {
     const exp = Date.parse(`${m[2]}T23:59:59Z`);
     if (Number.isNaN(exp)) continue;
     const days = Math.floor((exp - nowMs) / 864e5);
-    if (days < 0) out.push(`- ❌ \`${m[1]}\` EXPIRED ${m[2]} (${-days}d ago) — refresh before /rstaff-engineer:build or /rstaff-engineer:qa.`);
+    if (days < 0) out.push(`- ❌ \`${m[1]}\` EXPIRED ${m[2]} (${-days}d ago) — refresh before /pstack:poteto-mode or /rstaff-engineer:qa.`);
     else if (days <= WARN_DAYS) out.push(`- ⚠ \`${m[1]}\` expires ${m[2]} (${days}d left) — refresh soon.`);
   }
   return out;
 }
 
-const parts = [];
+const parts = [recipes];
 
-// Install drift — FIRST, because everything below it is advice from a copy of
-// rstaff that may not be the one running. The detector already existed
+// Install drift — right after the recipe map, which must stay inside the
+// preview; everything below drift is advice from a copy of rstaff that may not
+// be the one running. The detector already existed
 // (maintainer/lib-install.js) and /health already reported it; it was invoked 0
 // times in the 3 days when 4 commits of guard code sat uninstalled, and
 // `claude plugin update` answered "already at the latest version" the whole
@@ -80,14 +92,25 @@ try {
   }
 } catch (_) {}
 
-// Per-product profile (the loop's brain for this repo: verify/run/QA commands).
+// Per-product profile (verify/run/QA commands for this repo).
 // Matched by repo dir name → profiles/<slug(cwd)>.md.
 try {
   const prof = path.join(home, 'profiles', `${slug(cwd)}.md`);
-  let body = safeRead(prof, 4000).trim();
-  // Show the agent the exact verify string the recorder matches (aliases expanded).
+  const { PROFILE_PLACEHOLDERS, renderProfile } = require('../scripts/setup.js');
+  const profile = safeRead(prof);
+  const unfilled = PROFILE_PLACEHOLDERS.some((marker) => profile.includes(marker));
+  // Untouched: every placeholder that setup leaves for the operator is still there.
+  const fresh = renderProfile('', '');
+  const untouched = PROFILE_PLACEHOLDERS.filter((marker) => fresh.includes(marker))
+    .every((marker) => profile.includes(marker));
+  // Filter before clipping: a placeholder cut at the cap would no longer match.
+  let body = profile.split('\n')
+    .filter((line) => !PROFILE_PLACEHOLDERS.some((marker) => line.includes(marker))).join('\n');
+  if (body.length > 4000) body = body.slice(0, 4000) + '\n…(truncated)';
+  body = body.trim();
+  // Show the agent the runnable verify string (aliases expanded).
   try {
-    const { expandVerify } = require('../scripts/lib-gate.js');
+    const { expandVerify } = require('../scripts/nbgate-expand.js');
     let done = false;
     body = body.split('\n').map((line) => {
       if (done || !/^\s*\*\*Verify \(DoD\):\*\*/.test(line)) return line;
@@ -95,18 +118,31 @@ try {
       return line.replace(/`([^`]+)`/, (span, cmd) => `\`${expandVerify(cmd)}\``);
     }).join('\n');
   } catch (_) {}
-  if (body) parts.push(`## Product profile — ${slug(cwd)} (USE these verify/run/QA commands as the DoD)\n${body}\n`);
+  if (untouched || (unfilled && !body)) {
+    const verify = body.split('\n').find((line) => /^\s*\*\*Verify \(DoD\):\*\*/.test(line));
+    parts.push(`## ⚠ Product profile — ${slug(cwd)} is not filled in\n`
+      + `${prof} still holds template placeholders, so only its verify line is shown. `
+      + 'Ask the human to fill in what the repo is, its run and QA commands, and its configuration facts.\n'
+      + (verify ? `${verify}\n` : ''));
+  } else if (body) {
+    parts.push(`## Product profile — ${slug(cwd)} (USE these verify/run/QA commands as the DoD)\n`
+      + (unfilled ? `⚠ ${prof} still holds template placeholders; those lines are left out. Ask the human to fill them in.\n` : '')
+      + `${body}\n`);
+  }
   // Credential preflight (non-blocking): warn if a dev token in the profile's
   // `## credentials` section is past / near its recorded expiry. Metadata only.
   const cw = credentialWarnings(safeRead(prof));
-  if (cw.length) parts.push(`## ⚠ Credential preflight — refresh before /rstaff-engineer:build or /rstaff-engineer:qa\n${cw.join('\n')}\n`);
+  if (cw.length) parts.push(`## ⚠ Credential preflight — refresh before /pstack:poteto-mode or /rstaff-engineer:qa\n${cw.join('\n')}\n`);
 } catch (_) {}
 
 // Backlog stays pull-only: inject counts and a /cockpit pointer, never the queue.
 try {
   const backlogRoot = require('../scripts/locate.js').locate('rstaff-backlog');
-  if (backlogRoot) {
-    const tickets = require(path.join(__dirname, '..', 'scripts', 'lib-backlog.js')).parseDir(home).tickets;
+  const B = backlogRoot && require(path.join(__dirname, '..', 'scripts', 'lib-backlog.js'));
+  const problem = B && B.storeProblem(home);
+  if (problem) parts.push(`Backlog: ${problem}\n`);
+  else if (B) {
+    const tickets = B.parseDir(home).tickets;
     const open = tickets.filter((ticket) => ticket.status === 'open');
     if (open.length) {
       const p0 = open.filter((ticket) => ticket.pri === 'P0').length;
@@ -116,13 +152,17 @@ try {
   }
 } catch (_) {}
 
-if (!parts.length) {
-  // Control repo present but nothing to say for this repo — stay silent.
-  process.exit(0);
+// Memory goes LAST: its section runs to the end of the output, and its budget
+// counts it that way. A failure is a line, never silence.
+try {
+  const section = require('../scripts/lib-memory.js').renderSection(home, cwd);
+  if (section) parts.push(section);
+} catch (e) {
+  parts.push(`rstaff memory: memory store unreadable (${e.code || e.message}) — run \`/rstaff:health\`\n`);
 }
 
 const header = `# rstaff memory (control repo: ${home})
-Engineering-team memory below. Give a repo a profile at profiles/<repo>.md so the loop knows its verify/run/QA commands.
+Engineering-team memory below. Give a repo a profile at profiles/<repo>.md so the team knows its verify/run/QA commands.
 Human-read docs (README/ADR/design doc/Notion): propose \`/rstaff-delegation:write\` in one line first; AI-read artifacts stay on Claude.
 
 `;

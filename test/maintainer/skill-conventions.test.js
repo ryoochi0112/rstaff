@@ -46,7 +46,7 @@ function validSkill(name = 'fixture', description = 'fixture description') {
 }
 
 function seedSkillRoster(root) {
-  for (const name of SKILL_ROSTER) skillFile(root, name, validSkill(name));
+  for (const name of SKILL_ROSTER) skillFile(root, name, `${validSkill(name)}Use without rstaff: fixture.\n`);
 }
 
 function fixtureViolations(root) {
@@ -122,6 +122,22 @@ test('F4 caps descriptions at 1536 characters', () => {
   const root = tempRoot('f4');
   const file = skillFile(root, 'fixture', validSkill('fixture', 'x'.repeat(1537)));
   assertOnlyCode(root, 'F4', file);
+});
+
+test('F4 counts when_to_use toward the listing cap on skills and commands', () => {
+  for (const kind of ['skills', 'commands']) {
+    const front = (whenToUse) => `---\nname: fixture\ndescription: ${'x'.repeat(800)}\nwhen_to_use: ${'y'.repeat(whenToUse)}\n---\nbody\n`;
+    const target = kind === 'skills'
+      ? (root, text) => skillFile(root, 'fixture', text)
+      : (root, text) => writeFile(path.join(root, 'commands', 'fixture.md'), text);
+
+    const atCap = tempRoot(`f4-wtu-cap-${kind}`);
+    target(atCap, front(736));
+    assert.deepEqual(fixtureViolations(atCap), []);
+
+    const over = tempRoot(`f4-wtu-over-${kind}`);
+    assertOnlyCode(over, 'F4', target(over, front(737)));
+  }
 });
 
 test('F5 caps every discovered file below 500 lines', () => {
@@ -432,14 +448,6 @@ test('S2 live-tree falsifier: deleting every real skill stays red', () => {
         violations.some((item) => (
           item.code === 'R4' && /body/.test(item.detail)
             && item.file.endsWith(path.join('commands', 'spec.md'))
-        )),
-        JSON.stringify(violations, null, 2),
-      );
-    }
-    if (name === 'parallel-build') {
-      assert.ok(
-        violations.some((item) => (
-          item.code === 'R5' && item.file.endsWith(path.join('commands', 'build.md'))
         )),
         JSON.stringify(violations, null, 2),
       );

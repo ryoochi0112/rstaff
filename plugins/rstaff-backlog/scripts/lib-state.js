@@ -141,9 +141,24 @@ function collectDispatch(home, opts) {
         }
         return value;
       };
+      // A line that starts with a free-text key owns the rest of its line:
+      // `next_human_action: see notes  branch: y` must not supply `branch`. Keys are
+      // still read from every column-zero line, not only the first block: real status
+      // files put `branch:`, `updated:` and `next_human_action:` after a heading or
+      // a notes paragraph and a blank line.
+      const headerLines = lines.filter((line) => !/^[ \t]/.test(line));
+      const freeText = /^(tasks|next_human_action):[ \t]*(.*)$/;
       const g = (k) => {
-        const m = headers.match(rx(k, 'm'));
-        return m ? collectScalar(k, m[1].trim(), 0) : '';
+        for (const line of headerLines) {
+          const ft = line.match(freeText);
+          if (ft) {
+            if (ft[1] === k) return collectScalar(k, ft[2].trim(), 0);
+            continue;
+          }
+          const m = line.match(rx(k, ''));
+          if (m) return collectScalar(k, m[1].trim(), 0);
+        }
+        return '';
       };
       // `state:` is the ONE last-match key, because it is the one lifecycle field: an
       // operator who appends a `## ship`/`## withdrawn` block declares a state that

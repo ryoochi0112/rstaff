@@ -2,13 +2,14 @@
 const assert = require('node:assert');
 const { test } = require('node:test');
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 
 const ROOT = path.join(__dirname, '..', '..');
 const payloads = require(path.join(ROOT, 'maintainer', 'lib-guard-payloads.js'));
 const { VERSION_LOCATIONS_TEXT } = require(path.join(ROOT, 'maintainer', 'lib-install.js'));
-const { checkGuardPayloads, rowEvent, expectedFor, decodeDecision } = require(
+const { checkGuardPayloads, rowEvent, fillDirs, expectedFor, decodeDecision } = require(
   path.join(ROOT, 'maintainer', 'lib-guard-selftest.js'));
 const corpusEntries = [
   ['bashDeny', payloads.bashDeny],
@@ -37,16 +38,16 @@ function matchingSpawn(overrides = {}) {
   return { spawn, calls };
 }
 
-test('guard self-test passes all 151 matching rows', () => {
+test('guard self-test passes all 231 matching rows', () => {
   const pluginRoot = '/installed/rstaff';
   const stub = matchingSpawn();
   const result = checkGuardPayloads({ pluginRoot, payloads, spawn: stub.spawn });
   assert.equal(result.status, 'PASS');
   assert.equal(result.mismatches.length, 0);
-  assert.match(result.note, /151/);
+  assert.match(result.note, /231/);
   assert.match(result.note, new RegExp(pluginRoot));
-  assert.equal(stub.calls.length, 151);
-  assert.equal(stub.calls.filter((call) => call.script === path.join(pluginRoot, 'hooks', 'guard-bash.js')).length, 135);
+  assert.equal(stub.calls.length, 231);
+  assert.equal(stub.calls.filter((call) => call.script === path.join(pluginRoot, 'hooks', 'guard-bash.js')).length, 215);
   assert.equal(stub.calls.filter((call) => call.script === path.join(pluginRoot, 'hooks', 'secret-scan.js')
     && JSON.stringify(call.args) === JSON.stringify(['file'])).length, 16);
 });
@@ -62,16 +63,15 @@ test('guard self-test failure names the mismatching row and fix', () => {
     'expected deny',
     'got pass',
     pluginRoot,
-    'TWELVE',
+    'ELEVEN',
     'plugins/rstaff/.claude-plugin/plugin.json',
     'plugins/rstaff-ai/.claude-plugin/plugin.json',
-    'plugins/rstaff-ai-datadog/.claude-plugin/plugin.json',
     'plugins/rstaff-usage/.claude-plugin/plugin.json',
     'plugins/rstaff-backlog/.claude-plugin/plugin.json',
     '.claude-plugin/marketplace.json',
     'rstaff.json',
     'docs/ARCHITECTURE.md',
-    'install/install-apply.sh --install',
+    'make release',
   ]) {
     assert.ok(result.note.includes(text), text);
   }
@@ -101,30 +101,60 @@ test('guard self-test is informational when no install is recorded', () => {
 test('guard replay event and hook shapes are pinned', () => {
   const pluginRoot = '/installed/rstaff';
   const stub = matchingSpawn();
-  checkGuardPayloads({ pluginRoot, payloads, spawn: stub.spawn });
+  const dirs = { control: '/fixture/control', plain: '/fixture/plain' };
+  checkGuardPayloads({ pluginRoot, payloads, spawn: stub.spawn, dirs });
   for (const call of stub.calls) {
     const { name, row } = call.entry;
     const secret = name === 'secretDeny' || name === 'secretClean';
     assert.equal(call.script, path.join(pluginRoot, 'hooks', secret ? 'secret-scan.js' : 'guard-bash.js'));
     assert.deepEqual(call.args, secret ? ['file'] : []);
-    assert.deepEqual(JSON.parse(call.input), rowEvent(row));
-    if (!secret) assert.deepEqual(JSON.parse(call.input), { tool_name: 'Bash', tool_input: { command: row.command } });
+    assert.deepEqual(JSON.parse(call.input), rowEvent(row, dirs));
+    if (!secret) {
+      assert.deepEqual(JSON.parse(call.input), {
+        tool_name: 'Bash', tool_input: { command: fillDirs(row.command, dirs) }, ...(row.cwd ? { cwd: dirs[row.cwd] } : {}),
+      });
+    }
     else if (row.text) assert.deepEqual(JSON.parse(call.input), { tool_input: { content: row.text } });
     else assert.deepEqual(JSON.parse(call.input), { tool_name: 'Bash', tool_input: { command: row.command } });
   }
+  const a80 = stub.calls.find((call) => call.entry.row.id === 'A80');
+  assert.equal(JSON.parse(a80.input).tool_input.command, 'git -C /fixture/control stash -a');
   assert.deepEqual(stub.calls.filter((call) => ['D22', 'P26', 'P27'].includes(call.entry.row.id))
     .map((call) => call.entry.row.id), ['D22', 'P26', 'P27']);
   assert.equal(decodeDecision({ status: 0, signal: null, stdout: decisionJson('deny') }), 'deny');
   assert.equal(decodeDecision({ status: 0, signal: null, stdout: '' }), 'pass');
 });
 
+test('a filled-in fixture dir reads back as that dir in every quoting a row uses', () => {
+  const echo = (command) => spawnSync('bash', ['-c', command], { encoding: 'utf8' }).stdout;
+  for (const control of ['/tmp/a b/it\'s "q" $HOME `x` back\\slash/control', '/tmp/plain-path/control']) {
+    for (const template of [
+      'printf "%s\\n" {control}',
+      'printf "%s\\n" "{control}/var/store/"',
+      'bash -c "printf \'%s\\n\' {control}/var"',
+    ]) {
+      const want = `${control}${template.match(/\{control\}([^"' ]*)/)[1]}\n`;
+      assert.equal(echo(fillDirs(template, { control, plain: '/p' })), want, template);
+    }
+  }
+  assert.equal(fillDirs('git -C {control} stash -a', { control: '/tmp/plain-path/control' }),
+    'git -C /tmp/plain-path/control stash -a', 'a path that needs no quoting stays bare');
+});
+
 test('guard self-test passes the real working-tree hooks', () => {
   const pluginRoot = path.join(ROOT, 'plugins', 'rstaff');
-  const spawn = (script, args, input) => spawnSync(process.execPath, [script, ...args], {
-    input, encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 5000,
-  });
+  const cwds = new Set();
+  const spawn = (script, args, input) => {
+    const { cwd } = JSON.parse(input);
+    if (cwd) cwds.add(cwd);
+    return spawnSync(process.execPath, [script, ...args], {
+      input, encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 5000,
+    });
+  };
   const result = checkGuardPayloads({ pluginRoot, payloads, spawn });
   assert.equal(result.status, 'PASS', JSON.stringify(result.mismatches));
+  assert.equal(cwds.size, 2, 'rows replay from a control and a plain fixture dir');
+  for (const cwd of cwds) assert.equal(fs.existsSync(cwd), false, `fixture dir ${cwd} is removed after the replay`);
 });
 
 test('guard payload corpus arrays and rows are frozen', () => {

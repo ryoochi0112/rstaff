@@ -12,10 +12,8 @@ Makefile
 README.md
 SECURITY.md
 THIRD_PARTY.md
-bin/
 docs/
 install/
-integrations/codex/
 maintainer/
 plugins/
 test/

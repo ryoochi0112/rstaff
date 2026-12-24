@@ -11,15 +11,16 @@ const ROOT = path.join(__dirname, '..');
 // Modules in plugins/rstaff/hooks/ that are libraries, not hook entry points. Anything
 // else living there MUST be wired in hooks.json — a hook nobody invokes is the
 // same invisible-delivery failure in a different costume.
-const NOT_HOOKS = new Set(['lib.js']);
+const NOT_HOOKS = new Set(['lib.js', 'secret-patterns.js']);
 
-for (const plugin of ['rstaff', 'rstaff-usage']) {
+// rstaff-backlog ships one hook, the always-on steward.
+for (const [plugin, minHooks] of [['rstaff', 3], ['rstaff-usage', 3], ['rstaff-backlog', 1], ['rstaff-engineer', 1]]) {
 
   test(`${plugin}: every hook module is wired in hooks.json`, () => {
     const manifest = fs.readFileSync(path.join(ROOT, 'plugins', plugin, 'hooks', 'hooks.json'), 'utf8');
     const files = fs.readdirSync(path.join(ROOT, 'plugins', plugin, 'hooks'))
       .filter((f) => f.endsWith('.js') && !NOT_HOOKS.has(f));
-    assert.ok(files.length >= (plugin === 'rstaff' ? 5 : 3), `expected the hook set, found ${files.join(', ')}`);
+    assert.ok(files.length >= minHooks, `expected the hook set, found ${files.join(', ')}`);
     for (const f of files) {
       assert.ok(manifest.includes(`/hooks/${f}`),
         `plugins/${plugin}/hooks/${f} exists but no hooks.json entry invokes it — it would never run`);

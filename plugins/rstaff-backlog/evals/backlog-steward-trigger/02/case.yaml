@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-trigger-02",
+  "tags": [
+    "backlog-steward",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Re-prioritise the backlog for this repo. Half the P1 tickets look stale and nothing says which one matters most.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    }
+  ]
+}

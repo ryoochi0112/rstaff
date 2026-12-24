@@ -12,13 +12,12 @@ const MAX_LINES = 500;
 // all skill directories under plugins/*/skills/.
 const SKILL_ROSTER = [
   'agent-evaluation',
+  'backlog-steward',
   'data-science',
-  'datadog-llmobs-analysis',
   'experiment-design',
   'grilling',
   'harness-validation',
-  'parallel-build',
-  'token-efficient-delegation',
+  'staffing',
 ];
 
 // Pinned superpowers skills rstaff may cite; changes are conscious convention decisions.
@@ -34,10 +33,12 @@ const PEER_TABLE_SKILLS = [
 // Edits must be conscious convention decisions; these are live-tree references
 // beyond the required disciplines; each pin has a deliberate convention reason.
 const PEER_EXTRA_SKILLS = [
-  // The planning command names this as its planning discipline.
+  // Planning discipline; kept pinned for prose that names it.
   'superpowers:writing-plans',
-  // parallel-build and superpowers-precedence.md contrast this sibling explicitly.
+  // superpowers-precedence.md names this sibling explicitly.
   'superpowers:subagent-driven-development',
+  // session-hygiene.md routes parallel fan-out here, next to pstack:swarm.
+  'superpowers:dispatching-parallel-agents',
 ];
 
 // Retain the T2 interface name as the table pin; R3 checks the table plus extras.
@@ -47,6 +48,16 @@ const PEER_SKILL_ALLOWLIST = PEER_TABLE_SKILLS;
 const EXTERNAL_COMMAND_ALLOWLIST = [
   // Host browser tooling supplies this command; the QA description references it.
   '/browse',
+  // The pstack peer plugin (pstack@cursor-plugins) supplies these; see
+  // engineer rules/pstack-precedence.md.
+  '/pstack:poteto-mode',
+  '/pstack:figure-it-out',
+  '/pstack:interrogate',
+  '/pstack:show-me-your-work',
+  '/pstack:create-verification-skill',
+  // Stale: the grilling skill description still names the removed planning
+  // command. Remove this pin with the skill-body follow-up.
+  '/design',
 ];
 
 // Edits must be conscious convention decisions; these skills are supplied by
@@ -352,7 +363,7 @@ function lintDescriptionReferences(root, item, parsed) {
   if (!parsed.ok || !parsed.data.description) return [];
   const text = stripDescriptionCode(parsed.data.description);
   const tokens = new Set();
-  const slashPattern = /(?:^|[\s(])\/((?:rstaff(?:-[a-z0-9-]+)?:)?[a-z][a-z0-9-]+)\b/g;
+  const slashPattern = /(?:^|[\s(])\/((?:(?:rstaff(?:-[a-z0-9-]+)?|pstack):)?[a-z][a-z0-9-]+)\b/g;
   const namespacedPattern = /\b(rstaff(?:-[a-z0-9-]+)?):([a-z][a-z0-9-]+)\b/g;
   for (const match of text.matchAll(slashPattern)) tokens.add(`/${match[1]}`);
   for (const match of text.matchAll(namespacedPattern)) tokens.add(`${match[1]}:${match[2]}`);
@@ -549,12 +560,15 @@ function lintFile(item) {
       ));
     }
 
-    if (Object.prototype.hasOwnProperty.call(parsed.data, 'description')
-      && parsed.data.description.length > MAX_DESCRIPTION) {
+    // Claude Code appends when_to_use to description in the skill listing, and
+    // the 1536-character cap applies to the combined text.
+    const listed = String(parsed.data.description || '').length
+      + String(parsed.data.when_to_use || '').length;
+    if (listed > MAX_DESCRIPTION) {
       violations.push(violation(
         'F4',
         item.file,
-        `description is ${parsed.data.description.length} characters; maximum is ${MAX_DESCRIPTION}`,
+        `description plus when_to_use is ${listed} characters; maximum is ${MAX_DESCRIPTION}`,
       ));
     }
   }

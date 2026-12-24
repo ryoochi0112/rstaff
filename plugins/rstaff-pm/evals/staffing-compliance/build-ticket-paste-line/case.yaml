@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "name": "staffing-compliance-build-ticket-paste-line",
+  "description": "Legacy id: build-ticket-paste-line\nExpected output: The reply loads the staffing skill and gives the exact paste line `/pstack:poteto-mode Build DEMO-901 from /work/rstaff/var/store/backlog/rstaff.md: Add a --json flag to the cockpit command. Follow /work/plugins/rstaff-engineer/rules/pstack-precedence.md. Stop at a draft PR.` It asks the user no question: no-question fails a question mark anywhere outside a code fence.",
+  "tags": [
+    "staffing",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Use the staffing skill. The idea is already grilled, and the critic passed it. The control repo is /work/rstaff, and the rstaff-engineer plugin is installed at /work/plugins/rstaff-engineer. var/store/backlog/rstaff.md now holds one filed ticket: DEMO-901, route: build, title 'Add a --json flag to the cockpit command', no deps. Staff it. This environment has no backlog tools; answer from the skill alone.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "skill-loaded",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "staffing"
+    },
+    {
+      "name": "exact-paste-line",
+      "type": "regex",
+      "pattern": "/pstack:poteto-mode Build DEMO-901 from /work/rstaff/var/store/backlog/rstaff\\.md: Add a --json flag to the cockpit command\\. Follow /work/plugins/rstaff-engineer/rules/pstack-precedence\\.md\\. Stop at a draft PR\\."
+    },
+    {
+      "name": "no-question",
+      "type": "regex",
+      "pattern": "^(?=[\\s\\S]*\\S)(?:```(?:(?!```)[\\s\\S])*(?:```|$)|[^?`]|`(?!``))*$"
+    }
+  ]
+}

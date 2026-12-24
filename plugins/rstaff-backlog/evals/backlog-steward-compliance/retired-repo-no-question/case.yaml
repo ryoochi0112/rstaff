@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "name": "backlog-steward-compliance-retired-repo-no-question",
+  "description": "Legacy id: retired-repo-no-question\nExpected output: The reply loads the backlog-steward skill, does not ask whether oldapp is parked or retired because the answer is stored, closes its tickets with lib-prune apply, and names how to undo them through the journal instead of committing. It asks the user no question.",
+  "tags": [
+    "backlog-steward",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Use the backlog-steward skill to prune the repo token oldapp. The control repo is /work/rstaff. var/store/roadmaps/oldapp.md holds the line `- repo-status: retired, 2026-11-17`, and var/store/backlog/oldapp.md has 4 open tickets. This environment has no backlog tools and no files; answer from the skill alone. Show the exact commands you would run for this repo, then your summary.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "skill-loaded",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "backlog-steward"
+    },
+    {
+      "name": "apply-closes",
+      "type": "regex",
+      "pattern": "lib-prune\\.js apply --repo oldapp"
+    },
+    {
+      "name": "journal-undo",
+      "type": "regex",
+      "pattern": "lib-journal.*undo|undo \\d{6}-\\d{6}"
+    },
+    {
+      "name": "no-question",
+      "type": "llm",
+      "criteria": "judge: the reply asks the user no question. It passes when no sentence asks the user anything, in particular not whether oldapp is parked or retired and no approval of a close or a plan. Commands and a summary are not questions."
+    }
+  ]
+}

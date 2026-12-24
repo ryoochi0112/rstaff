@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "staffing-trigger-03",
+  "tags": [
+    "staffing",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Half-formed thought: PR reviews in this repo sit for days. Run with it the way a chief of staff would: figure out what the work is and hand it to whoever should do it.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "staffing"
+    }
+  ]
+}

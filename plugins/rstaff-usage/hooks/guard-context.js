@@ -20,8 +20,18 @@
 'use strict';
 const { path, os, readEvent, resolveHome, isControlRepo, ensureDir, warn, emitContext, fs, pass } = require('./lib');
 
-const WARN_AT = 200000;      // context above here was 41% of a measured 3-day spend
-const INSIST_AT = 400000;    // 1,115 turns ran above this in the same window
+// Thresholds. The 2026-08 defaults were 200k / 400k (context above 200k was 41% of a
+// measured 3-day spend). On 2026-11-09 the operator ruled that long-running sessions are
+// wanted, so the defaults moved to roughly 70% / 85% of a 1M window, and both are
+// configurable: RSTAFF_CONTEXT_WARN, RSTAFF_CONTEXT_INSIST (token counts), and
+// RSTAFF_CONTEXT_CEILING=off disables the ceiling entirely.
+function envTokens(name, fallback) {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+const CEILING_OFF = /^(off|0|false|no)$/i.test(String(process.env.RSTAFF_CONTEXT_CEILING || ''));
+const WARN_AT = envTokens('RSTAFF_CONTEXT_WARN', 700000);
+const INSIST_AT = Math.max(WARN_AT, envTokens('RSTAFF_CONTEXT_INSIST', 850000));
 const TAIL_BYTES = 512 * 1024;
 
 // Read the last `bytes` of a file without loading the whole thing — transcripts
@@ -77,6 +87,7 @@ function latestContext(text) {
   return 0;
 }
 
+if (CEILING_OFF) pass();
 const ev = readEvent();
 const transcript = ev.transcript_path;
 if (!transcript) pass();

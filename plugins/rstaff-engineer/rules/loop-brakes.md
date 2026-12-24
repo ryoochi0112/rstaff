@@ -20,23 +20,29 @@ Track review state by repo+branch across sessions. The breaker trips at **2
 consecutive whole-branch BLOCK verdicts** on the same repo+branch. A
 whole-branch PASS or an explicit human override clears the streak.
 
-Use `$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js` as the generator of
-record. Its memo text is authoritative; do not restate the memo format here.
-Use its CLI verbs as follows:
+`/rstaff-engineer:review` runs every review round and records it: it checks the
+breaker, runs verify, has `pstack:interrogate` review the diff in a fresh
+subagent, and records the verdict with the core `lib-review-rounds.js` CLI. A
+review run any other way is not recorded, so `/rstaff-engineer:land` cannot see
+it. The CLI's memo text is authoritative; do not restate the memo format here.
+On a tripped breaker the step-back is `/pstack:figure-it-out`. `record` enforces
+it: the next whole-branch round is refused until `stepback --receipt` logs the
+step-back's decision log or `reset --reason` records the human override.
+
+The CLI verbs:
 
 - `status` reads the current counter state for a repo and branch.
 - `record` appends a verdict and P0/P1 counts, updating the whole-branch streak.
+- `stepback --receipt <log>` records the step-back's decision log, which must
+  sit under `var/audit/<repo>/`, be newer than the last whole round, and hold
+  the show-me-your-work header with at least one row.
 - `reset --reason "<why>"` records the human override and clears the streak.
 
-Record task-mode verdicts as evidence, but do not feed them into the streak:
-task mode already has the 3-attempt cap and the dead-man, so counting it would
-trip the breaker on routine `/dispatch` runs.
-
-The breaker is **ADVISORY**. A 3rd round is still possible after
-`reset --reason "<why>"`. There is no PreToolUse guard because adding guard
-surface is the exact over-investment this initiative exists to stop. Revisit
-only with evidence that the advisory brake was ignored; record that evidence in
-the review-round state.
+The breaker was advisory until the evidence showed it was ignored: 12 trips in
+30 days and no figure-it-out run. Now `record` refuses the next whole round
+until the step-back is logged or a human resets it. A 3rd round is still
+possible after either. There is no PreToolUse guard; the gate lives in the CLI
+that records the round.
 
 Persist the state across session boundaries — that is the point. The measured
 arc ran 13 rounds across 9 sessions precisely because nothing remembered across

@@ -45,8 +45,8 @@ const NOW = '2026-08-02T12:00:00Z';
 test('rank CLI threads --now by effect and uses local dispatch without gh', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-cli-rank-'));
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'), [
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'), [
     section('AGE-001', { pri: 'P2', filed: '2026-07-30' }),
     section('HUMAN-001', { pri: 'P2', links: 'dispatch:parked' }),
   ].join('\n'));
@@ -77,8 +77,8 @@ test('rank CLI threads --now by effect and uses local dispatch without gh', () =
 test('rank CLI normalizes a capitalized dispatch directory to the backlog repo key', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-cli-dispatch-case-'));
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'Aristotle.md'),
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'Aristotle.md'),
     section('HUMAN-001', { pri: 'P2', links: 'dispatch:parked' }));
   const dispatchDir = path.join(home, 'var', 'dispatch', 'Aristotle');
   fs.mkdirSync(dispatchDir, { recursive: true });
@@ -100,8 +100,8 @@ test('rank CLI normalizes a capitalized dispatch directory to the backlog repo k
 test('rank CLI normalizes a mixed-case dispatch link and status filename', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-cli-dispatch-slug-case-'));
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'),
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'),
     section('HUMAN-001', { pri: 'P2', links: 'dispatch:pArKeD-rUn' }));
   const dispatchDir = path.join(home, 'var', 'dispatch', 'alpha');
   fs.mkdirSync(dispatchDir, { recursive: true });
@@ -126,8 +126,8 @@ test('rank CLI normalizes a mixed-case dispatch link and status filename', () =>
 test('rank CLI does not promote a ticket linked to a dispatch row whose branch is gone', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-backlog-cli-dispatch-stale-'));
   fs.writeFileSync(path.join(home, 'rstaff.json'), '{}\n');
-  fs.mkdirSync(path.join(home, 'backlog'));
-  fs.writeFileSync(path.join(home, 'backlog', 'alpha.md'),
+  fs.mkdirSync(path.join(home, 'var', 'store', 'backlog'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'var', 'store', 'backlog', 'alpha.md'),
     section('HUMAN-001', { pri: 'P2', links: 'dispatch:parked' }));
 
   // A real repo holding only `main`, so for-each-ref genuinely lacks feat/gone.

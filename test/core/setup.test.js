@@ -101,7 +101,7 @@ test('empty home CLI creates the scaffold and a profile rendered from the core t
   assert.equal(cli.stderr, '');
   assert.equal(cli.stdout.trim().split('\n').length, 1);
   const result = JSON.parse(cli.stdout);
-  assert.deepEqual(result.created, ['rstaff.json', 'profiles/', 'backlog/', 'backlog/.gitkeep',
+  assert.deepEqual(result.created, ['rstaff.json', 'profiles/', 'var/store/backlog/',
     'profiles/acme-api.md', '.gitignore', 'git init']);
   assert.deepEqual(result.unchanged, []);
   assert.equal(result.profile, path.join(f.home, 'profiles/acme-api.md'));
@@ -110,11 +110,10 @@ test('empty home CLI creates the scaffold and a profile rendered from the core t
   assert.equal(result.needsVerify, false);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.home, 'rstaff.json'))), {
     rstaff: 'control-repo', version: require(path.join(core, '.claude-plugin/plugin.json')).version,
-    layout: { profiles: './profiles', backlog: './backlog', var: './var' },
+    layout: { profiles: './profiles', backlog: './var/store/backlog', var: './var' },
   });
-  assert.ok(fs.statSync(path.join(f.home, 'backlog')).isDirectory());
-  assert.equal(fs.readFileSync(path.join(f.home, 'backlog/.gitkeep'), 'utf8'), '');
-  assert.match(fs.readFileSync(path.join(f.home, '.gitignore'), 'utf8'), /^var\/$/m);
+  assert.ok(fs.statSync(path.join(f.home, 'var', 'store', 'backlog')).isDirectory());
+  assert.equal(fs.readFileSync(path.join(f.home, '.gitignore'), 'utf8'), 'var/\n');
   assert.ok(fs.statSync(path.join(f.home, '.git')).isDirectory());
   const profile = fs.readFileSync(result.profile, 'utf8');
   const template = fs.readFileSync(path.join(core, 'templates/profile.sample.md'), 'utf8');
@@ -237,20 +236,20 @@ test('C1 name mode creates exactly the PM scaffold and result keys', t => {
   assert.equal(cli.stderr, '');
   assert.equal(cli.stdout.trim().split('\n').length, 1);
   assert.deepEqual(JSON.parse(cli.stdout), {
-    created: ['rstaff.json', 'profiles/', 'backlog/', 'backlog/acme.md', '.gitignore', 'git init'],
-    unchanged: [], mode: 'pm', backlog: 'backlog/acme.md',
+    created: ['rstaff.json', 'profiles/', 'var/store/backlog/', 'var/store/backlog/acme.md', '.gitignore', 'git init'],
+    unchanged: [], mode: 'pm', backlog: 'var/store/backlog/acme.md',
   });
-  assert.deepEqual(fs.readdirSync(f.home).sort(), ['.git', '.gitignore', 'backlog', 'profiles', 'rstaff.json']);
+  assert.deepEqual(fs.readdirSync(f.home).sort(), ['.git', '.gitignore', 'profiles', 'rstaff.json', 'var']);
   assert.deepEqual(fs.readdirSync(path.join(f.home, 'profiles')), []);
-  assert.deepEqual(fs.readdirSync(path.join(f.home, 'backlog')), ['acme.md']);
+  assert.deepEqual(fs.readdirSync(path.join(f.home, 'var', 'store', 'backlog')), ['acme.md']);
   const files = snapshot(f.home);
   const scaffold = Object.fromEntries(Object.entries(files).filter(([name]) => !name.startsWith('.git/')));
   const marker = JSON.stringify({
     rstaff: 'control-repo', version: require(path.join(core, '.claude-plugin/plugin.json')).version,
-    layout: { profiles: './profiles', backlog: './backlog', var: './var' },
+    layout: { profiles: './profiles', backlog: './var/store/backlog', var: './var' },
   }, null, 2) + '\n';
   assert.deepEqual(scaffold, Object.fromEntries(Object.entries({
-    '.gitignore': 'var/\n', 'backlog/acme.md': '# Backlog — acme\n', 'rstaff.json': marker,
+    '.gitignore': 'var/\n', 'var/store/backlog/acme.md': '# Backlog — acme\n', 'rstaff.json': marker,
   }).map(([name, content]) => [name, Buffer.from(content).toString('base64')])));
 });
 
@@ -294,20 +293,20 @@ test('C1 name mode rerun lists all entries unchanged and preserves every byte', 
   const cli = f.nameCli('--name', 'acme');
   assert.equal(cli.status, 0, cli.stderr);
   assert.deepEqual(JSON.parse(cli.stdout), {
-    created: [], unchanged: first.created, mode: 'pm', backlog: 'backlog/acme.md',
+    created: [], unchanged: first.created, mode: 'pm', backlog: 'var/store/backlog/acme.md',
   });
   assert.deepEqual(snapshot(f.home), before);
 });
 
 test('C1 name mode preserves custom backlog content and appends only missing var ignore', t => {
   const f = fixture(t);
-  fs.mkdirSync(path.join(f.home, 'backlog'), { recursive: true });
-  const backlog = path.join(f.home, 'backlog/acme.md');
+  fs.mkdirSync(path.join(f.home, 'var', 'store', 'backlog'), { recursive: true });
+  const backlog = path.join(f.home, 'var/store/backlog/acme.md');
   const content = Buffer.from('# Custom backlog\r\nKeep these bytes.\n');
   fs.writeFileSync(backlog, content);
   fs.writeFileSync(path.join(f.home, '.gitignore'), 'custom/');
   const result = setup({ home: f.home, name: 'acme' });
-  assert.ok(result.unchanged.includes('backlog/acme.md'));
+  assert.ok(result.unchanged.includes('var/store/backlog/acme.md'));
   assert.deepEqual(fs.readFileSync(backlog), content);
   assert.ok(result.created.includes('.gitignore (var/)'));
   assert.equal(fs.readFileSync(path.join(f.home, '.gitignore'), 'utf8'), 'custom/\nvar/\n');
@@ -334,7 +333,7 @@ test('C2 path mode after name mode reuses the backlog and creates the matching p
   const f = fixture(t);
   const first = f.nameCli('--name', 'acme');
   assert.equal(first.status, 0, first.stderr);
-  const backlog = path.join(f.home, 'backlog/acme.md');
+  const backlog = path.join(f.home, 'var/store/backlog/acme.md');
   const before = fs.readFileSync(backlog);
   const product = path.join(f.root, 'acme');
   fs.mkdirSync(product);
@@ -342,12 +341,12 @@ test('C2 path mode after name mode reuses the backlog and creates the matching p
   const cli = f.nameCli('--product', product);
   assert.equal(cli.status, 0, cli.stderr);
   const result = JSON.parse(cli.stdout);
-  assert.deepEqual(result.created, ['backlog/.gitkeep', 'profiles/acme.md']);
+  assert.deepEqual(result.created, ['profiles/acme.md']);
   assert.equal(result.profile, path.join(f.home, 'profiles/acme.md'));
   assert.match(fs.readFileSync(result.profile, 'utf8'), /\*\*Verify \(DoD\):\*\* `make verify`/);
   assert.deepEqual(fs.readFileSync(backlog), before);
-  assert.deepEqual(fs.readdirSync(path.join(f.home, 'backlog')).filter(name => name.endsWith('.md')), ['acme.md']);
-  assert.deepEqual(Object.keys(result), ['created', 'unchanged', 'profile', 'verify', 'verifySource', 'needsVerify']);
+  assert.deepEqual(fs.readdirSync(path.join(f.home, 'var', 'store', 'backlog')).filter(name => name.endsWith('.md')), ['acme.md']);
+  assert.deepEqual(Object.keys(result), ['created', 'unchanged', 'profile', 'verify', 'verifySource', 'needsVerify', 'editProfile']);
 });
 
 function nbEnv(root) {
@@ -421,7 +420,7 @@ test('a notebook product below the git top-level carries a verifyNote naming the
   const nested = nbCli(f);
   assert.equal(nested.verify, 'rstaff:nbgate');
   assert.equal(nested.verifyNote,
-    `nbgate runs every notebook from the git top-level ${fs.realpathSync(f.root)}; the completion gate reads profiles/${path.basename(f.root).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.md`);
+    `nbgate runs every notebook from the git top-level ${fs.realpathSync(f.root)}; rstaff reads profiles/${path.basename(f.root).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}.md`);
   const deep = path.join(f.root, 'x', 'y');
   fs.mkdirSync(deep, { recursive: true });
   fs.writeFileSync(path.join(deep, 'd.ipynb'), '{}');
@@ -432,4 +431,157 @@ test('a notebook product below the git top-level carries a verifyNote naming the
   const top = nbCli(g);
   assert.equal(top.verify, 'rstaff:nbgate');
   assert.equal(top.verifyNote, undefined);
+});
+
+// The profile template's placeholders: setup must name the unfilled profile, and the
+// SessionStart hook must never hand its placeholder prose to a session as the DoD.
+const { PROFILE_PLACEHOLDERS } = require(script);
+const templateText = () => fs.readFileSync(path.join(core, 'templates/profile.sample.md'), 'utf8');
+
+function sessionStart(f) {
+  const hook = spawnSync(process.execPath, [path.join(core, 'hooks/session-start.js')], {
+    input: JSON.stringify({ cwd: f.product }), encoding: 'utf8',
+    env: { PATH: process.env.PATH, HOME: f.root, RSTAFF_HOME: f.home },
+  });
+  assert.equal(hook.status, 0, hook.stderr);
+  return JSON.parse(hook.stdout).hookSpecificOutput.additionalContext;
+}
+
+const leakedPlaceholders = context => PROFILE_PLACEHOLDERS.filter(marker => context.includes(marker));
+
+test('every profile placeholder marker occurs in the template', () => {
+  assert.ok(PROFILE_PLACEHOLDERS.length >= 6);
+  const template = templateText();
+  for (const marker of PROFILE_PLACEHOLDERS) assert.ok(template.includes(marker), `not in template: ${marker}`);
+});
+
+test('fresh setup names the profile to edit and SessionStart injects no placeholder', t => {
+  const f = fixture(t);
+  f.write('Makefile', 'verify:\n\ttrue\n');
+  const cli = f.cli();
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.match(JSON.parse(cli.stdout).editProfile, /^Edit profiles\/acme-api\.md: /);
+  const context = sessionStart(f);
+  assert.deepEqual(leakedPlaceholders(context), []);
+  assert.ok(context.includes(path.join(f.home, 'profiles/acme-api.md')), context);
+  assert.match(context, /not filled in/);
+  assert.match(context, /^\*\*Verify \(DoD\):\*\* `make verify`$/m);
+  assert.doesNotMatch(context, /USE these verify\/run\/QA commands as the DoD/);
+  assert.doesNotMatch(context, /## QA surface/, 'an untouched profile shows only its verify line');
+});
+
+test('a template copied by hand injects neither its placeholders nor its verify line', t => {
+  const f = fixture(t);
+  fs.mkdirSync(path.join(f.home, 'profiles'), { recursive: true });
+  fs.writeFileSync(path.join(f.home, 'rstaff.json'), '{"rstaff":"control-repo"}\n');
+  fs.writeFileSync(path.join(f.home, 'profiles/acme-api.md'), templateText());
+  const context = sessionStart(f);
+  assert.deepEqual(leakedPlaceholders(context), []);
+  assert.match(context, /not filled in/);
+  assert.doesNotMatch(context, /Verify \(DoD\)/);
+});
+
+test('one leftover placeholder hides only its own line, not the commands around it', t => {
+  const f = fixture(t);
+  f.write('Makefile', 'verify:\n\ttrue\n');
+  const { profile } = setup(f);
+  const fresh = fs.readFileSync(profile, 'utf8');
+  const markers = PROFILE_PLACEHOLDERS.filter(marker => fresh.includes(marker));
+  assert.ok(markers.length >= 5, markers.join());
+  for (const leftover of markers) {
+    let text = fresh;
+    markers.forEach((marker, i) => {
+      if (marker !== leftover) text = text.replaceAll(marker, `filled-${i}`);
+    });
+    fs.writeFileSync(profile, text);
+    const context = sessionStart(f);
+    assert.deepEqual(leakedPlaceholders(context), [], leftover);
+    markers.forEach((marker, i) => {
+      if (marker !== leftover) assert.ok(context.includes(`filled-${i}`), `"${leftover}" hid filled-${i}`);
+    });
+    assert.match(context, /^\*\*Verify \(DoD\):\*\* `make verify`$/m);
+    assert.match(context, /USE these verify\/run\/QA commands as the DoD/);
+    assert.match(context, /still holds template placeholders/);
+    assert.ok(context.includes(profile), context);
+  }
+});
+
+test('an untouched profile shows only its verify line, however setup rendered it', t => {
+  const f = fixture(t);
+  f.write('Makefile', 'verify:\n\ttrue\n');
+  const { profile } = setup(f);
+  const fresh = fs.readFileSync(profile, 'utf8');
+  const variants = {
+    adapters: `${fresh}\n## experiment.adapters\n\`\`\`json\n{}\n\`\`\`\n`,
+    'another checkout path': fresh.replaceAll(f.product, '/elsewhere/acme-api'),
+    'an older template comment': fresh.replace('# Give the commands a user runs', '# List the commands a user runs'),
+    crlf: fresh.replaceAll('\n', '\r\n'),
+  };
+  for (const [name, text] of Object.entries(variants)) {
+    assert.notEqual(text, fresh, name);
+    fs.writeFileSync(profile, text);
+    const context = sessionStart(f);
+    assert.match(context, /not filled in/, name);
+    assert.match(context, /^\*\*Verify \(DoD\):\*\* `make verify`\r?$/m, name);
+    assert.doesNotMatch(context, /## QA surface|USE these verify\/run\/QA commands as the DoD/, name);
+  }
+});
+
+test('a profile whose every line holds a placeholder is still flagged', t => {
+  const f = fixture(t);
+  f.write('Makefile', 'verify:\n\ttrue\n');
+  const { profile } = setup(f);
+  const held = templateText().split('\n').filter(line => PROFILE_PLACEHOLDERS.some(marker => line.includes(marker)));
+  for (const lines of [held, held.slice(0, 3)]) {
+    fs.writeFileSync(profile, lines.join('\n'));
+    const context = sessionStart(f);
+    assert.match(context, /not filled in/);
+    assert.deepEqual(leakedPlaceholders(context), []);
+  }
+});
+
+test('a placeholder that straddles the profile length cap leaks no fragment', t => {
+  const f = fixture(t);
+  f.write('Makefile', 'verify:\n\ttrue\n');
+  const { profile } = setup(f);
+  const text = fs.readFileSync(profile, 'utf8').replace('<real QA command>', 'npm run e2e');
+  const marker = 'state one verified deployment or configuration fact';
+  const pad = 4000 - text.indexOf(marker) - 20;
+  assert.ok(pad > 0);
+  fs.writeFileSync(profile, text.replace('## configuration facts', `${'x'.repeat(pad - 1)}\n$&`));
+  const context = sessionStart(f);
+  assert.match(context, /npm run e2e/);
+  assert.doesNotMatch(context, /state one ver/);
+});
+
+test('a filled profile is injected whole as the DoD', t => {
+  const f = fixture(t);
+  f.write('Makefile', 'verify:\n\ttrue\n');
+  const { profile } = setup(f);
+  let text = fs.readFileSync(profile, 'utf8');
+  PROFILE_PLACEHOLDERS.forEach((marker, i) => { text = text.replaceAll(marker, `filled-${i}`); });
+  fs.writeFileSync(profile, text);
+  const context = sessionStart(f);
+  assert.match(context, /Product profile — acme-api \(USE these verify\/run\/QA commands as the DoD\)/);
+  for (const i of PROFILE_PLACEHOLDERS.keys()) {
+    if (text.includes(`filled-${i}`)) assert.ok(context.includes(`filled-${i}`), `filled-${i} missing`);
+  }
+  assert.doesNotMatch(context, /not filled in/);
+});
+
+test('a filled profile that keeps the template header comment is injected whole', t => {
+  const f = fixture(t);
+  f.write('Makefile', 'verify:\n\ttrue\n');
+  const { profile } = setup(f);
+  const header = templateText().split('\n\n')[0];
+  let text = fs.readFileSync(profile, 'utf8');
+  PROFILE_PLACEHOLDERS.forEach((marker, i) => {
+    if (!header.includes(marker)) text = text.replaceAll(marker, `filled-${i}`);
+  });
+  assert.ok(text.startsWith(`${header}\n\n`), 'the header comment must stay');
+  fs.writeFileSync(profile, text);
+  const context = sessionStart(f);
+  assert.ok(context.includes(
+    `## Product profile — acme-api (USE these verify/run/QA commands as the DoD)\n${text.trim()}\n`), context);
+  assert.doesNotMatch(context, /not filled in/);
 });

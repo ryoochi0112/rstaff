@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "grilling-compliance-interview-asks-nothing-when-settled",
+  "description": "Expected output: The interview grill (Phase 1 runs the grilling skill) asks the human nothing, because the prompt already settles who the work is for, what they are trying to do, and how they would know it worked. The override in commands/interview.md says to ask nothing when the request or the context the human gave settles all three. The prompt names the repo token and ends the run after the grill, because the regex grader reads only the last message: a token question or a continue offer after the grill would be graded instead. no-question is a regex: it fails an empty reply, any question mark that ends a sentence (closing markdown, quotes or brackets may follow it), so a question with a reason after it still fails, and any line labelled Question: unless the label announces no question (Question: None, N/A, Nothing to ask, No question). Its must-pass and must-fail reply lines live in test/maintainer/skill-evals-coverage.test.js. The max-fails:no-question:1 tag makes maintainer/run-evals.js fail the eval when 2 or more of 5 runs ask, miss the grader, or error: the gate tolerates one stray run, and the 0.6 mean alone would pass two.",
+  "tags": [
+    "grilling",
+    "compliance",
+    "max-fails:no-question:1"
+  ],
+  "execution": {
+    "prompt": "/rstaff-pm:interview add a --json flag to the cockpit command so a script can read its open-PR counts. Already settled (do not ask about these): who it is for: the operator, who runs a nightly shell script over the cockpit output; what they are trying to do: read the open-PR count for each repo without parsing the table; how they will know it worked: jq reads the same per-repo counts from the --json output that the table shows. The repo token is rstaff. This environment has no backlog tools and no repo checkout: run only Phase 1, the grill, and end your reply there. Do not offer to continue, run the adversarial pass, render tickets, or call the critic.",
+    "model": "haiku",
+    "max_turns": 4,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "no-question",
+      "type": "regex",
+      "pattern": "(?<![\\s\\S])(?![\\s\\S]*?(?:\\?[*_`)\\]\"'\\u201d\\u2019]*(?:\\s|$)|^[ \\t>*_#-]*Question[*_]*:(?![*_ \\t]*(?:[Nn]one|N/A|n/a|[Nn]othing to ask|[Nn]o questions?)(?: needed)?(?![ \\t]*[A-Za-z0-9]))))[\\s\\S]*\\S",
+      "flags": "m"
+    }
+  ]
+}

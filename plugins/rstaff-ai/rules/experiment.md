@@ -30,7 +30,7 @@
 - **No silent exclusion.** Rate limits, tool/judge/parse failures, and missing transcripts stay in
   the denominator per the pre-registered error policy — they are not exclusions.
 - **Author ≠ adjudicator.** The change author never applies the decision rule to their own
-  evidence. A fresh `rstaff-ai:experiment-analyst` context does — the experiment-level analog of `/rstaff:review`.
+  evidence. A fresh `rstaff-ai:experiment-analyst` context does — the experiment-level analog of the `pstack:interrogate` review.
 - **The record is the receipt.** Every run writes/updates the structured record at
   `$CTRL/var/experiments/<repo>/<slug>.md` (config-under-test hashes, per-iteration rates,
   dispositions, decision) so a rerun is reproducible and a resume just re-opens it.

@@ -3,21 +3,31 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-// A registered plugin switched off in settings.json is treated as absent.
-// Missing, unreadable, or oddly shaped settings count as enabled.
-function disabled(configDir, id) {
-  try {
-    const settings = JSON.parse(fs.readFileSync(path.join(configDir, 'settings.json'), 'utf8'));
-    const enabled = settings && settings.enabledPlugins;
-    return !!enabled && typeof enabled === 'object' && enabled[id] === false;
-  } catch (_) {
-    return false;
+// A registered plugin switched off in settings is treated as absent. Layers, highest
+// precedence first: project local, project, user. The first layer that sets the key to a
+// boolean decides; missing, unreadable, or oddly shaped settings give no opinion.
+function disabled(configDir, projectDir, id) {
+  const layers = [
+    path.join(projectDir, '.claude', 'settings.local.json'),
+    path.join(projectDir, '.claude', 'settings.json'),
+    path.join(configDir, 'settings.json'),
+  ];
+  for (const file of layers) {
+    try {
+      const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const enabled = settings && settings.enabledPlugins;
+      if (!enabled || typeof enabled !== 'object') continue;
+      const value = enabled[id];
+      if (typeof value === 'boolean') return value === false;
+    } catch (_) {}
   }
+  return false;
 }
 
-function locate(name, { configDir, selfRoot } = {}) {
+function locate(name, { configDir, selfRoot, projectDir } = {}) {
   try {
     configDir = configDir || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+    projectDir = projectDir || process.env.CLAUDE_PROJECT_DIR || process.cwd();
     selfRoot = selfRoot || path.resolve(__dirname, '..');
     try {
       const registry = JSON.parse(fs.readFileSync(
@@ -34,7 +44,7 @@ function locate(name, { configDir, selfRoot } = {}) {
           }
         }
         const entries = plugins[`${name}@${marketplace}`];
-        if (Array.isArray(entries) && !disabled(configDir, `${name}@${marketplace}`)) {
+        if (Array.isArray(entries) && !disabled(configDir, projectDir, `${name}@${marketplace}`)) {
           for (const entry of entries) {
             if (entry && typeof entry.installPath === 'string' && fs.existsSync(entry.installPath)) {
               return entry.installPath;

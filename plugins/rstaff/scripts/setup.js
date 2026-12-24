@@ -4,6 +4,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { slug } = require('../hooks/lib.js');
+// One marker per body placeholder in templates/profile.sample.md. A profile that still
+// holds any of them is unfilled: SessionStart then leaves those lines out and says so.
+// The template's header comment is an instruction, not a placeholder: a filled profile keeps it.
+const PROFILE_PLACEHOLDERS = [
+  '/absolute/path/to/repo',
+  'name the repository and its purpose',
+  'describe the product, stack, and focus',
+  'list the real typecheck/lint/test gate',
+  '<real local development command>',
+  '<real QA command>',
+  'state one verified deployment or configuration fact',
+];
 const usage = 'usage: setup.js --home <dir> (--product <path> [--verify "<cmd>"] | --name <token>)';
 
 function detectVerify(product, override) {
@@ -24,7 +36,7 @@ function detectVerify(product, override) {
   if (notebooks > 0) {
     const found = { verify: 'rstaff:nbgate', verifySource: 'notebooks', needsVerify: false, notebooks };
     if (prefix !== '') {
-      found.verifyNote = `nbgate runs every notebook from the git top-level ${root}; the completion gate reads profiles/${slug(root)}.md`;
+      found.verifyNote = `nbgate runs every notebook from the git top-level ${root}; rstaff reads profiles/${slug(root)}.md`;
     }
     return found;
   }
@@ -77,6 +89,10 @@ function setup({ home, product, verify: override, name }) {
     try { existing = JSON.parse(fs.readFileSync(marker, 'utf8')); } catch (_) { /* foreign marker */ }
     if (existing?.rstaff !== 'control-repo') throw new Error('refusing foreign rstaff.json in --home');
   }
+  // A home whose tickets still sit in the legacy backlog/ must be migrated first:
+  // creating var/store/backlog/ here would make migrate-store skip the copy.
+  const storeProblem = require('./lib-backlog.js').storeProblem(home);
+  if (storeProblem) throw new Error(`refusing: ${storeProblem}`);
   const detection = pm ? null : detectVerify(product, override);
   let adapters;
   if (!pm && fs.existsSync(path.join(product, 'rstaff-adapter.json'))) {
@@ -88,7 +104,7 @@ function setup({ home, product, verify: override, name }) {
     for (const entry of Object.values(adapters)) entry.cwd = product;
   }
   const profile = path.join(home, 'profiles', `${name}.md`);
-  const result = pm ? { created: [], unchanged: [], mode: 'pm', backlog: `backlog/${name}.md` }
+  const result = pm ? { created: [], unchanged: [], mode: 'pm', backlog: `var/store/backlog/${name}.md` }
     : { created: [], unchanged: [], profile, ...detection };
   if (adapters !== undefined) result.adapters = Object.keys(adapters);
   fs.mkdirSync(home, { recursive: true });
@@ -98,7 +114,7 @@ function setup({ home, product, verify: override, name }) {
       if (!fs.statSync(target).isDirectory()) throw new Error(`${relative} must be a directory`);
       result.unchanged.push(relative + '/');
     } else {
-      fs.mkdirSync(target);
+      fs.mkdirSync(target, { recursive: true });
       result.created.push(relative + '/');
     }
   }
@@ -113,22 +129,28 @@ function setup({ home, product, verify: override, name }) {
   }
   const { version } = require('../.claude-plugin/plugin.json');
   file('rstaff.json', JSON.stringify({ rstaff: 'control-repo', version,
-    layout: { profiles: './profiles', backlog: './backlog', var: './var' } }, null, 2) + '\n');
+    layout: { profiles: './profiles', backlog: './var/store/backlog', var: './var' } }, null, 2) + '\n');
   directory('profiles');
-  directory('backlog');
+  directory('var/store/backlog');
   if (pm) {
     file(result.backlog, `# Backlog — ${name}\n`);
   } else {
-    file('backlog/.gitkeep', '');
     if (!detection.needsVerify) file(`profiles/${name}.md`, renderProfile(product, detection.verify, adapters));
+    if (result.created.includes(`profiles/${name}.md`)) {
+      result.editProfile = `Edit profiles/${name}.md: replace its template placeholders with what the repo is, `
+        + 'its run and QA commands, and its configuration facts. Until then sessions get only the verify line.';
+    }
   }
+  // var/ is working state; var/store/ holds the backlog and roadmaps, never committed.
+  const IGNORED = ['var/'];
   const ignore = path.join(home, '.gitignore');
   if (!fs.existsSync(ignore)) {
-    file('.gitignore', 'var/\n');
+    file('.gitignore', IGNORED.join('\n') + '\n');
   } else {
     const content = fs.readFileSync(ignore, 'utf8');
-    if (!/^var\/\r?$/m.test(content)) {
-      fs.appendFileSync(ignore, (content && !content.endsWith('\n') ? '\n' : '') + 'var/\n');
+    const missing = IGNORED.filter((line) => !new RegExp(`^${line.replace(/\//g, '\\/')}\\r?$`, 'm').test(content));
+    if (missing.length) {
+      fs.appendFileSync(ignore, (content && !content.endsWith('\n') ? '\n' : '') + missing.join('\n') + '\n');
       result.created.push('.gitignore (var/)');
     } else {
       result.unchanged.push('.gitignore');
@@ -157,7 +179,7 @@ function parseArgs(args) {
   return options;
 }
 
-module.exports = { detectVerify, renderProfile, setup, parseArgs };
+module.exports = { PROFILE_PLACEHOLDERS, detectVerify, renderProfile, setup, parseArgs };
 if (require.main === module) {
   try {
     process.stdout.write(JSON.stringify(setup(parseArgs(process.argv.slice(2)))) + '\n');

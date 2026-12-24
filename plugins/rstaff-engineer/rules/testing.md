@@ -5,8 +5,8 @@
 - **`make verify` is the single quality gate.** A change is not "done" until it
   passes. If a repo has no `make verify`, create one (see `docs/ARCHITECTURE.md`).
 - Add/adjust tests for changed behavior — bug fixes get a regression test.
-- The **reviewer is a separate invocation from the implementer** (`/review` runs
-  in a fresh context). The author never signs off on their own work.
+- The **reviewer is a separate invocation from the implementer** (`/rstaff-engineer:review`
+  runs `pstack:interrogate` in a fresh context). The author never signs off on their own work.
 - Don't weaken a test or a linter/formatter config to make the gate pass. Fix the code.
 - Prefer the smallest change that makes the gate green; no unrelated churn in the diff.
 

@@ -1,0 +1,25 @@
+{
+ "source": "invented statements with realistic lengths",
+ "statements": [
+  "Example 1: the operator has a standing preference about release notes. The operator wants them short, specific and easy to check, with th.",
+  "Example 2: the operator has a standing preference about commit messages. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, no repeated backgroun.",
+  "Example 3: the operator has a standing preference about test names. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, n.",
+  "Example 4: the operator has a standing preference about error messages. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each l.",
+  "Example 5: the operator has a standing preference about log output. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line,x.",
+  "Example 6: the operator has a standing preference about changelog entries. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, no repeated backg.",
+  "Example 7: the operator has a standing preference about code comments. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, no repeatedx.",
+  "Example 8: the operator has a standing preference about branch names. The operator wants them short, specific and easy to check, with the reason state.",
+  "Example 9: the operator has a standing preference about review replies. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, no repeated backgro.",
+  "Example 10: the operator has a standing preference about status reports. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, no repeated background, and a link to the evidence whenever a r.",
+  "Example 11: the operator has a standing preference about config files. The operator wants them short, specific and easy to check, with the reason stated first,x.",
+  "Example 12: the operator has a standing preference about database migrations. The operator wants them short, specific and easy to check, with the reason stated firs.",
+  "Example 13: the operator has a standing preference about API responses. The operator wants them short, specific and easy to check.",
+  "Example 14: the operator has a standing preference about dependency upgrades. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, no repeated background, and a link to th.",
+  "Example 15: the operator has a standing preference about feature flags. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, no.",
+  "Example 16: the operator has a standing preference about build scripts. The operator wants them short, specific and easy to check, withx.",
+  "Example 17: the operator has a standing preference about lint rules. The operator wants them short, specific and easy to check, with the reason st.",
+  "Example 18: the operator has a standing preference about onboarding pages. The operator wants them short, specific and easy to check,.",
+  "Example 19: the operator has a standing preference about design sketches. The operator wants them short, specific and easy to check, with the reason st.",
+  "Example 20: the operator has a standing preference about incident timelines. The operator wants them short, specific and easy to check, with the reason stated first, one fact on each line, no repeated backgroun."
+ ]
+}

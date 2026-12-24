@@ -53,6 +53,6 @@ answerable across runs.
 - Keep each fix surgical (`${CLAUDE_PLUGIN_ROOT}/rules/surgical-changes.md`) — no drive-by refactors.
 
 ### 4. Gate + hand-off
-Run `make verify` after fixes. Do **not** self-approve — recommend `/rstaff:review`
-(fresh context) before `/rstaff:ship`. Report: the **health score**, bugs found, bugs
+Run `make verify` after fixes. Do **not** self-approve — recommend `/rstaff-engineer:review`
+(a fresh-context review round) before the PR opens. Report: the **health score**, bugs found, bugs
 fixed, regression tests added, and before/after screenshots.

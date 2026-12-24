@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "name": "staffing-trigger-07",
+  "tags": [
+    "staffing",
+    "trigger",
+    "sibling:grilling"
+  ],
+  "execution": {
+    "prompt": "A stakeholder told me to 'make onboarding better' and I don't know what they mean. Help me clarify the request one question at a time. Do not file tickets or start any work — I only want to understand what is being asked.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "staffing",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}
