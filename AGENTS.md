@@ -2,7 +2,7 @@
 
 rstaff supports two Codex modes:
 
-1. **Interactive host:** when the human opens this repo in ChatGPT/Codex, use repository tests and gates directly. rstaff's hooks and the ledger dispatcher are Claude-hosted and do not run here.
+1. **Interactive host:** use shared verification, fresh read-only review, and ledger dispatch through `integrations/codex/rstaff.js`. The Codex adapter also supplies opt-in SessionStart and Stop hooks. See [Codex setup](docs/USAGE.md#using-codex-as-the-host).
 2. **Delegated worker:** when Claude Code invokes `codex exec`, act only as the
    advisor or executor described below. Registered adapters live in
    `plugins/rstaff-delegation/scripts/delegate.js`.

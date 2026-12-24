@@ -5,16 +5,50 @@ const { spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { slug } = require('../hooks/lib.js');
 
+// A restricted host can put temporary Git objects in its own scratch directory.
+// The real object database stays readable through Git's alternate-object support.
+function gateGitEnv(top, env) {
+  if (!env.RSTAFF_GATE_OBJECT_DIR) return env;
+  const result = spawnSync('git', ['-C', top, 'rev-parse', '--path-format=absolute', '--git-path', 'objects'], {
+    env, encoding: 'utf8',
+  });
+  if (result.status !== 0) throw new Error(result.error?.message || result.stderr?.trim() || 'cannot resolve Git objects');
+  const alternates = [JSON.stringify(result.stdout.trim()), env.GIT_ALTERNATE_OBJECT_DIRECTORIES].filter(Boolean);
+  return {
+    ...env, GIT_OBJECT_DIRECTORY: env.RSTAFF_GATE_OBJECT_DIR,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: alternates.join(path.delimiter),
+  };
+}
+
 function readOptional(file) {
   try { return fs.readFileSync(file, 'utf8'); }
   catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
 }
 
+// Profiles are named after the project's primary checkout. A linked worktree has
+// a `.git` file, so only then is Git asked where that checkout is.
+function profileSlugs(top) {
+  const own = slug(top);
+  try {
+    if (!fs.statSync(path.join(top, '.git')).isFile()) return [own];
+  } catch (_) { return [own]; }
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
+  delete env.GIT_INDEX_FILE;
+  const list = spawnSync('git', ['-C', top, 'worktree', 'list', '--porcelain'], { env, encoding: 'utf8' });
+  const primary = list.status === 0 && /^worktree (.+)$/m.exec(list.stdout);
+  if (!primary) throw new Error(list.error?.message || list.stderr?.trim() || 'cannot resolve the primary worktree');
+  return [...new Set([slug(primary[1]), own])];
+}
+
 function resolveVerify(top, ctrl) {
-  const profile = readOptional(path.join(ctrl, 'profiles', `${slug(top)}.md`));
-  const line = profile.split('\n').find((text) => /^\s*\*\*Verify \(DoD\):\*\*/.test(text));
-  const match = line && line.match(/`([^`]+)`/);
-  if (match) return expandVerify(match[1]);
+  for (const name of profileSlugs(top)) {
+    const profile = readOptional(path.join(ctrl, 'profiles', `${name}.md`));
+    const line = profile.split('\n').find((text) => /^\s*\*\*Verify \(DoD\):\*\*/.test(text));
+    const match = line && line.match(/`([^`]+)`/);
+    if (match) return expandVerify(match[1]);
+  }
   if (/^verify:/m.test(readOptional(path.join(top, 'Makefile')))) return 'make verify';
   try {
     if (!fs.existsSync(path.join(ctrl, 'rstaff.json'))) return null;
@@ -38,7 +72,9 @@ function changedPaths(top, fromTree, toTree) {
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;
   delete env.GIT_INDEX_FILE;
-  const diff = spawnSync('git', ['-C', top, 'diff', '--name-only', '-z', fromTree, toTree], { env, encoding: 'utf8' });
+  const diff = spawnSync('git', ['-C', top, 'diff', '--name-only', '-z', fromTree, toTree], {
+    env: gateGitEnv(top, env), encoding: 'utf8',
+  });
   if (diff.error || diff.status !== 0) return null;
   return diff.stdout.split('\0').filter(Boolean);
 }
@@ -76,7 +112,7 @@ function validSid(sid) {
 }
 function statePath(ctrl, sid) {
   if (!validSid(sid)) throw new Error('invalid session id');
-  return path.join(ctrl, 'var', 'gate', `${sid}.json`);
+  return path.join(process.env.RSTAFF_GATE_STATE_DIR || path.join(ctrl, 'var', 'gate'), `${sid}.json`);
 }
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 function validateState(state) {
@@ -206,4 +242,4 @@ function rewriteCommand(cmd, verifyCmd, runnerPath, sid) {
   }).join('');
   return changed ? rewritten : null;
 }
-module.exports = { resolveVerify, expandVerify, changedPaths, docsOnly, backlogCheckName, validSid, statePath, loadState, saveState, repoEntry, shellquote, splitTopLevel, rewriteCommand };
+module.exports = { gateGitEnv, resolveVerify, expandVerify, changedPaths, docsOnly, backlogCheckName, validSid, statePath, loadState, saveState, repoEntry, shellquote, splitTopLevel, rewriteCommand };

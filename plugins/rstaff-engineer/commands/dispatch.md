@@ -67,6 +67,11 @@ so nothing extra is needed for `claude`/`codex`. Each
 runs the SKILL loop in its own worktree and rewrites that absolute status file
 after every task.
 
+For reviewed tasks the feature-runner must use `lib-review-rounds.js checkpoint`
+in the target worktree. A PASS from the primary checkout or a different tree
+blocks the checkpoint. Preserve the worktree and report the gate error if it
+refuses the commit.
+
 ### 4. Roll up + hand off
 Runners stop at `ready_for_review` (or `needs_human`). Print a per-feature board
 and point at `var/dispatch/<repo>/` (or `/rstaff-backlog:cockpit`). Then, per feature:

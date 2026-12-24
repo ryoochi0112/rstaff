@@ -83,24 +83,40 @@ and the real ledger, and leak process files into the product repo.
   but the dispatcher must run `make verify` itself before the checkpoint commit;
   the skip never removes the verify gate, and the ledger `review:` field is
   `skipped(class:<class>)`, not `-`. Never gate on the writer's own self-report.
-- After a required task-mode review, record its verdict with the CLI. On
+- Before launching a required task reviewer, run
+  `lib-review-rounds.js snapshot --cwd <absolute worktree>`. Give the reviewer
+  that exact worktree, HEAD and working-tree ID. Record the verdict against
+  the same snapshot. On
   `spec:BLOCK or quality:BLOCK`, run:
   ```sh
   node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js" record \
        --repo <repo> --branch <branch> --mode task --verdict block \
-       --label <repo>/<slug>/<task-id> --attempt <N>
+       --label <repo>/<slug>/<task-id> --attempt <N> \
+       --cwd <absolute worktree> --expected-head <snapshot.head> --expected-tree <snapshot.wtree>
   ```
   On `spec:PASS AND quality:PASS`, run:
   ```sh
   node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js" record \
        --repo <repo> --branch <branch> --mode task --verdict pass \
-       --label <repo>/<slug>/<task-id> --attempt <N>
+       --label <repo>/<slug>/<task-id> --attempt <N> \
+       --cwd <absolute worktree> --expected-head <snapshot.head> --expected-tree <snapshot.wtree>
   ```
   Use `block` if either review verdict is BLOCK, otherwise `pass`. Omit
   `--p0`, `--p1`, `--goal`, and `--why`: task mode defaults counts to zero and
   owes no memo fields. `<N>` is the 1-based writer attempt number (1 on the task's first writer dispatch, +1 per retry; ledgers that start `attempts: 0` pass `attempts + 1`) — the same N passed to the writer's
   `delegate.js --attempt`; with `--label` it lets `/rstaff-usage:spend` report review pass
   rate per writer model@effort.
+- For a reviewed task, stage its code, write the original commit message with
+  the task trailer to a file in the control repo, then run this command as a
+  standalone Bash call. It is the only checkpoint command for reviewed tasks:
+  ```sh
+  node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js" checkpoint \
+       --repo <repo> --branch <branch> --cwd <absolute worktree> \
+       --label <repo>/<slug>/<task-id> --attempt <N> --message-file <absolute message file>
+  ```
+  Mark the task done only when it returns a commit. On refusal, leave the
+  worktree and index for inspection, record the reason, and stop at
+  `needs_human`. Never fall back to plain `git commit` for a reviewed task.
 - Whole-branch `/review` before ship remains mandatory for every class, including
   tasks that take the task-mode SKIP.
 - Attempt cap: 3 per task (implementer PARKED / a `delegate.js` result of

@@ -63,7 +63,8 @@ loop:
                 recorded for audit and is not used to derive the route decision.
               rewrite the feature status file; continue
        else (`reviewRequired` is true) →
-         review using the persisted route:
+         take lib-review-rounds.js snapshot --cwd <absolute worktree> and pass that snapshot
+         to the reviewer using the persisted route:
            - claude → fresh `reviewer` in TASK MODE; include
                       "rstaff-usage-label: <repo>/<slug>/<task-id>/review"
            - codex  → build references/review-packet.md and call sandboxed
@@ -73,7 +74,8 @@ loop:
          │    record the task-mode BLOCK evidence:
          │      node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js" record \
          │        --repo <repo> --branch <branch> --mode task --verdict block \
-         │        --label <repo>/<slug>/<task-id> --attempt <N>
+         │        --label <repo>/<slug>/<task-id> --attempt <N> \
+         │        --cwd <absolute worktree> --expected-head <snapshot.head> --expected-tree <snapshot.wtree>
          │    Use `block` if either review verdict is BLOCK; omit `--p0`, `--p1`,
          │    `--goal`, and `--why` because task mode defaults counts to zero and
          │    owes no memo fields. `<N>` is the same 1-based writer attempt
@@ -88,12 +90,18 @@ loop:
               record the task-mode PASS evidence:
                 node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js" record \
                   --repo <repo> --branch <branch> --mode task --verdict pass \
-                  --label <repo>/<slug>/<task-id> --attempt <N>
+                  --label <repo>/<slug>/<task-id> --attempt <N> \
+                  --cwd <absolute worktree> --expected-head <snapshot.head> --expected-tree <snapshot.wtree>
               Use `pass` only when both review verdicts are PASS; omit `--p0`, `--p1`,
               `--goal`, and `--why` because task mode defaults counts to zero and
               owes no memo fields.
-              ONE checkpoint commit of the CODE ONLY, with `rstaff-task: <slug>/<id>` as its
-                own trailer line in the message (unique per task — `T1` ≠ `T10`)
+              stage the task's code only and put the original commit message in an absolute
+                control-repo file, with rstaff-task: <slug>/<id> as its own trailer line
+              node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js" checkpoint \
+                --repo <repo> --branch <branch> --cwd <absolute worktree> \
+                --label <repo>/<slug>/<task-id> --attempt <N> --message-file <absolute message file>
+              if checkpoint refuses, stop at needs_human and keep the index and worktree;
+                never replace this command with plain git commit
               then write the ledger row in $CTRL (status done, review, commit sha)
               rewrite the feature status file; continue
 ```

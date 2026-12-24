@@ -237,6 +237,155 @@ denyBypasses([top]);
 const commands = normalizedCommands(cmd, top);
 denyBypasses(commands.slice(1));
 
+// Reviewed ledger checkpoints use the tree-checked CLI, not a raw Git commit.
+// Only commits that land in the reviewed worktree are denied: other worktrees,
+// other repositories and the primary checkout keep working during a dispatch.
+
+// Split command text into segments of dequoted words. `(` and `)` are their own
+// segments so a subshell's `cd` can be undone.
+function shellSegments(text) {
+  const segments = [];
+  const substitutions = [];
+  let words = [];
+  let word = null;
+  const endWord = () => { if (word !== null) words.push(word); word = null; };
+  const endSegment = () => { endWord(); if (words.length) segments.push(words); words = []; };
+  const source = joinContinuations(text);
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (char === "'" || char === '"') {
+      let end = i + 1;
+      while (end < source.length && source[end] !== char) end += char === '"' && source[end] === '\\' ? 2 : 1;
+      const body = source.slice(i + 1, end);
+      word = (word ?? '') + (char === '"' ? decodeDoubleQuoted(body) : body.replaceAll('$', '\0'));
+      i = end;
+    } else if (char === '\\') {
+      word = (word ?? '') + (source[++i] ?? '');
+    } else if (char === '$' && source[i + 1] === '(') {
+      word = (word ?? '') + '$'; // Marks the word as unresolvable; the body is scanned as a subshell.
+      endWord();
+      const outer = words;
+      words = [];
+      segments.push('(');
+      i++;
+      substitutions.push(outer);
+    } else if (char === '(' || char === ')') {
+      endSegment();
+      segments.push(char);
+      if (char === '(') substitutions.push(null);
+      else {
+        words = substitutions.pop() || [];
+        if (words.length) word = words.pop(); // `$(dir)/sub` is still one word.
+      }
+    } else if (char === '#' && word === null) {
+      while (i + 1 < source.length && source[i + 1] !== '\n') i++;
+    } else if (/[;&|\n]/.test(char)) endSegment();
+    else if (/\s/.test(char)) endWord();
+    else word = (word ?? '') + char;
+  }
+  endSegment();
+  while (substitutions.length) { const outer = substitutions.pop(); if (outer?.length) segments.push(outer); }
+  return segments;
+}
+
+const COMMAND_PREFIX = new Set(['env', 'command', 'exec', 'sudo', 'time', 'timeout', 'nice', 'nohup', 'xargs',
+  'if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', '{']);
+const GIT_VALUE_OPTIONS = new Set(['-c', '--git-dir', '--namespace', '--config-env', '--super-prefix']);
+
+// Directories that raw `git commit` calls would commit in; null means the
+// command does not say which (an unknown variable or command substitution).
+function commitTargets(cwd) {
+  const targets = [];
+  let outerCwd = cwd;
+  commands.forEach((command, index) => {
+    let dir = index === 0 ? cwd : outerCwd;
+    const vars = Object.assign(Object.create(null), { HOME: process.env.HOME });
+    const saved = [];
+    const expand = (word) => {
+      let known = true;
+      const value = word.replace(/^~(?=\/|$)/, () => process.env.HOME || '~')
+        .replace(/\$(?:\{(\w+)\}|([A-Za-z_]\w*))?/g, (_, braced, plain) => {
+          const found = vars[braced || plain];
+          if (found === undefined || found === null) known = false;
+          return found ?? '';
+        });
+      return known && !value.includes('`') ? value.replaceAll('\0', '$') : null;
+    };
+    const move = (from, word) => {
+      const to = word === undefined ? null : expand(word);
+      if (to === null) return null;
+      return path.isAbsolute(to) ? to : from && path.join(from, to);
+    };
+    for (const words of shellSegments(command.stripped)) {
+      if (words === '(') { saved.push(dir); continue; }
+      if (words === ')') { if (saved.length) dir = saved.pop(); continue; }
+      let at = 0;
+      let prefixed = false;
+      for (; at < words.length; at++) {
+        const assignment = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(words[at]);
+        if (assignment) vars[assignment[1]] = expand(assignment[2]);
+        else if (COMMAND_PREFIX.has(words[at])) prefixed = true;
+        else if (!prefixed || !/^(?:-|\d)/.test(words[at])) break;
+      }
+      if (words[at] === 'cd' || words[at] === 'pushd') {
+        const to = words.slice(at + 1).find(word => !/^-./.test(word) && word !== '--');
+        dir = to === '-' ? null : move(dir, to ?? '~');
+        continue;
+      }
+      if (words[at] === 'popd') { dir = null; continue; }
+      if (path.basename(words[at] || '') !== 'git') continue;
+      let target = dir;
+      for (at++; at < words.length && words[at].startsWith('-'); at++) {
+        const tree = /^--work-tree=([\s\S]*)$/.exec(words[at]);
+        if (words[at] === '-C' || words[at] === '--work-tree') target = move(target, words[++at]);
+        else if (tree) target = move(target, tree[1]);
+        else if (GIT_VALUE_OPTIONS.has(words[at])) at++;
+      }
+      if (words[at] === 'commit') targets.push(target);
+    }
+    if (index === 0) outerCwd = dir;
+  });
+  return targets;
+}
+
+function realPath(target) {
+  try { return fs.realpathSync(target); } catch (_) { return path.resolve(target); }
+}
+const inside = (dir, target) => target === dir || target.startsWith(dir + path.sep);
+
+function guardDispatchCheckpoint() {
+  if (!/\bcommit\b/.test(cmd)) return;
+  const cwd = realPath(ev.cwd || process.cwd());
+  const targets = commitTargets(cwd).map(target => target && realPath(target));
+  if (!targets.length) return;
+  const home = resolveHome(cwd);
+  const dir = path.join(home, 'var', 'dispatch');
+  if (!fs.existsSync(dir)) return;
+  let unknown = false;
+  for (const relative of fs.globSync('*/*.md', { cwd: dir })) {
+    const [repo, file] = relative.split('/');
+    const status = fs.readFileSync(path.join(dir, relative), 'utf8');
+    // The last state wins: an operator closes a run by appending a block.
+    if ([...status.matchAll(/^state:[ \t]*(\S+)/gm)].at(-1)?.[1] !== 'building') continue;
+    const recorded = status.match(/^worktree:[ \t]*(.+?)(?:[ \t]{2,}branch:.*)?$/m)?.[1].trim();
+    if (!recorded || !path.isAbsolute(recorded)) continue;
+    const worktree = realPath(recorded);
+    const hit = targets.some(target => target && inside(worktree, target));
+    const near = targets.includes(null) && (inside(worktree, cwd)
+      || inside(path.join(path.dirname(path.dirname(worktree)), repo), cwd));
+    if (!hit && !near) continue;
+    const ledgerFile = path.join(home, 'var', 'specs', repo, file.replace(/\.md$/, '.tasks.md'));
+    if (!fs.existsSync(ledgerFile)) continue;
+    const sections = fs.readFileSync(ledgerFile, 'utf8').split(/^## \S+:/m).slice(1);
+    const reviewed = sections.some(section => /^- status:[ \t]*in_progress\b/m.test(section)
+      && !/^- class:[ \t]*(?:docs|config)\b/m.test(section));
+    if (reviewed && hit) denyTool('rstaff: use lib-review-rounds.js checkpoint for this reviewed dispatch task; plain git commit cannot check the reviewed worktree.');
+    unknown ||= reviewed;
+  }
+  if (unknown) askTool('rstaff: a reviewed dispatch task is in progress and this command does not show which directory it commits in. Confirm it is not that task\'s worktree, which must use lib-review-rounds.js checkpoint.');
+}
+guardDispatchCheckpoint();
+
 // Hard deny: dispatching an external writer for a ledger task whose route was
 // never resolved. `route.js` is what turns a risk band into a real backend/model/
 // effort choice; a task dispatched with `route: pending` bypassed it entirely, so

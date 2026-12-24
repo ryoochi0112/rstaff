@@ -75,22 +75,28 @@ The full loop, with every branch, is in `references/dispatch-loop.md`. Each iter
    then a fresh `implementer` applies it; `execute` → `delegate.js codex execute`.
    PARKED / `ok:false` / `timedOut` → attempts++, retry fresh, park at 3.
 6. **Review.** `reviewRequired` false → the dispatcher runs `make verify` itself. True →
-   **independent review**: a fresh `reviewer` in task mode (or Codex `advise`), which
+   **independent review**: take a `lib-review-rounds.js snapshot --cwd <absolute worktree>`
+   and give it to a fresh `reviewer` in task mode (or Codex `advise`), which
    returns spec PASS/BLOCK and quality PASS/BLOCK. Either BLOCK → append the findings
    to the brief, attempts++, retry fresh (park after 2 bounces), and record:
    ```
    node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js" record \
      --repo <repo> --branch <branch> --mode task --verdict block \
-     --label <repo>/<slug>/<task-id> --attempt <N>
+     --label <repo>/<slug>/<task-id> --attempt <N> \
+     --cwd <absolute worktree> --expected-head <snapshot.head> --expected-tree <snapshot.wtree>
    ```
    Both PASS → record the same command with `--verdict pass`:
    ```
    node "$(node "${CLAUDE_PLUGIN_ROOT}/scripts/locate.js" rstaff)/scripts/lib-review-rounds.js" record \
      --repo <repo> --branch <branch> --mode task --verdict pass \
-     --label <repo>/<slug>/<task-id> --attempt <N>
+     --label <repo>/<slug>/<task-id> --attempt <N> \
+     --cwd <absolute worktree> --expected-head <snapshot.head> --expected-tree <snapshot.wtree>
    ```
-7. **Checkpoint commit.** ONE commit of the code only, with `rstaff-task: <slug>/<id>`
-   as its own trailer line. Then write the ledger row in `$CTRL` (done, review, sha),
+7. **Checkpoint commit.** For reviewed tasks use the gated `lib-review-rounds.js checkpoint`
+   command in [the dispatch loop](references/dispatch-loop.md), after staging the task's
+   code only. For tasks that skip task review, keep the verified commit path.
+   Each checkpoint has `rstaff-task: <slug>/<id>` as its own trailer line.
+   Then write the ledger row in `$CTRL` (done, review, sha),
    rewrite the status file, and continue with the next ready task.
 
 "Done" is gated by the reviewer's own `make verify`, never a writer's self-report. Carry
