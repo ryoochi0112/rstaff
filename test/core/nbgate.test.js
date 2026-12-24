@@ -130,7 +130,8 @@ require('node:fs').writeFileSync(process.env.STUB_MARK, process.cwd());`);
   assert.ok(!fs.existsSync(path.join(top, 'derived.csv')));
   const cwd = fs.readFileSync(mark, 'utf8');
   assert.ok(cwd.includes('rstaff-nbgate-') && !cwd.startsWith(top));
-  assert.deepEqual(fs.readdirSync(tmpRoot), []);
+  assert.equal(fs.existsSync(cwd), false);
+  assert.deepEqual(fs.readdirSync(tmpRoot).filter(name => name.startsWith('rstaff-nbgate-')), []);
 });
 
 test('ANSI-coloured error line is matched and printed without escape codes', (t) => {

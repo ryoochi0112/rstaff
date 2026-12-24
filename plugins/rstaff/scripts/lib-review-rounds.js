@@ -8,12 +8,13 @@
 const path = require('path');
 const os = require('os');
 const { spawnSync } = require('child_process');
+const { gateGitEnv, shellquote } = require('./lib-gate.js');
 const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
 const usageRoot = require('./locate.js').locate('rstaff-usage');
 const usage = usageRoot ? require(path.join(usageRoot, 'scripts', 'usage.js')) : null;
 const fs = lib.fs;
 
-const COMMANDS = new Set(['status', 'record', 'reset']);
+const COMMANDS = new Set(['status', 'record', 'reset', 'snapshot', 'checkpoint']);
 const MODES = new Set(['whole', 'task']);
 const VERDICTS = new Set(['pass', 'block']);
 const MEMO_PLACEHOLDERS = Object.freeze({
@@ -28,6 +29,7 @@ const CLI_FLAGS = Object.freeze({
   '--repo': 'repo', '--branch': 'branch', '--mode': 'mode', '--verdict': 'verdict',
   '--p0': 'p0', '--p1': 'p1', '--reason': 'reason', '--home': 'home', '--cwd': 'cwd',
   '--label': 'label', '--attempt': 'attempt',
+  '--expected-head': 'expectedHead', '--expected-tree': 'expectedTree', '--message-file': 'messageFile',
   ...MEMO_FLAGS,
 });
 
@@ -133,15 +135,21 @@ function fingerprint(cwd) {
     const index = path.resolve(top, checked(git(top, ['rev-parse', '--git-path', 'index'])));
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-review-index-'));
     const tempIndex = path.join(tempDir, 'index');
-    // Leave the path absent for an unborn repo: git rejects a zero-byte index.
-    if (fs.existsSync(index)) fs.copyFileSync(index, tempIndex);
-    const indexEnv = { GIT_INDEX_FILE: tempIndex };
+    const indexEnv = { ...gateGitEnv(top, env), GIT_INDEX_FILE: tempIndex };
+    if (fs.existsSync(index)) {
+      fs.copyFileSync(index, tempIndex);
+      const staged = checked(git(top, ['write-tree'], indexEnv));
+      // Rebuild without the real index's stat cache. Copying it alone can hide
+      // a same-size edit within Git's timestamp resolution in linked worktrees.
+      fs.unlinkSync(tempIndex);
+      checked(git(top, ['read-tree', staged], indexEnv));
+    }
     checked(git(top, ['add', '-A'], indexEnv));
     const wtree = checked(git(top, ['write-tree'], indexEnv));
     if (!/^[0-9a-f]{40}$/.test(wtree)) throw new Error('invalid working-tree hash');
     const status = checked(git(top, ['status', '--porcelain'], { GIT_OPTIONAL_LOCKS: '0' }));
     const dirty = status.split('\n').filter((line) => line.trim()).length;
-    result = { head, tree, wtree, dirty };
+    result = { head, tree, wtree, dirty, worktree: fs.realpathSync(top) };
   } catch (e) {
     failure = e;
   } finally {
@@ -203,6 +211,92 @@ function verdictTag({ mode, label, attempt }) {
   return { label: label.trim(), attempt: n };
 }
 
+function checkpointGit(cwd, args, input) {
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key];
+  const result = spawnSync('git', ['-C', cwd, ...args], { input, env, encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(result.error?.message || result.stderr.trim() || 'git command failed');
+  return result.stdout.trim();
+}
+
+// Check the immutable commit Git proposes to publish, even if a repository
+// hook modified the index after the initial check. Preserve existing hooks.
+function commitWithTreeGuard(cwd, branch, reviewed, message) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-checkpoint-'));
+  try {
+    const original = checkpointGit(cwd, ['rev-parse', '--path-format=absolute', '--git-path', 'hooks']);
+    const hookName = 'reference-transaction';
+    if (fs.existsSync(original)) {
+      for (const name of fs.readdirSync(original)) {
+        if (name !== hookName) fs.symlinkSync(path.join(original, name), path.join(temp, name));
+      }
+    }
+    const guard = path.join(temp, 'tree-guard.cjs');
+    fs.writeFileSync(guard, `const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const { reviewed, ref, original } = ${JSON.stringify({
+      reviewed, ref: 'refs/heads/' + branch, original: path.join(original, hookName),
+    })};
+const phase = process.argv[2];
+const input = fs.readFileSync(0, 'utf8');
+if (phase === 'prepared') {
+  for (const line of input.trim().split('\\n')) {
+    const [old, next, name] = line.split(' ');
+    if (name !== ref && name !== 'HEAD') continue;
+    const actual = spawnSync('git', ['show', '-s', '--format=%T %P', next], { encoding: 'utf8' });
+    if (old !== reviewed.head || actual.status !== 0
+      || actual.stdout.trim() !== reviewed.wtree + ' ' + reviewed.head) {
+      console.error('rstaff: checkpoint ref update blocked; actual commit differs from reviewed tree or parent');
+      process.exit(1);
+    }
+  }
+}
+if (fs.existsSync(original) && (fs.statSync(original).mode & 0o111)) {
+  const result = spawnSync(original, [phase], { input, stdio: ['pipe', 'inherit', 'inherit'] });
+  process.exit(result.status ?? 1);
+}
+`);
+    fs.writeFileSync(path.join(temp, hookName),
+      `#!/bin/sh\nexec ${shellquote(process.execPath)} ${shellquote(guard)} "$@"\n`, { mode: 0o700, flag: 'wx' });
+    checkpointGit(cwd, ['-c', 'core.hooksPath=' + temp, 'commit', '-F', '-'], message);
+    return checkpointGit(cwd, ['rev-parse', 'HEAD']);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+function checkpoint(home, repo, branch, { cwd, label, attempt, messageFile }) {
+  if (!cwd || !path.isAbsolute(cwd) || !messageFile) throw new Error('checkpoint requires an absolute --cwd and a --message-file');
+  const tag = verdictTag({ mode: 'task', label, attempt });
+  if (!tag || !tag.label.startsWith(repo + '/') || tag.label.split('/').length !== 3) {
+    throw new Error('checkpoint requires --label repo/feature/task and --attempt');
+  }
+  const reviewed = read(home, repo, branch).rounds.findLast(round => round.mode === 'task' && round.label === tag.label);
+  if (!reviewed || reviewed.attempt !== tag.attempt || reviewed.verdict !== 'pass' || reviewed.p0 !== 0 || reviewed.p1 !== 0) {
+    throw new Error('checkpoint blocked: the latest review for this task and attempt must be an unblocked PASS');
+  }
+  const current = fingerprint(cwd);
+  if (!current || !current.head || !reviewed.tree?.worktree || reviewed.tree.worktree !== current.worktree) {
+    throw new Error('checkpoint blocked: review was not recorded in this worktree');
+  }
+  if (reviewed.snapshotVerified !== true) {
+    throw new Error('checkpoint blocked: review has no verified pre-review snapshot');
+  }
+  if (checkpointGit(cwd, ['symbolic-ref', '--quiet', 'HEAD']) !== 'refs/heads/' + branch
+    || current.head !== reviewed.tree.head || current.wtree !== reviewed.tree.wtree
+    || checkpointGit(cwd, ['write-tree']) !== reviewed.tree.wtree) {
+    throw new Error('checkpoint blocked: branch, HEAD, working tree, or staged tree differs from the reviewed snapshot');
+  }
+  const message = fs.readFileSync(messageFile, 'utf8');
+  const trailers = checkpointGit(cwd, ['interpret-trailers', '--parse'], message).split('\n')
+    .filter(line => /^rstaff-task:/i.test(line));
+  if (trailers.length !== 1 || trailers[0] !== 'rstaff-task: ' + tag.label.slice(repo.length + 1)) {
+    throw new Error('checkpoint message requires exactly one matching rstaff-task trailer');
+  }
+  const commit = commitWithTreeGuard(cwd, branch, reviewed.tree, message);
+  return { commit, tree: reviewed.tree.wtree, worktree: current.worktree };
+}
+
 function record(home, repo, branch, details, options = {}) {
   const { mode, verdict, p0, p1 } = details || {};
   validateRound({ mode, verdict, p0, p1 });
@@ -220,6 +314,11 @@ function record(home, repo, branch, details, options = {}) {
   const round = { n: state.rounds.length + 1, mode, verdict, p0, p1, ts: new Date().toISOString() };
   if (tag) Object.assign(round, tag);
   round.tree = fingerprint(options.cwd || process.cwd());
+  if (options.expectedTree && (!round.tree || round.tree.head !== options.expectedTree.head
+    || round.tree.wtree !== options.expectedTree.wtree)) {
+    throw new Error('review target changed before the verdict could be recorded');
+  }
+  if (mode === 'task' && options.expectedTree) round.snapshotVerified = true;
   state.rounds.push(round);
 
   if (mode === 'whole' && verdict === 'block') state.streak += 1;
@@ -344,15 +443,21 @@ function cliCount(value, name) {
 if (require.main === module) {
   try {
     const opts = parseArgs(process.argv.slice(2));
-    if (!COMMANDS.has(opts.command) || !opts.repo || !opts.branch) {
-      throw new Error('usage: lib-review-rounds.js <status|record|reset> --repo <r> --branch <b> [--cwd <dir>] [options]');
+    if (!COMMANDS.has(opts.command) || (opts.command !== 'snapshot' && (!opts.repo || !opts.branch))) {
+      throw new Error('usage: lib-review-rounds.js <status|record|reset|snapshot|checkpoint> [--repo <r> --branch <b>] [--cwd <dir>] [options]');
     }
     const home = opts.home || lib.resolveHome(process.cwd());
     const memoOptions = Object.fromEntries(
       Object.keys(MEMO_PLACEHOLDERS).map((field) => [field, opts[field]]),
     );
     let state;
-    if (opts.command === 'status') {
+    if (opts.command === 'snapshot') {
+      if (!opts.cwd || !path.isAbsolute(opts.cwd)) throw new Error('snapshot requires an absolute --cwd');
+      state = fingerprint(opts.cwd);
+      if (!state?.head) throw new Error('snapshot requires a worktree with a committed HEAD');
+    } else if (opts.command === 'checkpoint') {
+      state = checkpoint(home, opts.repo, opts.branch, opts);
+    } else if (opts.command === 'status') {
       state = read(home, opts.repo, opts.branch);
       state = { ...state, reviewed: currency(state, opts.cwd || process.cwd()) };
     } else if (opts.command === 'record') {
@@ -367,7 +472,15 @@ if (require.main === module) {
         label: opts.label,
         attempt: opts.attempt,
       };
-      state = record(home, opts.repo, opts.branch, details, { cwd: opts.cwd || process.cwd(), lenientTag: true });
+      let expectedTree;
+      if (opts.expectedHead !== undefined || opts.expectedTree !== undefined) {
+        if (!opts.cwd || !path.isAbsolute(opts.cwd) || !/^[0-9a-f]{40}$/.test(opts.expectedHead)
+          || !/^[0-9a-f]{40}$/.test(opts.expectedTree)) {
+          throw new Error('expected snapshot requires absolute --cwd, --expected-head, and --expected-tree');
+        }
+        expectedTree = { head: opts.expectedHead, wtree: opts.expectedTree };
+      }
+      state = record(home, opts.repo, opts.branch, details, { cwd: opts.cwd || process.cwd(), expectedTree, lenientTag: true });
     } else {
       state = reset(home, opts.repo, opts.branch, { reason: opts.reason });
     }
@@ -411,6 +524,7 @@ module.exports = {
   statePath,
   read,
   record,
+  checkpoint,
   reset,
   memo,
   memoObligation,

@@ -237,6 +237,37 @@ denyBypasses([top]);
 const commands = normalizedCommands(cmd, top);
 denyBypasses(commands.slice(1));
 
+// Reviewed ledger checkpoints use the tree-checked CLI, not a raw Git commit.
+// Scope this to a building dispatch in the current product, or a command naming
+// its linked worktree, so ordinary Git commits and docs/config skips still work.
+function guardDispatchCheckpoint() {
+  if (!commands.some(command => joinContinuations(command.unquoted).split(COMMIT_SEGMENT_SPLIT).some(segment => {
+    const git = GIT_TOKEN.exec(segment);
+    return git && COMMIT_TOKEN.test(segment.slice(git.index + git[0].length));
+  }))) return;
+  const cwd = ev.cwd || process.cwd();
+  const home = resolveHome(cwd);
+  const dir = path.join(home, 'var', 'dispatch');
+  if (!fs.existsSync(dir)) return;
+  for (const relative of fs.globSync('*/*.md', { cwd: dir })) {
+    const [repo, file] = relative.split('/');
+    const status = fs.readFileSync(path.join(dir, relative), 'utf8');
+    if (!/^state:[ \t]*building[ \t]*$/m.test(status)) continue;
+    const worktree = status.match(/^worktree:[ \t]*(.+?)(?:[ \t]{2,}branch:.*)?$/m)?.[1].trim();
+    if (!worktree || !path.isAbsolute(worktree)) continue;
+    const product = path.join(path.dirname(path.dirname(worktree)), repo);
+    if (cwd !== worktree && !cwd.startsWith(worktree + path.sep) && cwd !== product
+      && !cwd.startsWith(product + path.sep) && !cmd.includes(worktree)) continue;
+    const ledgerFile = path.join(home, 'var', 'specs', repo, file.replace(/\.md$/, '.tasks.md'));
+    if (!fs.existsSync(ledgerFile)) continue;
+    const sections = fs.readFileSync(ledgerFile, 'utf8').split(/^## \S+:/m).slice(1);
+    const reviewed = sections.some(section => /^- status:[ \t]*in_progress\b/m.test(section)
+      && !/^- class:[ \t]*(?:docs|config)\b/m.test(section));
+    if (reviewed) denyTool('rstaff: use lib-review-rounds.js checkpoint for this reviewed dispatch task; plain git commit cannot check the reviewed worktree.');
+  }
+}
+guardDispatchCheckpoint();
+
 // Hard deny: dispatching an external writer for a ledger task whose route was
 // never resolved. `route.js` is what turns a risk band into a real backend/model/
 // effort choice; a task dispatched with `route: pending` bypassed it entirely, so

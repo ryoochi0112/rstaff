@@ -165,6 +165,62 @@ After a run, use `/usage` (or `node plugins/rstaff-usage/scripts/usage.js`) to c
 routes. It includes Claude coordinator/subagent sessions and external delegates;
 unmeasured rows render `—`. Promote routes only when the same quality gate passes.
 
+## Using Codex as the host
+
+With Node and Git available, use the same rstaff profile and verify target as
+Claude Code. From the project root, run:
+
+```sh
+node /absolute/path/to/rstaff/integrations/codex/rstaff.js verify
+```
+
+For discovery from any local project, symlink the individual directories in
+`integrations/codex/skills/` into `~/.agents/skills/`. Codex exposes
+`$rstaff-verify`, `$rstaff-review`, and `$rstaff-dispatch`. Keep
+`RSTAFF_HOME` consistent across both hosts.
+
+For an automatic completion check in a particular project, run the same
+entry point with `hook-config` and save the generated JSON to
+`.codex/hooks.json`. Merge the generated hook entries if that file already exists.
+The commands include absolute paths to the checkout and Node executable.
+Use Codex's `/hooks` to review and trust them. On an unverified edit the
+Stop hook supplies a verification command tied to that Codex session.
+Session evidence and Git snapshots live in private temporary storage, so
+Codex can verify a working tree with a read-only `.git` directory.
+
+Use the same entry point for whole-branch review or ledger dispatch. Both
+commands preview their inputs by default. Add `--run` to authorize model
+sessions and workflow writes for the specified projects.
+
+```sh
+node /absolute/path/to/rstaff/integrations/codex/rstaff.js review --feature invite-expiry
+node /absolute/path/to/rstaff/integrations/codex/rstaff.js dispatch invite-expiry
+```
+
+Review uses the spec for the feature branch, or an explicit `--spec PATH`,
+runs the local verify command, then starts a fresh read-only Codex session.
+It records the verdict in the shared review-round history. Use `--base`
+for a stacked branch and `--continue` for an explicit breaker override.
+
+Dispatch uses existing specs and task ledgers in the configured control repo.
+Run from the primary checkout with a Git identity and a working local test
+environment. Each feature gets a separate worktree and local branch, with up
+to three non-overlapping features per invocation. The dispatcher follows the
+persisted writer route and stops when it needs another backend. Normally a
+Codex-authored task waits for its configured cross-provider reviewer. To
+authorize a separate Codex session for that task instead, pass
+`dispatch <slug> --run --codex-review`. This leaves the original route intact
+and records the explicit review override in the ledger. A passing verify and
+any required review gate each local task checkpoint. A blocked task keeps its
+worktree. Inspect any manual edits and pass `--resume-edits` to re-verify and
+review the edited candidate. Dispatch ends at a whole-branch review handoff.
+
+Both commands honor the control repo's `var/.STOP` and accept `--timeout`
+(seconds, default 600). Run from a terminal or grant the normal workspace
+approval when Codex needs to write the control repo or create worktrees.
+The separate colleague runner and ship/land workflows remain available from
+Claude Code.
+
 ## Using Codex as a worker
 
 Codex is called from Claude Code; Claude keeps the coordinator role.
