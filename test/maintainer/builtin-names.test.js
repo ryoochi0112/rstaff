@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { extractNames, hasReadableSource, findClaudeBinary, extractFromBinary } = require('../../maintainer/lib-builtin-names.js');
+const { extractNames, findClaudeBinary, assessProgram, assessBinary } = require('../../maintainer/lib-builtin-names.js');
 const ROOT = path.resolve(__dirname, '../..');
 const frozen = JSON.parse(fs.readFileSync(path.join(ROOT, 'maintainer/builtin-names.json'), 'utf8'));
 
@@ -58,19 +58,59 @@ test('extractor reads command registrations, bundled skills and same-object alia
   assert.deepEqual(extractNames(text), ['a1', 'a2', 'alpha', 'beta', 'delta', 'e2', 'eps', 'epsilon', 'gamma']);
 });
 
-test('only a build without readable source is exempt from the extractor-rot check', () => {
-  const compiled = 'mjslocal-jsx.jsxtsssecurity-review' + 'a=>{}'.repeat(44);
-  assert.equal(hasReadableSource(compiled), false);
-  const changedShape = "r({kind:'local',id:'alpha',run:()=>{}});".repeat(1000);
-  assert.deepEqual(extractNames(changedShape), []);
-  assert.equal(hasReadableSource(changedShape), true);
+const MACHO = '\xcf\xfa\xed\xfe';
+const commands = (n) => Array.from({ length: n }, (_, i) => `x{type:"local",name:"cmd-${i}"}`).join('');
+const source = (n) => 'a=>{};'.repeat(n);
+
+test('only a compiled native program is exempt; readable source and launchers must yield names', () => {
+  const outcome = (text) => Object.keys(assessProgram(text, 'claude')).join();
+  // Compiled: 2.1.355 has 44 function bodies and no registrations.
+  assert.equal(outcome(MACHO + 'mjslocal-jsx.jsxtsssecurity-review' + source(44)), 'skip');
+  assert.equal(outcome('\x7fELF' + source(44)), 'skip');
+  // Readable source whose registrations changed shape, or mostly did.
+  assert.match(assessProgram(MACHO + source(1000), 'claude').fail, /extractor rot: only 0 names/);
+  assert.match(assessProgram(MACHO + source(1000) + commands(49), 'claude').fail, /only 49 names/);
+  // Enough names are always checked, whatever else the file holds.
+  for (const head of [MACHO, MACHO + source(1000), '#!/usr/bin/env node\n']) {
+    assert.equal(assessProgram(head + commands(50), 'claude').names.length, 50);
+  }
+  assert.match(assessProgram('#!/bin/sh\nexec /opt/claude "$@"\n', 'claude').fail, /is a launcher/);
+  assert.match(assessProgram("#!/usr/bin/env node\nrequire('./cli.js')\n", 'claude').fail, /is a launcher/);
+  assert.match(assessProgram('', 'claude').fail, /extractor rot/);
 });
 
-test('installed claude binary: no built-in name equals a shipped name (skips without claude or readable source)', t => {
+test('a desktop-app launcher is followed to the newest program; any other launcher is reported', t => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-builtin-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const bin = path.join(dir, 'bin');
+  const app = path.join(dir, 'Application Support/Claude/claude-code');
+  const program = (version) => path.join(app, version, 'build/claude.app/Contents/MacOS/claude');
+  fs.mkdirSync(bin);
+  const launch = (folder) => fs.writeFileSync(path.join(bin, 'claude'),
+    `#!/bin/sh\nbin=$(find "${folder}" -name claude | sort -V | tail -1)\nexec "$bin" "$@"\n`, { mode: 0o755 });
+  const find = () => findClaudeBinary({ PATH: bin, HOME: dir });
+
+  launch(app);
+  assert.equal(find(), path.join(bin, 'claude'), 'no program installed');
+  assert.match(assessBinary(find()).fail, /is a launcher/);
+  for (const version of ['2.1.9', '2.1.10']) {
+    fs.mkdirSync(path.dirname(program(version)), { recursive: true });
+    fs.writeFileSync(program(version), Buffer.from(MACHO + commands(50), 'latin1'));
+  }
+  for (const folder of [app, '$HOME/Application Support/Claude/claude-code']) {
+    launch(folder);
+    assert.equal(find(), program('2.1.10'));
+    assert.equal(assessBinary(find()).names.length, 50);
+  }
+  launch('/opt/elsewhere');
+  assert.equal(find(), path.join(bin, 'claude'));
+});
+
+test('installed claude binary: no built-in name equals a shipped name (skips without claude or when compiled)', t => {
   const bin = findClaudeBinary();
   if (!bin) return t.skip('claude not on PATH');
-  const { names, readable } = extractFromBinary(bin);
-  if (!readable && names.length < 50) return t.skip(`no readable source in ${bin}; only the frozen list was checked`);
-  assert.ok(names.length >= 50, `extractor rot: only ${names.length} names from ${bin}`);
+  const { names, skip, fail } = assessBinary(bin);
+  if (skip) return t.skip(skip);
+  assert.ok(!fail, fail);
   assert.deepEqual(collisions(path.join(ROOT, 'plugins'), names), []);
 });

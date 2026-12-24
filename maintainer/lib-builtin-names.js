@@ -65,16 +65,31 @@ function extractNames(text) {
   return [...names].sort();
 }
 
-// Resolve `claude` on PATH to the real binary (follow symlinks). null when absent.
+// Resolve `claude` on PATH to the program it runs (follow symlinks and a desktop-app launcher).
+// null when absent.
 function findClaudeBinary(env = process.env) {
   for (const dir of String(env.PATH || '').split(path.delimiter)) {
     if (!dir) continue;
     const candidate = path.join(dir, 'claude');
     try {
-      if (fs.statSync(candidate).isFile()) return fs.realpathSync(candidate);
+      if (fs.statSync(candidate).isFile()) return behindLauncher(fs.realpathSync(candidate), env);
     } catch (_) { /* keep looking */ }
   }
   return null;
+}
+
+// A shell script that names the desktop app's `Claude/claude-code` folder runs the newest version
+// in it. Return that program, or the file itself when it is anything else.
+function behindLauncher(file, env = process.env) {
+  if (fs.statSync(file).size > 64 * 1024) return file;
+  const script = fs.readFileSync(file, 'latin1');
+  const folder = /^#!.*\bsh\b/.test(script) && /"([^"\n]*\/Claude\/claude-code)"/.exec(script)?.[1];
+  if (!folder) return file;
+  const root = folder.replace(/^(?:\$HOME|\$\{HOME\})(?=\/)/, () => env.HOME || '');
+  const program = 'claude.app/Contents/MacOS/claude';
+  const found = fs.globSync([`*/${program}`, `*/*/${program}`], { cwd: root })
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  return found.length ? path.join(root, found.at(-1)) : file;
 }
 
 // Some builds (seen in 2.1.355) embed compiled bytecode: strings sit in a packed table with no
@@ -82,13 +97,26 @@ function findClaudeBinary(env = process.env) {
 // ordinary function syntax rather than the registration shapes above, so a changed registration
 // shape in a readable bundle still counts as extractor rot. 2.1.355 has 44 of these in total.
 const MIN_FUNCTION_BODIES = 1000;
+const MIN_NAMES = 50;
+const NATIVE = /^(?:\xcf\xfa\xed\xfe|\xca\xfe\xba\xbe|\x7fELF|MZ)/; // Mach-O, universal Mach-O, ELF, PE
 function hasReadableSource(text) {
   return text.split('=>{', MIN_FUNCTION_BODIES + 1).length > MIN_FUNCTION_BODIES;
 }
 
-function extractFromBinary(file) {
-  const text = fs.readFileSync(file).toString('latin1');
-  return { names: extractNames(text), readable: hasReadableSource(text) };
+// Pure: what the program's text (latin1-decoded) allows: `{ names }` to check, `{ skip }` when a
+// native program is compiled, or `{ fail }` when names should have been found.
+function assessProgram(text, file) {
+  const names = extractNames(text);
+  if (names.length >= MIN_NAMES) return { names };
+  if (!hasReadableSource(text)) {
+    if (NATIVE.test(text)) return { skip: `compiled program without readable source: ${file}; only the frozen list was checked` };
+    if (text.startsWith('#!')) return { fail: `${file} is a launcher and the program it runs was not found; put the real claude program first on PATH` };
+  }
+  return { fail: `extractor rot: only ${names.length} names from ${file}` };
 }
 
-module.exports = { extractNames, hasReadableSource, findClaudeBinary, extractFromBinary };
+function assessBinary(file) {
+  return assessProgram(fs.readFileSync(file).toString('latin1'), file);
+}
+
+module.exports = { extractNames, findClaudeBinary, assessProgram, assessBinary };
