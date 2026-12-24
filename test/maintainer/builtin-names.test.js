@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { extractNames, findClaudeBinary, extractFromBinary } = require('../../maintainer/lib-builtin-names.js');
+const { extractNames, hasReadableSource, findClaudeBinary, extractFromBinary } = require('../../maintainer/lib-builtin-names.js');
 const ROOT = path.resolve(__dirname, '../..');
 const frozen = JSON.parse(fs.readFileSync(path.join(ROOT, 'maintainer/builtin-names.json'), 'utf8'));
 
@@ -58,10 +58,19 @@ test('extractor reads command registrations, bundled skills and same-object alia
   assert.deepEqual(extractNames(text), ['a1', 'a2', 'alpha', 'beta', 'delta', 'e2', 'eps', 'epsilon', 'gamma']);
 });
 
-test('installed claude binary: no built-in name equals a shipped name (skips without claude)', t => {
+test('only a build without readable source is exempt from the extractor-rot check', () => {
+  const compiled = 'mjslocal-jsx.jsxtsssecurity-review' + 'a=>{}'.repeat(44);
+  assert.equal(hasReadableSource(compiled), false);
+  const changedShape = "r({kind:'local',id:'alpha',run:()=>{}});".repeat(1000);
+  assert.deepEqual(extractNames(changedShape), []);
+  assert.equal(hasReadableSource(changedShape), true);
+});
+
+test('installed claude binary: no built-in name equals a shipped name (skips without claude or readable source)', t => {
   const bin = findClaudeBinary();
   if (!bin) return t.skip('claude not on PATH');
-  const found = extractFromBinary(bin);
-  assert.ok(found.length >= 50, `extractor rot: only ${found.length} names from ${bin}`);
-  assert.deepEqual(collisions(path.join(ROOT, 'plugins'), found), []);
+  const { names, readable } = extractFromBinary(bin);
+  if (!readable && names.length < 50) return t.skip(`no readable source in ${bin}; only the frozen list was checked`);
+  assert.ok(names.length >= 50, `extractor rot: only ${names.length} names from ${bin}`);
+  assert.deepEqual(collisions(path.join(ROOT, 'plugins'), names), []);
 });

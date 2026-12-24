@@ -77,8 +77,18 @@ function findClaudeBinary(env = process.env) {
   return null;
 }
 
-function extractFromBinary(file) {
-  return extractNames(fs.readFileSync(file).toString('latin1'));
+// Some builds (seen in 2.1.355) embed compiled bytecode: strings sit in a packed table with no
+// registration syntax, so no pattern can tell a command name from other text. The marker is
+// ordinary function syntax rather than the registration shapes above, so a changed registration
+// shape in a readable bundle still counts as extractor rot. 2.1.355 has 44 of these in total.
+const MIN_FUNCTION_BODIES = 1000;
+function hasReadableSource(text) {
+  return text.split('=>{', MIN_FUNCTION_BODIES + 1).length > MIN_FUNCTION_BODIES;
 }
 
-module.exports = { extractNames, findClaudeBinary, extractFromBinary };
+function extractFromBinary(file) {
+  const text = fs.readFileSync(file).toString('latin1');
+  return { names: extractNames(text), readable: hasReadableSource(text) };
+}
+
+module.exports = { extractNames, hasReadableSource, findClaudeBinary, extractFromBinary };
