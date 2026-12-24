@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { test } = require('node:test');
-const { parseReview } = require('../../integrations/codex/workflow');
+const { parseReview, processRun, locked } = require('../../integrations/codex/workflow');
 
 const cli = path.resolve(__dirname, '../../integrations/codex/rstaff.js');
 
@@ -66,7 +66,7 @@ if (mode === 'workspace-write') {
 }
 `;
   fs.writeFileSync(path.join(bin, 'codex'), fake, { mode: 0o755 });
-  return { product, control, specDir, addPlan,
+  return { dir, env, product, control, specDir, addPlan,
     tree: path.join(dir, 'product-worktrees', 'hello'),
     calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').map(JSON.parse) : [],
     cli: (args, cwd, extra) => run(process.execPath, [cli, ...args], cwd, extra),
@@ -137,4 +137,112 @@ test('structured review cannot return PASS with blockers or override a failed ve
   assert.throws(() => parseReview(JSON.stringify(pass), { pass: false }), /inconsistent/);
   const findings = [{ severity: 'P1', file: 'a', line: 1, summary: 'blocking' }];
   assert.throws(() => parseReview(JSON.stringify({ ...pass, findings }), { pass: true }), /claims PASS/);
+});
+
+test('a commit hook that rewrites files can neither land nor be reconciled as reviewed work', (t) => {
+  const f = fixture(t);
+  const hook = path.join(f.product, '.git/hooks/pre-commit');
+  fs.writeFileSync(hook, '#!/bin/sh\necho UNREVIEWED >> hello.txt\ngit add hello.txt\n', { mode: 0o755 });
+  const dispatch = (...extra) => {
+    const run = f.cli(['dispatch', 'hello', '--run', '--codex-review', ...extra]);
+    return { status: run.status, ...JSON.parse(run.stdout)[0] };
+  };
+  const count = () => f.git(['rev-list', '--count', 'HEAD'], f.tree).stdout.trim();
+  assert.equal(dispatch().status, 2);
+  assert.equal(count(), '1', 'the altered commit must not reach the branch');
+  assert.equal(f.git(['diff', '--cached', '--name-only'], f.tree).stdout, '', 'the index is restored for the next run');
+
+  fs.rmSync(hook);
+  fs.writeFileSync(path.join(f.tree, 'hello.txt'), 'never reviewed\n');
+  f.git(['commit', '-qam', 'by hand', '-m', 'rstaff-task: hello/T1'], f.tree);
+  const forged = dispatch();
+  assert.equal(forged.status, 2);
+  assert.match(forged.reason, /not the checkpoint that passed its gates/);
+  assert.doesNotMatch(fs.readFileSync(path.join(f.specDir, 'hello.tasks.md'), 'utf8'), /- status: done/);
+  f.git(['reset', '-q', 'HEAD~1'], f.tree);
+  fs.writeFileSync(path.join(f.tree, 'hello.txt'), 'new\n');
+  const ok = dispatch();
+  assert.equal(ok.state, 'ready_for_review', ok.reason);
+  assert.equal(count(), '2');
+});
+
+test('--resume-edits adopts inspected edits after a writer failure, and only then', (t) => {
+  const f = fixture(t);
+  f.cli(['dispatch', 'hello', '--run', '--codex-review'], undefined, { CODEX_FIXTURE_OUTSIDE: '1' });
+  const again = (...extra) => JSON.parse(f.cli(['dispatch', 'hello', '--run', '--codex-review', ...extra]).stdout)[0];
+  assert.match(again('--resume-edits').reason, /outside T1 allowlist/);
+  fs.rmSync(path.join(f.tree, 'outside.txt'));
+  assert.match(again().reason, /--resume-edits/);
+  const resumed = again('--resume-edits');
+  assert.equal(resumed.state, 'ready_for_review', resumed.reason);
+  assert.deepEqual(f.calls().map(call => call.mode), ['workspace-write', 'read-only'], 'the writer is not run again');
+});
+
+test('--resume-edits refuses edits hidden in a commit the dispatcher did not make', (t) => {
+  const f = fixture(t);
+  f.cli(['dispatch', 'hello', '--run', '--codex-review'], undefined, { CODEX_FIXTURE_OUTSIDE: '1' });
+  f.git(['add', 'outside.txt'], f.tree);
+  f.git(['commit', '-qm', 'hidden'], f.tree);
+  const result = JSON.parse(f.cli(['dispatch', 'hello', '--run', '--codex-review', '--resume-edits']).stdout)[0];
+  assert.match(result.reason, /HEAD moved/);
+});
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const until = async (check, what) => {
+  for (let i = 0; i < 100; i++) { if (check()) return; await new Promise(done => setTimeout(done, 50)); }
+  assert.fail('timed out waiting for ' + what);
+};
+
+test('hangup stops the child and releases the lock', async (t) => {
+  const f = fixture(t);
+  const pidFile = path.join(f.dir, 'verify.pid');
+  fs.writeFileSync(path.join(f.control, 'var/specs/product/main.md'), 'spec');
+  fs.mkdirSync(path.join(f.control, 'profiles'));
+  fs.writeFileSync(path.join(f.control, 'profiles/product.md'), `**Verify (DoD):** \`echo $$ > ${pidFile}; exec sleep 30\`\n`);
+  const args = ['review', '--feature', 'main', '--run'];
+  const child = spawn(process.execPath, [cli, ...args], { cwd: f.product, env: f.env, stdio: 'ignore' });
+  const closed = new Promise(resolve => child.once('close', resolve));
+  await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').trim(), 'verify to start');
+  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  child.kill('SIGHUP');
+  await closed;
+  await until(() => !alive(pid), 'the verify child to stop');
+  const lock = path.join(f.control, 'var/review-rounds/product', Buffer.from('main').toString('hex') + '.json.codex-lock');
+  assert.equal(fs.existsSync(lock), false);
+});
+
+test('a lock is reclaimed only when its owner and children are gone', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-lock-test-'));
+  const sleeper = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' });
+  t.after(() => {
+    try { process.kill(-sleeper.pid, 'SIGKILL'); } catch { /* already gone */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const lock = path.join(dir, 'x.lock');
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  const hold = (pid, child) => {
+    fs.rmSync(lock, { recursive: true, force: true });
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, 'pid'), String(pid));
+    if (child) fs.writeFileSync(path.join(lock, 'child-' + child), '');
+  };
+  hold(process.pid);
+  await assert.rejects(locked(lock, () => 'ran'), /already locked/);
+  hold(dead, sleeper.pid);
+  await assert.rejects(locked(lock, () => 'ran'), /still running/);
+  hold(dead, dead);
+  assert.equal(await locked(lock, () => 'ran'), 'ran');
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test('a detached descendant holding the output open cannot outlast the command or time limit', async (t) => {
+  const script = (wait) => `const c = require('node:child_process').spawn('sleep', ['20'], { detached: true, stdio: 'inherit' });
+    console.log(c.pid); c.unref(); setTimeout(() => {}, ${wait});`;
+  const started = Date.now();
+  const done = await processRun(process.execPath, ['-e', script(0)], { cwd: os.tmpdir(), deadline: Date.now() + 15000 });
+  t.after(() => { try { process.kill(Number(done.stdoutTail)); } catch { /* already gone */ } });
+  assert.equal(done.code, 0, 'a command that passed is reported as passed');
+  await assert.rejects(processRun(process.execPath, ['-e', script(20000).replace("'20'", "'12'")],
+    { cwd: os.tmpdir(), deadline: Date.now() + 1000 }), /time limit/);
+  assert.ok(Date.now() - started < 9000, 'took ' + (Date.now() - started) + 'ms');
 });

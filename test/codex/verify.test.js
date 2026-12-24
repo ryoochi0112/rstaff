@@ -52,3 +52,30 @@ test('Codex completion requires a passing receipt for the current tree', (t) => 
   assert.equal(fs.existsSync(path.join(control, 'var')), false);
   assert.deepEqual(hook('end'), {});
 });
+
+test('verify hides gate storage from the project command and uses the primary profile in a linked worktree', (t) => {
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-codex-')));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const control = path.join(scratch, 'control');
+  const cwd = path.join(scratch, 'project');
+  const linked = path.join(scratch, 'project-worktrees', 'feature');
+  fs.mkdirSync(path.join(control, 'profiles'), { recursive: true });
+  fs.mkdirSync(cwd);
+  fs.writeFileSync(path.join(control, 'rstaff.json'), '{}');
+  fs.writeFileSync(path.join(cwd, 'Makefile'), 'verify: ; @test -z "$$RSTAFF_GATE_STATE_DIR$$RSTAFF_GATE_OBJECT_DIR"\n');
+  const env = { ...process.env, RSTAFF_HOME: control, TMPDIR: scratch, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' };
+  for (const args of [['init', '-q', '-b', 'main'], ['add', '-A'],
+    ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'x'],
+    ['worktree', 'add', '-q', '-b', 'feature', linked]]) {
+    const git = spawnSync('git', args, { cwd, env, encoding: 'utf8' });
+    assert.equal(git.status, 0, git.stderr);
+  }
+  const verify = (dir) => spawnSync(process.execPath, [adapter, 'verify'], { cwd: dir, env, encoding: 'utf8' });
+  for (const dir of [cwd, linked]) assert.equal(verify(dir).status, 0, verify(dir).stderr);
+  fs.writeFileSync(path.join(control, 'profiles', 'project.md'), '**Verify (DoD):** `false`\n');
+  for (const dir of [cwd, linked]) {
+    const result = verify(dir);
+    assert.notEqual(result.status, 0, 'the project profile must win in ' + dir);
+    assert.doesNotMatch(result.stdout, /PASS/);
+  }
+});

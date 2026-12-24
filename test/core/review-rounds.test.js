@@ -137,6 +137,68 @@ test('dispatch checkpoint rejects review from main and commits the exact reviewe
   assert.equal(git(tree, 'log', '-1', '--format=%B'), 'Unmodified native commit subject\n\nrstaff-task: greeting/T1');
 });
 
+test('fingerprint works mid-conflict, sees same-size edits and respects skip-worktree', (t) => {
+  const repo = mkRepo();
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.email=t@e', '-c', 'user.name=t', ...args], { encoding: 'utf8' });
+  const file = path.join(repo, 'x');
+  const clean = R.fingerprint(repo);
+  const { atime, mtime } = fs.statSync(file);
+  fs.writeFileSync(file, 'y');
+  fs.utimesSync(file, atime, mtime);
+  assert.notEqual(R.fingerprint(repo).wtree, clean.wtree, 'a same-size edit in the same timestamp tick must be seen');
+
+  assert.equal(git('update-index', '--skip-worktree', 'x').status, 0);
+  assert.equal(R.fingerprint(repo).wtree, clean.wtree, 'skip-worktree content is not part of the change');
+  assert.equal(git('update-index', '--no-skip-worktree', 'x').status, 0);
+  git('checkout', '-q', '--', 'x');
+
+  git('checkout', '-qb', 'side');
+  fs.writeFileSync(file, 'side');
+  git('commit', '-qam', 'side');
+  git('checkout', '-q', 'main');
+  fs.writeFileSync(file, 'main');
+  git('commit', '-qam', 'main');
+  assert.notEqual(git('merge', 'side').status, 0);
+  const index = git('ls-files', '--stage').stdout;
+  const conflicted = R.fingerprint(repo);
+  assert.ok(conflicted, 'an open merge conflict must still fingerprint');
+  assert.equal(git('ls-files', '--stage').stdout, index, 'the real index keeps its conflict entries');
+  fs.writeFileSync(file, 'resolved');
+  assert.notEqual(R.fingerprint(repo).wtree, conflicted.wtree);
+});
+
+test('checkpoint runs hooks that locate themselves through $0', (t) => {
+  const home = mkHome();
+  const repo = mkRepo();
+  t.after(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+  git('config', 'user.name', 'Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  // Husky v9 layout: core.hooksPath=.husky/_ and a shim that finds ../<hook name> from $0.
+  const husky = path.join(repo, '.husky');
+  fs.mkdirSync(path.join(husky, '_'), { recursive: true });
+  fs.writeFileSync(path.join(husky, '_', '.gitignore'), '*');
+  fs.writeFileSync(path.join(husky, '_', 'h'),
+    '#!/usr/bin/env sh\nn=$(basename "$0")\ns=$(dirname "$(dirname "$0")")/$n\n[ ! -f "$s" ] && exit 0\nsh -e "$s" "$@"\nexit $?\n');
+  fs.writeFileSync(path.join(husky, '_', 'pre-commit'), '#!/usr/bin/env sh\n. "$(dirname "$0")/h"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(husky, 'pre-commit'), 'exit 1\n');
+  git('config', 'core.hooksPath', '.husky/_');
+  fs.writeFileSync(path.join(repo, 'x'), 'edited');
+  git('add', '-A');
+  const before = R.fingerprint(repo);
+  R.record(home, 'repo', 'main', { mode: 'task', verdict: 'pass', label: 'repo/f/T1', attempt: 1, p0: 0, p1: 0 },
+    { cwd: repo, expectedTree: before });
+  const messageFile = path.join(home, 'message');
+  fs.writeFileSync(messageFile, 'x\n\nrstaff-task: f/T1\n');
+  const checkpoint = () => R.checkpoint(home, 'repo', 'main', { cwd: repo, messageFile, label: 'repo/f/T1', attempt: 1 });
+  assert.throws(checkpoint, 'a failing project hook must block the checkpoint');
+  assert.equal(git('rev-parse', 'HEAD'), before.head);
+});
+
 function reusedCounterState() {
   return {
     repo: 'old/repo',

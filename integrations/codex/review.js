@@ -17,6 +17,7 @@ async function review(options) {
   if (!options.run) return { ...plan, state: 'planned' };
   const limits = { deadline: Date.now() + options.timeout * 1000, stop: path.join(ctx.home, 'var', '.STOP') };
   const lock = rounds.statePath(ctx.home, ctx.repo, ctx.branch) + '.codex-lock';
+  limits.lock = lock;
   return locked(lock, async () => {
     if (rounds.read(ctx.home, ctx.repo, ctx.branch).tripped && !options.continue) {
       throw new Error('two whole-branch BLOCK verdicts; replan or explicitly pass --continue');

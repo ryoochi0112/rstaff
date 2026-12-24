@@ -36,7 +36,11 @@ try {
 
 let status = 1;
 try {
-  const result = spawnSync(verifyCmd, { shell: true, stdio: 'inherit' });
+  // Gate storage belongs to this session, not to the project's own commands.
+  const env = { ...process.env };
+  delete env.RSTAFF_GATE_STATE_DIR;
+  delete env.RSTAFF_GATE_OBJECT_DIR;
+  const result = spawnSync(verifyCmd, { shell: true, stdio: 'inherit', env });
   status = result.status;
   if (result.signal || status === null) status = 1;
   if (result.error) warn(`cannot run verify: ${result.error.message}`);

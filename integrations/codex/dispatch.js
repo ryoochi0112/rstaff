@@ -29,7 +29,8 @@ function tasksIn(ledger) {
       || deps.some(dep => dep === id || !ids.includes(dep)) || !files.length || files.some(file => !safePath(file))) {
       throw new Error('invalid status, risk, dependencies, attempts, or file allowlist in ' + id);
     }
-    return { id, deps, files, status, attempts, body: section.text, candidate: field('codex-candidate') };
+    return { id, deps, files, status, attempts, body: section.text, candidate: field('codex-candidate'),
+      base: field('codex-base'), approved: field('codex-approved') };
   });
 }
 
@@ -125,21 +126,27 @@ function ensureWorktree(ctx, plan) {
 
 function checkpoint(plan, task, before, files) {
   if (!sameTree(before, stamp(plan.root))) throw new Error('tree changed before checkpoint');
-  git(plan.root, ['--literal-pathspecs', 'add', '--all', '--', ...files]);
-  const staged = git(plan.root, ['write-tree']).stdout.trim();
-  if (staged !== before.wtree) {
-    throw new Error('staged tree differs from verified tree (' + staged.slice(0, 7) + ' vs ' + before.wtree.slice(0, 7) + ')');
+  try {
+    git(plan.root, ['--literal-pathspecs', 'add', '--all', '--', ...files]);
+    const staged = git(plan.root, ['write-tree']).stdout.trim();
+    if (staged !== before.wtree) {
+      throw new Error('staged tree differs from verified tree (' + staged.slice(0, 7) + ' vs ' + before.wtree.slice(0, 7) + ')');
+    }
+    const token = plan.name + '/' + task.id;
+    return rounds.commitWithTreeGuard(plan.root, plan.branch, before, 'rstaff ' + token + '\n\nrstaff-task: ' + token + '\n');
+  } catch (error) {
+    // The index matched HEAD before staging. Put it back so the edits can be resumed.
+    if (git(plan.root, ['rev-parse', 'HEAD']).stdout.trim() === before.head) git(plan.root, ['reset', '--quiet']);
+    throw error;
   }
-  git(plan.root, ['commit', '--quiet', '-m', 'rstaff ' + plan.name + '/' + task.id, '-m', 'rstaff-task: ' + plan.name + '/' + task.id]);
-  const current = stamp(plan.root);
-  if (current.tree !== before.wtree) throw new Error('checkpoint differs from verified tree');
-  return current.head;
 }
 
 function saveLedger(plan, previous, next) {
   if (readDocument(plan.ledger) !== previous) throw new Error('ledger changed during dispatch; inspect before resuming');
   if (next !== previous) writeAtomic(plan.ledger, next);
 }
+
+const cleared = { 'codex-candidate': '-', 'codex-base': '-', 'codex-approved': '-' };
 
 function reconcile(plan) {
   let ledger = readDocument(plan.ledger);
@@ -152,15 +159,24 @@ function reconcile(plan) {
   }
   for (const task of tasksIn(ledger)) {
     if (task.status === 'in_progress' && committed.has(task.id)) {
-      ledger = updateTask(ledger, task.id, { status: 'done', commit: committed.get(task.id), 'codex-candidate': '-' });
+      // The trailer only names the task. Accept the commit if it is exactly the
+      // tree that passed the gates, on the commit the task started from.
+      const commit = committed.get(task.id);
+      const actual = git(plan.root, ['show', '-s', '--format=%T %P', commit]).stdout.trim();
+      if (task.approved === '-' || actual !== task.approved + ' ' + task.base) {
+        throw new Error('commit ' + commit.slice(0, 7) + ' claims ' + task.id + ' but is not the checkpoint that passed its gates');
+      }
+      ledger = updateTask(ledger, task.id, { status: 'done', commit, ...cleared });
     }
   }
   saveLedger(plan, previous, ledger);
   return ledger;
 }
 
-async function runFeature(ctx, plan, options, limits) {
-  return locked(plan.status + '.lock', async () => {
+async function runFeature(ctx, plan, options, shared) {
+  const lock = plan.status + '.lock';
+  const limits = { ...shared, lock };
+  return locked(lock, async () => {
     if (fs.existsSync(limits.stop)) return { feature: plan.name, state: 'stopped', reason: 'stop file present' };
     if (rounds.read(ctx.home, ctx.repo, plan.branch).tripped) throw new Error('whole-branch review breaker is tripped for ' + plan.branch);
     ensureWorktree(ctx, plan);
@@ -189,13 +205,20 @@ async function runFeature(ctx, plan, options, limits) {
         if (resolved.impl !== 'codex') throw new Error(task.id + ' routes to ' + resolved.impl + '; use its configured host or set impl: codex in the plan');
         if (!resolved.reused) ledger = routes.persistRoute(ledger, task.id, resolved);
         const route = routes.requireRoute(ledger, task.id);
-        if (task.candidate === '-') {
-          if (task.attempts >= 3 || stamp(plan.root).dirty) throw new Error(task.id + ' needs human inspection before retry');
+        const start = stamp(plan.root);
+        if (task.base !== '-' && start.head !== task.base) {
+          throw new Error('HEAD moved since ' + task.id + ' started; inspect the worktree and restore ' + task.base.slice(0, 7));
+        }
+        // An interrupted or rejected writer leaves edits but no saved candidate.
+        const adopt = task.candidate === '-' && task.status === 'in_progress' && start.dirty > 0 && options['resume-edits'];
+        if (task.candidate === '-' && !adopt) {
+          if (start.dirty) throw new Error(task.id + ' needs human inspection before retry; keep the edits with --resume-edits or remove them');
+          if (task.attempts >= 3) throw new Error(task.id + ' needs human inspection before retry');
           const attempt = task.attempts + 1;
-          ledger = updateTask(ledger, task.id, { status: 'in_progress', attempts: attempt });
+          const writerHead = start.head;
+          ledger = updateTask(ledger, task.id, { status: 'in_progress', attempts: attempt, 'codex-base': writerHead });
           saveLedger(plan, saved, ledger);
           saved = ledger;
-          const writerHead = stamp(plan.root).head;
           await runCodex({ cwd: plan.root, mode: 'execute', model: route.writerModel,
             reasoningEffort: route.writerEffort, ...limits, prompt: [
               'Implement only this task in the supplied Git worktree. Edit only its declared files.',
@@ -208,10 +231,11 @@ async function runFeature(ctx, plan, options, limits) {
           ledger = updateTask(ledger, task.id, { status: 'in_progress', 'codex-candidate': stamp(plan.root).wtree });
           saveLedger(plan, saved, ledger);
         } else {
-          const edited = stamp(plan.root).wtree;
+          const edited = start.wtree;
+          if (adopt) allowedChanges(plan.root, task);
           if (edited !== task.candidate) {
             if (!options['resume-edits']) throw new Error('saved candidate changed; inspect the worktree, then pass --resume-edits to re-review');
-            ledger = updateTask(ledger, task.id, { status: 'in_progress', 'codex-candidate': edited });
+            ledger = updateTask(ledger, task.id, { status: 'in_progress', review: '-', 'codex-candidate': edited, 'codex-approved': '-' });
           }
           saveLedger(plan, saved, ledger);
         }
@@ -239,11 +263,12 @@ async function runFeature(ctx, plan, options, limits) {
           review = 'spec:PASS quality:PASS (fresh Codex, explicit host override)';
         }
         if (fs.existsSync(limits.stop) || Date.now() >= limits.deadline) throw new Error('stopped before checkpoint');
-        const reviewed = updateTask(ledger, task.id, { status: 'in_progress', review });
+        const reviewed = updateTask(ledger, task.id,
+          { status: 'in_progress', review, 'codex-base': before.head, 'codex-approved': before.wtree });
         saveLedger(plan, saved, reviewed);
         const commit = checkpoint(plan, task, before, files);
         saveLedger(plan, reviewed, updateTask(reviewed, task.id,
-          { status: 'done', commit, 'codex-candidate': '-', review }));
+          { status: 'done', commit, review, ...cleared }));
         writeStatus(plan, 'building', null, task.id);
       }
     } catch (error) {

@@ -213,7 +213,14 @@ authorize a separate Codex session for that task instead, pass
 and records the explicit review override in the ledger. A passing verify and
 any required review gate each local task checkpoint. A blocked task keeps its
 worktree. Inspect any manual edits and pass `--resume-edits` to re-verify and
-review the edited candidate. Dispatch ends at a whole-branch review handoff.
+review the edited candidate. This also works when the writer was interrupted or
+touched files outside its allowlist, once those are gone. Do not commit in the
+worktree yourself: dispatch refuses a task whose HEAD moved. Dispatch ends at a
+whole-branch review handoff.
+
+An interrupted run releases its lock. After a crash, the next run takes over the
+lock once the old process and the commands it started are gone. If one is still
+running, the error names its process group so you can stop it first.
 
 Both commands honor the control repo's `var/.STOP` and accept `--timeout`
 (seconds, default 600). Run from a terminal or grant the normal workspace

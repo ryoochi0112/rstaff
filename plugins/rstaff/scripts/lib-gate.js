@@ -25,11 +25,30 @@ function readOptional(file) {
   catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
 }
 
-function resolveVerify(top, ctrl, profileSlug = slug(top)) {
-  const profile = readOptional(path.join(ctrl, 'profiles', `${profileSlug}.md`));
-  const line = profile.split('\n').find((text) => /^\s*\*\*Verify \(DoD\):\*\*/.test(text));
-  const match = line && line.match(/`([^`]+)`/);
-  if (match) return expandVerify(match[1]);
+// Profiles are named after the project's primary checkout. A linked worktree has
+// a `.git` file, so only then is Git asked where that checkout is.
+function profileSlugs(top) {
+  const own = slug(top);
+  try {
+    if (!fs.statSync(path.join(top, '.git')).isFile()) return [own];
+  } catch (_) { return [own]; }
+  const env = { ...process.env };
+  delete env.GIT_DIR;
+  delete env.GIT_WORK_TREE;
+  delete env.GIT_INDEX_FILE;
+  const list = spawnSync('git', ['-C', top, 'worktree', 'list', '--porcelain'], { env, encoding: 'utf8' });
+  const primary = list.status === 0 && /^worktree (.+)$/m.exec(list.stdout);
+  if (!primary) throw new Error(list.error?.message || list.stderr?.trim() || 'cannot resolve the primary worktree');
+  return [...new Set([slug(primary[1]), own])];
+}
+
+function resolveVerify(top, ctrl) {
+  for (const name of profileSlugs(top)) {
+    const profile = readOptional(path.join(ctrl, 'profiles', `${name}.md`));
+    const line = profile.split('\n').find((text) => /^\s*\*\*Verify \(DoD\):\*\*/.test(text));
+    const match = line && line.match(/`([^`]+)`/);
+    if (match) return expandVerify(match[1]);
+  }
   if (/^verify:/m.test(readOptional(path.join(top, 'Makefile')))) return 'make verify';
   try {
     if (!fs.existsSync(path.join(ctrl, 'rstaff.json'))) return null;

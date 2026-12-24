@@ -137,12 +137,12 @@ function fingerprint(cwd) {
     const tempIndex = path.join(tempDir, 'index');
     const indexEnv = { ...gateGitEnv(top, env), GIT_INDEX_FILE: tempIndex };
     if (fs.existsSync(index)) {
+      // Git re-reads a file whose timestamp is not older than the index. A copy
+      // is newer than the original, which would hide a same-size edit, so date
+      // the copy no later than the original, rounded down to a whole second.
+      const written = Math.floor(fs.statSync(index).mtimeMs / 1000);
       fs.copyFileSync(index, tempIndex);
-      const staged = checked(git(top, ['write-tree'], indexEnv));
-      // Rebuild without the real index's stat cache. Copying it alone can hide
-      // a same-size edit within Git's timestamp resolution in linked worktrees.
-      fs.unlinkSync(tempIndex);
-      checked(git(top, ['read-tree', staged], indexEnv));
+      fs.utimesSync(tempIndex, written, written);
     }
     checked(git(top, ['add', '-A'], indexEnv));
     const wtree = checked(git(top, ['write-tree'], indexEnv));
@@ -228,7 +228,11 @@ function commitWithTreeGuard(cwd, branch, reviewed, message) {
     const hookName = 'reference-transaction';
     if (fs.existsSync(original)) {
       for (const name of fs.readdirSync(original)) {
-        if (name !== hookName) fs.symlinkSync(path.join(original, name), path.join(temp, name));
+        const hook = path.join(original, name);
+        const stat = fs.statSync(hook, { throwIfNoEntry: false });
+        if (name === hookName || !stat?.isFile() || !(stat.mode & 0o111)) continue;
+        // Run each hook by its own path: Husky and others find their scripts from $0.
+        fs.writeFileSync(path.join(temp, name), `#!/bin/sh\nexec ${shellquote(hook)} "$@"\n`, { mode: 0o700 });
       }
     }
     const guard = path.join(temp, 'tree-guard.cjs');
@@ -525,6 +529,7 @@ module.exports = {
   read,
   record,
   checkpoint,
+  commitWithTreeGuard,
   reset,
   memo,
   memoObligation,
