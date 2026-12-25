@@ -13,7 +13,7 @@ A daily read of what needs you: managed-repo PRs/CI, and the
 top-3 attention items. Pure read; safe to schedule.
 ```cron
 # Weekdays 09:00 — cache a fresh cockpit render to var/cockpit-latest.md.
-0 9 * * 1-5  cd /path/to/rstaff && RSTAFF_HOME=/path/to/rstaff \
+0 9 * * 1-5  cd /path/to/rstaff && RSTAFF_HOME=/path/to/control-repo \
   node plugins/rstaff-backlog/scripts/cockpit.js --write >> /tmp/rstaff-cockpit.log 2>&1
 ```
 

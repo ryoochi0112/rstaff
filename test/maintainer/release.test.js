@@ -284,7 +284,7 @@ if (cmd === 'plugin update' || cmd === 'plugin install') {
 }
 `;
 
-function releaseFixture(t) {
+function releaseFixture(t, { marker = true } = {}) {
   const root = tmpDir(t, 'rstaff-release-cli-');
   const repo = path.join(root, 'repo');
   const origin = path.join(root, 'origin.git');
@@ -300,7 +300,7 @@ function releaseFixture(t) {
     write(repo, '.claude-plugin/marketplace.json', `${JSON.stringify({
       name: 'rstaff', plugins: NAMES.map(name => ({ name, source: `./plugins/${name}`, version: v })),
     }, null, 2)}\n`);
-    write(repo, 'rstaff.json', `{\n  "version": "${v}"\n}\n`);
+    if (marker) write(repo, 'rstaff.json', `{\n  "version": "${v}"\n}\n`);
     write(repo, I.VERSION_LOCATIONS.heading.file, `# Architecture\n\n## Status (v${v})\n`);
   };
   versions('1.2.2');
@@ -701,6 +701,39 @@ test('make release CLI: a PR merged while the release PR was open is listed next
   assert.match(draft, /^- feat\(rstaff\): add d \(#12\)$/m);
   assert.match(draft, /^- feat\(rstaff\): add c \(#10\)$/m);
   assert.doesNotMatch(draft, /\(#7\)/);
+});
+
+test('make release CLI: a source checkout without rstaff.json lists only the PRs since the last releases', t => {
+  const f = releaseFixture(t, { marker: false });
+  const first = f.cli();
+  assert.equal(first.status, 0, out(first));
+  f.mergeRelease(11, '1.2.4');
+  f.mergePr(12, 'feat(rstaff): add d');
+  f.installed({ rstaff: '1.2.4' });
+  const r = f.cli();
+  assert.equal(r.status, 0, out(r));
+  const changelog = f.show('chore/release-1.2.5', 'CHANGELOG.md');
+  const draft = changelog.slice(0, changelog.indexOf('## [1.2.4]'));
+  assert.deepEqual(draft.match(/\(#\d+\)/g), ['(#12)']);
+  // #5 carried the 1.2.3 bump: a release commit, never a CHANGELOG line.
+  assert.doesNotMatch(changelog, /\(#5\)/);
+});
+
+test('make release CLI: a plugin.json edit that keeps the version does not move the release anchor', t => {
+  const f = releaseFixture(t, { marker: false });
+  assert.equal(f.cli().status, 0);
+  f.mergePr(10, 'feat(rstaff): add c');
+  f.mergeRelease(11, '1.2.4');
+  f.mergePr(12, 'chore: describe the core', {
+    'plugins/rstaff/.claude-plugin/plugin.json': '{\n  "description": "core",\n  "name": "rstaff",\n  "version": "1.2.4"\n}\n',
+  });
+  f.mergePr(13, 'feat(rstaff): add e');
+  f.installed({ rstaff: '1.2.4' });
+  const r = f.cli();
+  assert.equal(r.status, 0, out(r));
+  const changelog = f.show('chore/release-1.2.5', 'CHANGELOG.md');
+  const draft = changelog.slice(0, changelog.indexOf('## [1.2.4]'));
+  for (const n of [10, 12, 13]) assert.match(draft, new RegExp(`\\(#${n}\\)$`, 'm'));
 });
 
 test('make release CLI: an rstaff.json edit that keeps the version does not move the release anchor', t => {

@@ -69,7 +69,34 @@ for plugin in rstaff rstaff-usage rstaff-engineer rstaff-backlog rstaff-delegati
   done
 done
 
+# The control repo: where the profiles, backlog and var/ live. It can be another folder
+# than this source checkout, so a home that is already set and valid is kept. Order:
+# settings.json (what Claude Code sessions read), the environment, then this checkout
+# if it is a control repo itself. Empty when there is none.
+is_home() { case "$1" in /*) [ -f "$1/rstaff.json" ] ;; *) return 1 ;; esac; }
+# A settings.json that does not parse may name the real home, so --install and
+# --set-home stop here instead of picking another one.
+if ! SETTINGS_HOME="$(node -e '
+  const fs = require("fs");
+  const file = require("path").join(require("os").homedir(), ".claude", "settings.json");
+  if (!fs.existsSync(file)) process.exit(0);
+  const settings = JSON.parse(fs.readFileSync(file, "utf8"));
+  process.stdout.write(String((settings && settings.env && settings.env.RSTAFF_HOME) || ""));
+' 2>/dev/null)"; then
+  SETTINGS_HOME=""
+  if [ "$INSTALL" = 1 ] || [ "${1:-}" = "--set-home" ]; then
+    fail "~/.claude/settings.json exists but is not valid JSON, so the current RSTAFF_HOME is unknown. Fix the JSON, then re-run."
+    exit 1
+  fi
+fi
+CONTROL_HOME=""
+for candidate in "$SETTINGS_HOME" "${RSTAFF_HOME:-}" "$ROOT"; do
+  if is_home "$candidate"; then CONTROL_HOME="$candidate"; break; fi
+done
+NO_HOME="no control repo found (no folder with an rstaff.json), so RSTAFF_HOME is not set. Create one with /rstaff:setup, then export RSTAFF_HOME"
+
 set_home_profile() {
+  if [ -z "$CONTROL_HOME" ]; then warn "$NO_HOME"; return 0; fi
   # Detect the USER's login shell ($SHELL) — not the script's interpreter
   # (BASH_VERSION is always set here because this script runs under bash).
   case "${SHELL:-}" in
@@ -77,9 +104,15 @@ set_home_profile() {
     */bash) PROFILE="$HOME/.bashrc" ;;
     *)      PROFILE="$HOME/.profile" ;;
   esac
-  LINE="export RSTAFF_HOME=\"$ROOT\""
+  LINE="export RSTAFF_HOME=\"$CONTROL_HOME\""
   if grep -qF "RSTAFF_HOME" "$PROFILE" 2>/dev/null; then
     echo "  = RSTAFF_HOME already present in $PROFILE — leaving as-is."
+    # The profile may spell a home under $HOME as ~/x, $HOME/x or ${HOME}/x.
+    local short="$CONTROL_HOME"
+    case "$CONTROL_HOME" in "$HOME"/*) short="${CONTROL_HOME#"$HOME"}" ;; esac
+    grep -F "RSTAFF_HOME" "$PROFILE" \
+      | grep -qF -e "$CONTROL_HOME" -e "~$short" -e "\$HOME$short" -e "\${HOME}$short" \
+      || warn "RSTAFF_HOME in $PROFILE does not name $CONTROL_HOME, the control repo in use. Edit that line."
   else
     printf '\n# rstaff control repo (memory hooks read profiles/, LEARNINGS.md, var/ from here)\n%s\n' "$LINE" >> "$PROFILE"
     ok "Added RSTAFF_HOME to $PROFILE (restart shell or 'source $PROFILE')"
@@ -229,7 +262,7 @@ if [ "$INSTALL" = 1 ]; then
   #    sessions) AND the shell profile (reaches make targets outside Claude).
   #    Refuse to overwrite an existing-but-malformed settings.json (that would
   #    silently wipe the user's real config).
-  node -e '
+  [ -z "$CONTROL_HOME" ] || node -e '
     const fs = require("fs"), os = require("os"), path = require("path");
     const p = path.join(os.homedir(), ".claude", "settings.json");
     const root = process.argv[1];
@@ -248,12 +281,14 @@ if [ "$INSTALL" = 1 ]; then
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, JSON.stringify(d, null, 2) + "\n");
     console.log("  ✓ set env.RSTAFF_HOME in ~/.claude/settings.json");
-  ' "$ROOT" || { fail "settings.json update aborted (see message above)"; exit 1; }
+  ' "$CONTROL_HOME" || { fail "settings.json update aborted (see message above)"; exit 1; }
   set_home_profile
 
   # 4) Runtime working dirs (gitignored volatile state) + profiles/.
-  mkdir -p "$ROOT/var/sessions" "$ROOT/var/experiments" "$ROOT/profiles"
-  ok "working dirs present (var/sessions, var/experiments, profiles)"
+  if [ -n "$CONTROL_HOME" ]; then
+    mkdir -p "$CONTROL_HOME/var/sessions" "$CONTROL_HOME/var/experiments" "$CONTROL_HOME/profiles"
+    ok "working dirs present in $CONTROL_HOME (var/sessions, var/experiments, profiles)"
+  fi
 
   # 5) A managed policy can block every plugin hook. Only the human edits the hooks in
   #    settings.json, so print what to add.
@@ -276,7 +311,11 @@ if [ "$ERR" = 0 ]; then
   echo "    ./install/install-apply.sh --install --core-only  # core plugin only"
   echo "or manually:"
   manual_install_lines
-  echo "Then ensure RSTAFF_HOME=$ROOT is set (re-run with --set-home to do it for you)."
+  if [ -n "$CONTROL_HOME" ]; then
+    echo "Then ensure RSTAFF_HOME=$CONTROL_HOME is set (re-run with --set-home to do it for you)."
+  else
+    echo "Then create a control repo with /rstaff:setup and export RSTAFF_HOME."
+  fi
 else
   echo "Some checks FAILED — fix the above before installing." >&2
   exit 1

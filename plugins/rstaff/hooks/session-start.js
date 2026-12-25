@@ -81,11 +81,12 @@ const parts = [recipes];
 // every repo, and most sessions are not here. Bounded git timeout so a locked
 // index can't spend the hook's whole 10s budget and take memory down with it.
 try {
-  const installCheck = path.join(home, 'maintainer', 'lib-install.js');
+  const source = require('../scripts/source-root.js').sourceRoot(home);
+  const installCheck = path.join(source, 'maintainer', 'lib-install.js');
   if (fs.existsSync(installCheck)) {
-    const v = require(installCheck).checkInstall(home, undefined, { timeoutMs: 1500 });
+    const v = require(installCheck).checkInstall(source, undefined, { timeoutMs: 1500 });
     if (v.status === 'FAIL' || v.status === 'WARN') {
-      parts.push(`## ${v.status === 'FAIL' ? '⛔' : '⚠'} rstaff install drift — the hooks running are NOT the ones in this repo\n`
+      parts.push(`## ${v.status === 'FAIL' ? '⛔' : '⚠'} rstaff install drift — the hooks running are NOT the ones in ${source}\n`
         + `- ${v.note}\n`
         + `- Until that is done, edits to plugins/ (hooks, commands, guards) do not take effect. Say so if the human relies on one.\n`);
     }

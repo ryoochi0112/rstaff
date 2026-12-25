@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ## [0.20.14] - 2026-12-23
 
 ### Changed
+- feat!: remove the Codex host integration (#1); it needed the retired completion gate
+- fix(maintainer): skip built-in name extraction on compiled Claude builds (#2)
 - fix(rstaff-backlog): never cut steward text inside an emoji (#493)
 - fix(rstaff-backlog): name unchecked open PRs only beside a build line (#492)
 - fix(rstaff-backlog): show the undo id in the steward's short head line (#491)

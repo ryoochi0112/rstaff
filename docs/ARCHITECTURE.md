@@ -5,7 +5,7 @@ rstaff is a **virtual engineering team**, shipped as one repo with two parts:
 1. **Plugins** (`plugins/`) — the portable team you install into product repos:
    role commands, on-demand subagents, methodology skills, and the always-on
    memory + security hooks. This is company-agnostic and shareable.
-2. **Control repo** — this directory, marked by `rstaff.json`. Holds the operator
+2. **Control repo** — the folder `RSTAFF_HOME` names, marked by `rstaff.json`. Holds the operator
    state the hooks and commands read via `$RSTAFF_HOME`: product profiles and gitignored
    working state. None of it is company-specific.
 
@@ -19,7 +19,6 @@ rstaff is a **virtual engineering team**, shipped as one repo with two parts:
 
 ```
 rstaff/
-  rstaff.json                          # control-repo marker ($RSTAFF_HOME resolves here)
   .claude-plugin/marketplace.json      # marketplace manifest → plugin sources ./plugins/<layer>
   CLAUDE.md  AGENTS.md                  # owned host + external-agent routing
   plugins/<layer>/                     # one dir per layer: rstaff (core), rstaff-pm, rstaff-ds, rstaff-engineer, rstaff-ai, rstaff-delegation, rstaff-backlog, rstaff-usage
@@ -149,9 +148,16 @@ and the `pre-push` shim must never reach into the cache.
 
 **Control-repo resolution** (`lib.js → resolveHome`): `$RSTAFF_HOME` → walk up
 from cwd for an `rstaff.json` → `~/.rstaff`. So when the plugin runs inside a
-product repo, set `RSTAFF_HOME` to this control repo and the team reads its
+product repo, set `RSTAFF_HOME` to your control repo and the team reads its
 profiles from here. If no control repo is found, hooks warn loudly
 (silent memory loss was v1's failure mode) unless `RSTAFF_QUIET=1`.
+
+**Source and control repo can be two folders.** This repo carries no `rstaff.json`,
+so a clone of it holds only code, and your profiles, backlog and `var/` live in the
+folder `RSTAFF_HOME` names. `install/install-apply.sh --install` keeps an
+`RSTAFF_HOME` that already points at a control repo. The stale-install check at session
+start and in `/rstaff:health` finds the source through the registered `rstaff`
+marketplace when that is a local folder (`scripts/source-root.js`).
 
 ## Backlog: the layer above a feature
 `var/store/backlog/<repo>.md` is the ticket store, a gitignored local file. Tickets sit **above** a feature:
