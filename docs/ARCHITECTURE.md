@@ -312,7 +312,7 @@ essence inline in their agent prompts instead.
 is a required peer of `rstaff-engineer`. It drives engineering tasks; see
 "Engineering: the pstack peer plugin" above.
 
-## Status (v0.20.14)
+## Status (v0.20.15)
 - **Foundation:** ✅ manifests, owned CLAUDE.md/AGENTS.md, memory + security hooks,
   rules, `rstaff.json` control-repo marker, install manifest, docs.
 - **Peer-plugin seam:** ✅ generic disciplines delegated to superpowers

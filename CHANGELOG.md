@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.15] - 2026-12-25
+
+### Changed
+- feat(rstaff): let the source checkout and the control repo be two folders (#4)
+
 ## [0.20.14] - 2026-12-23
 
 ### Changed
