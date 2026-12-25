@@ -1,6 +1,6 @@
 {
   "name": "rstaff-backlog",
-  "version": "0.20.14",
+  "version": "0.20.15",
   "description": "A live engineering dashboard (/cockpit), backlog upkeep (/ticket), and a backlog steward that orders each repo's backlog by a roadmap, for rstaff.",
   "author": {
     "name": "ryo.ochi"
