@@ -5,6 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { enabledSetting } = require('./locate.js');
 
 const FILE = path.join(__dirname, '..', 'recipes.md');
 const HEADING = '## Recipes';
@@ -50,28 +51,49 @@ function rows(recipes) {
 // Skill names in the table's Skill column.
 const skills = (recipes) => rows(recipes).flatMap((row) => row.skills);
 
-// The installed pstack folder from Claude Code's plugin registry, or null.
-function pstackDir(configDir) {
+// The folder of a plugin this session loads, or null. When Claude Code's plugin registry
+// lists the plugin, it loads only if settings enable it: an install for another project
+// is listed too, with no setting here. A cloud session has no registry and keeps the
+// account's plugins side by side, so there a folder beside this plugin counts. When
+// the registry lists rstaff itself, such a folder is only source, not an install.
+function pluginDir(name, {
+  configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
+  projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd(),
+  selfRoot = path.resolve(__dirname, '..'),
+} = {}) {
+  let plugins = {};
   try {
-    const { plugins } = JSON.parse(fs.readFileSync(path.join(configDir, 'plugins', 'installed_plugins.json'), 'utf8'));
-    for (const [key, entries] of Object.entries(plugins || {})) {
-      if (!key.startsWith('pstack@') || !Array.isArray(entries)) continue;
-      const hit = entries.find((e) => e && typeof e.installPath === 'string' && fs.existsSync(e.installPath));
-      if (hit) return hit.installPath;
-    }
+    plugins = JSON.parse(fs.readFileSync(path.join(configDir, 'plugins', 'installed_plugins.json'), 'utf8')).plugins || {};
   } catch (_) {}
-  return null;
+  const installs = (plugin) => Object.entries(plugins)
+    .filter(([id, entries]) => id.startsWith(`${plugin}@`) && Array.isArray(entries))
+    .flatMap(([id, entries]) => entries
+      .filter((e) => e && typeof e.installPath === 'string' && fs.existsSync(e.installPath))
+      .map((e) => ({ id, dir: e.installPath })));
+  const found = installs(name);
+  if (found.length) return (found.find(({ id }) => enabledSetting(configDir, projectDir, id)) || { dir: null }).dir;
+  const beside = path.join(selfRoot, '..', name);
+  return !installs('rstaff').length && fs.existsSync(path.join(beside, '.claude-plugin', 'plugin.json')) ? beside : null;
+}
+
+// The map without the rows whose plugin this session cannot load, and without the
+// pstack note when pstack is one of them. '' when no row is left.
+function installed(recipes, opts) {
+  const missing = new Set(skills(recipes).map((s) => s.split(':')[0]).filter((plugin) => !pluginDir(plugin, opts)));
+  const lines = recipes.split('\n').filter((line) => !skills(line).some((s) => missing.has(s.split(':')[0]))
+    && !(missing.has('pstack') && line.includes('`pstack:`')));
+  return lines.some((line) => skills(line).length) ? lines.join('\n').trim() : '';
 }
 
 // The map as SessionStart prints it: the pstack wildcard replaced by the installed
 // folder, so the model can Read the SKILL.md without resolving a glob first.
 // Unchanged when pstack is not found. README keeps the wildcard (it is per machine).
-function render(recipes, { configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude') } = {}) {
-  const dir = pstackDir(configDir);
+function render(recipes, opts) {
+  const dir = pluginDir('pstack', opts);
   return dir ? recipes.split('~/.claude/plugins/cache/*/pstack/*/').join(`${dir}/`) : recipes;
 }
 
-module.exports = { read, section, syncReadme, rows, skills, render };
+module.exports = { read, section, syncReadme, rows, skills, pluginDir, installed, render };
 
 if (require.main === module) {
   const [cmd, readmePath = path.join(__dirname, '..', '..', '..', 'README.md')] = process.argv.slice(2);
