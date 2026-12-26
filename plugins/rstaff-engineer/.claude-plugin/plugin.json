@@ -1,6 +1,6 @@
 {
   "name": "rstaff-engineer",
-  "version": "0.20.15",
+  "version": "0.20.16",
   "description": "Engineering release, QA, security-audit, and research commands with implementation conventions; pstack and superpowers drive the engineering.",
   "author": {
     "name": "ryo.ochi"
