@@ -32,6 +32,16 @@ changed. Run it before you say the work is done.
 5. **Persist findings.** Put results and caveats in the notebook's closing markdown
    cell (or the repo's notes), not only in chat.
 
+## No data leakage
+Ask of every model input: was this exact value known when the prediction is made?
+- Use the time a value was published, not the date it describes.
+- Fit scaling, encoding, imputation and feature selection on training rows only.
+- Split by time when the model predicts the future. Keep rows of one entity in one fold.
+- Watch for final results, averages that include the target row or later rows, and current
+  values joined to past rows.
+- A plan or a forecast about the future is safe if it was fixed before the prediction.
+- Distrust a score that looks too good, and look for leakage first.
+
 ## Output hygiene
 - Print `.head()`, `.shape`, `.describe()`, or aggregates. Never print a full table
   or a long list; the output bloats the file and the context.
