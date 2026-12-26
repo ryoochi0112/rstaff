@@ -17,11 +17,27 @@ const recipes = R.read();
 const rowOf = (task) => R.rows(recipes).find((r) => r.task === task);
 
 const tmp = (tag) => fs.mkdtempSync(path.join(os.tmpdir(), `rstaff-route-${tag}-`));
-const NO_PSTACK = tmp('nopstack');
+// A config folder whose registry lists `plugins`, each installed in its own folder,
+// with one SKILL.md per recipe row's skill.
+function fakeConfig(plugins) {
+  const config = tmp('config');
+  const dir = (plugin) => path.join(config, 'plugins', 'cache', 'mkt', plugin, '9.9.9');
+  for (const [plugin, skill] of R.skills(recipes).map((s) => s.split(':'))) {
+    if (!plugins.includes(plugin)) continue;
+    fs.mkdirSync(path.join(dir(plugin), 'skills', skill), { recursive: true });
+    fs.writeFileSync(path.join(dir(plugin), 'skills', skill, 'SKILL.md'), '# skill\n');
+  }
+  for (const plugin of plugins) fs.mkdirSync(dir(plugin), { recursive: true });
+  fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'),
+    JSON.stringify({ plugins: Object.fromEntries(plugins.map((p) => [`${p}@mkt`, [{ installPath: dir(p) }]])) }));
+  return { config, install: dir('pstack') };
+}
+const EVERY_PLUGIN = [...new Set(['rstaff', ...R.skills(recipes).map((s) => s.split(':')[0])])];
+const ALL = fakeConfig(EVERY_PLUGIN).config;
 
 function runRaw(input, env = {}, hook = HOOK) {
   return spawnSync(process.execPath, [hook], {
-    input, encoding: 'utf8', env: { PATH: process.env.PATH, CLAUDE_CONFIG_DIR: NO_PSTACK, ...env },
+    input, encoding: 'utf8', env: { PATH: process.env.PATH, CLAUDE_CONFIG_DIR: ALL, ...env },
   });
 }
 // The router block for `prompt`, '' when the hook printed nothing.
@@ -35,19 +51,6 @@ function block(prompt, env, hook) {
   return out.additionalContext;
 }
 const named = (text) => [...text.matchAll(/`([a-z0-9-]+:[a-z0-9-]+)`/g)].map((m) => m[1]);
-
-// A pstack install the registry points at, with one SKILL.md per pstack row.
-function fakePstack() {
-  const config = tmp('config');
-  const install = path.join(config, 'plugins', 'cache', 'mkt', 'pstack', '9.9.9');
-  for (const skill of R.skills(recipes).filter((s) => s.startsWith('pstack:'))) {
-    fs.mkdirSync(path.join(install, 'skills', skill.slice(7)), { recursive: true });
-    fs.writeFileSync(path.join(install, 'skills', skill.slice(7), 'SKILL.md'), '# skill\n');
-  }
-  fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'),
-    JSON.stringify({ plugins: { 'pstack@mkt': [{ installPath: install }] } }));
-  return { config, install };
-}
 
 // A copy of the plugin's hooks, scripts and recipes.md that a test may break.
 function pluginCopy() {
@@ -153,7 +156,7 @@ test('dev prompts: each yields exactly one skill, the one in its row', () => {
 });
 
 test('golden samples print the full block', () => {
-  const { config, install } = fakePstack();
+  const { config, install } = fakeConfig(EVERY_PLUGIN);
   try {
     assert.equal(block("Something's off: refunds for partial returns come out a cent short. Track it down."),
       'rstaff route: this prompt matches the recipe row "Bug or failing test".\n'
@@ -330,8 +333,9 @@ test('a build request no row covers routes nothing, nor does a plain question', 
   assert.equal(block('what time is it in Tokyo right now?'), '');
 });
 
-test('pstack rows name the installed SKILL.md, or keep the wildcard without pstack', () => {
-  const { config, install } = fakePstack();
+test('pstack rows name the installed SKILL.md, and route nothing without pstack', () => {
+  const { config, install } = fakeConfig(EVERY_PLUGIN);
+  const { config: noPstack } = fakeConfig(EVERY_PLUGIN.filter((p) => p !== 'pstack'));
   try {
     for (const row of R.rows(recipes).filter((r) => r.skills[0] && r.skills[0].startsWith('pstack:') && r.skills[0] !== 'pstack:poteto-mode' && !MAP_ONLY.has(r.task))) {
       const [, prompt] = DEV.find(([task]) => task === row.task);
@@ -341,9 +345,58 @@ test('pstack rows name the installed SKILL.md, or keep the wildcard without psta
       assert.ok(withPstack.includes(`Read tool on ${file} (`), withPstack);
       assert.ok(fs.existsSync(file));
       assert.match(withPstack, /Skill tool refuses pstack: skills/);
-      const without = block(prompt);
-      assert.ok(without.includes(`Read tool on ~/.claude/plugins/cache/*/pstack/*/skills/${name}/SKILL.md`), without);
+      assert.equal(block(prompt, { CLAUDE_CONFIG_DIR: noPstack }), '', prompt);
     }
+  } finally {
+    for (const dir of [config, noPstack]) fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The nudge orders a first tool call, so a skill this session cannot load must not be named.
+test('a row whose plugin is not installed routes nothing', () => {
+  // The other rstaff plugins sit beside the hook in this checkout. The registry lists
+  // rstaff without them, so the folders alone do not count as installed.
+  const { config } = fakeConfig(['rstaff', 'superpowers']);
+  try {
+    for (const [task, prompt] of DEV) {
+      const [skill] = rowOf(task).skills;
+      const expected = skill.startsWith('superpowers:') ? [skill] : [];
+      assert.deepEqual(named(block(prompt, { CLAUDE_CONFIG_DIR: config })), expected, prompt);
+    }
+  } finally {
+    fs.rmSync(config, { recursive: true, force: true });
+  }
+});
+
+test('a row whose plugin is switched off in settings routes nothing', () => {
+  const { config } = fakeConfig(EVERY_PLUGIN);
+  const [, prompt] = DEV.find(([task]) => task === 'Bug or failing test');
+  try {
+    fs.writeFileSync(path.join(config, 'settings.json'), '{"enabledPlugins":{"superpowers@mkt":false}}');
+    assert.equal(block(prompt, { CLAUDE_CONFIG_DIR: config }), '');
+  } finally {
+    fs.rmSync(config, { recursive: true, force: true });
+  }
+});
+
+// A cloud session has no registry: the account's plugins sit side by side in
+// ~/.claude/plugins/synced/<account>/ (seen in a cloud session on 2026-12-26).
+test('without a registry, the plugin folders beside rstaff decide', () => {
+  const config = tmp('cloud');
+  const synced = path.join(config, 'plugins', 'synced', 'account');
+  const hook = path.join(synced, 'rstaff', 'hooks', 'route.js');
+  const prompt = (label) => DEV.find(([task]) => task === label)[1];
+  const env = { CLAUDE_CONFIG_DIR: config };
+  try {
+    fs.cpSync(PLUGIN, path.join(synced, 'rstaff'), { recursive: true });
+    for (const plugin of ['superpowers', 'pstack']) {
+      fs.mkdirSync(path.join(synced, plugin, '.claude-plugin'), { recursive: true });
+      fs.writeFileSync(path.join(synced, plugin, '.claude-plugin', 'plugin.json'), '{}');
+    }
+    assert.deepEqual(named(block(prompt('Bug or failing test'), env, hook)), ['superpowers:systematic-debugging']);
+    assert.ok(block(prompt('Understand code'), env, hook)
+      .includes(`Read tool on ${fs.realpathSync(synced)}/pstack/skills/how/SKILL.md (`));
+    assert.equal(block(prompt('Acceptance criteria unknown'), env, hook), '');
   } finally {
     fs.rmSync(config, { recursive: true, force: true });
   }
@@ -364,11 +417,13 @@ test('every corpus label is a row of recipes.md or NONE, and no example names a 
 
 test('skill names come from recipes.md at run time', () => {
   const copy = pluginCopy();
+  const { config } = fakeConfig(['rstaff', 'acme']);
   try {
     fs.writeFileSync(copy.recipes, fs.readFileSync(copy.recipes, 'utf8')
       .replace('`superpowers:systematic-debugging`', '`acme:bug-hunt`'));
-    assert.deepEqual(named(block('The /orders endpoint throws a 500 when the cart is empty. Fix it.', {}, copy.hook)), ['acme:bug-hunt']);
+    assert.deepEqual(named(block('The /orders endpoint throws a 500 when the cart is empty. Fix it.', { CLAUDE_CONFIG_DIR: config }, copy.hook)), ['acme:bug-hunt']);
   } finally {
+    fs.rmSync(config, { recursive: true, force: true });
     fs.rmSync(copy.dir, { recursive: true, force: true });
   }
 });

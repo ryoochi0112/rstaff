@@ -18,6 +18,16 @@ const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 const PREVIEW = 2000;
 
 const tmp = (tag) => fs.mkdtempSync(path.join(os.tmpdir(), `rstaff-recipes-${tag}-`));
+// A config folder whose registry lists `plugins`, each with an existing install folder.
+function installs(plugins) {
+  const dir = tmp('installs');
+  const entry = (p) => [`${p}@mkt`, [{ installPath: path.join(dir, p) }]];
+  for (const p of plugins) fs.mkdirSync(path.join(dir, p));
+  fs.mkdirSync(path.join(dir, 'plugins'));
+  fs.writeFileSync(path.join(dir, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: Object.fromEntries(plugins.map(entry)) }));
+  return dir;
+}
+const EVERY_PLUGIN = [...new Set(['rstaff', ...R.skills(recipes).map((s) => s.split(':')[0])])];
 function sessionStart(cwd, env) {
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({ cwd }), encoding: 'utf8', cwd, env: { PATH: process.env.PATH, ...env },
@@ -33,22 +43,24 @@ test('the table has rows to check', () => {
 test('AC1: session-start prints every row, the whole map inside the preview, in a product repo', () => {
   const ctrl = tmp('ctrl');
   const proj = tmp('proj');
+  const cfg = installs(EVERY_PLUGIN);
   try {
     fs.writeFileSync(path.join(ctrl, 'rstaff.json'), '{"rstaff":"control-repo"}');
     fs.mkdirSync(path.join(ctrl, 'profiles'));
     // A full-size profile, so a recipe map printed after it would fall out of the preview.
     fs.writeFileSync(path.join(ctrl, 'profiles', `${path.basename(proj).toLowerCase()}.md`),
       `# profile\n**Verify (DoD):** \`make verify\`\n${'- focus line\n'.repeat(400)}`);
-    const { ctx, stdout } = sessionStart(proj, { RSTAFF_HOME: ctrl, HOME: proj });
+    const { ctx, stdout } = sessionStart(proj, { RSTAFF_HOME: ctrl, HOME: proj, CLAUDE_CONFIG_DIR: cfg });
     assert.match(ctx, /Product profile/, 'fixture profile must print, else the order check proves nothing');
     for (const row of tableRows) assert.ok(ctx.includes(row), `row missing: ${row}`);
     // Measured on the raw hook stdout in bytes, through the map's last line (the pstack note).
-    const tail = JSON.stringify(recipes.trim().split('\n').pop()).slice(1, -1);
+    const tail = JSON.stringify(R.render(recipes, { configDir: cfg }).trim().split('\n').pop()).slice(1, -1);
     const at = stdout.indexOf(tail);
     assert.ok(at >= 0, 'the map\'s last line is missing from stdout');
     const end = Buffer.byteLength(stdout.slice(0, at + tail.length));
     assert.ok(end <= PREVIEW, `the map ends at byte ${end} of stdout, past the ${PREVIEW}-byte preview`);
   } finally {
+    fs.rmSync(cfg, { recursive: true, force: true });
     fs.rmSync(ctrl, { recursive: true, force: true });
     fs.rmSync(proj, { recursive: true, force: true });
   }
@@ -56,12 +68,32 @@ test('AC1: session-start prints every row, the whole map inside the preview, in 
 
 test('AC1: session-start prints every row when no control repo is found', () => {
   const lonely = tmp('lonely');
+  const cfg = installs(EVERY_PLUGIN);
   try {
-    const { ctx } = sessionStart(lonely, { HOME: lonely });
+    const { ctx } = sessionStart(lonely, { HOME: lonely, CLAUDE_CONFIG_DIR: cfg });
     assert.match(ctx, /control repo NOT found/);
     for (const row of tableRows) assert.ok(ctx.includes(row), `row missing: ${row}`);
   } finally {
+    fs.rmSync(cfg, { recursive: true, force: true });
     fs.rmSync(lonely, { recursive: true, force: true });
+  }
+});
+
+test('session-start leaves out rows whose plugin is not installed', () => {
+  const lonely = tmp('partial');
+  const some = installs(['rstaff', 'superpowers']);
+  const none = installs(['rstaff']);
+  try {
+    const { ctx } = sessionStart(lonely, { HOME: lonely, CLAUDE_CONFIG_DIR: some });
+    for (const row of tableRows.slice(2)) {
+      assert.equal(ctx.includes(row), R.skills(row)[0].startsWith('superpowers:'), row);
+    }
+    assert.doesNotMatch(ctx.slice(ctx.indexOf('## Recipes')), /pstack/, 'the pstack note stays only with a pstack row');
+    const bare = sessionStart(lonely, { HOME: lonely, CLAUDE_CONFIG_DIR: none }).ctx;
+    assert.match(bare, /control repo NOT found/);
+    assert.ok(!bare.includes('## Recipes'), 'a map with no rows is left out');
+  } finally {
+    for (const dir of [lonely, some, none]) fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -197,7 +229,11 @@ test('session-start prints the resolved pstack folder, still inside the preview'
   try {
     fs.writeFileSync(path.join(ctrl, 'rstaff.json'), '{"rstaff":"control-repo"}');
     fs.mkdirSync(pstack, { recursive: true });
-    const cfg = fakeConfig('cfg2', pstack);
+    const cfg = installs(EVERY_PLUGIN);
+    const registry = path.join(cfg, 'plugins', 'installed_plugins.json');
+    const parsed = JSON.parse(fs.readFileSync(registry, 'utf8'));
+    parsed.plugins['pstack@mkt'][0].installPath = pstack;
+    fs.writeFileSync(registry, JSON.stringify(parsed));
     const { ctx, stdout } = sessionStart(proj, { RSTAFF_HOME: ctrl, HOME: proj, CLAUDE_CONFIG_DIR: cfg });
     fs.rmSync(cfg, { recursive: true, force: true });
     const line = `Read \`${pstack}/skills/<name>/SKILL.md\` and follow it.`;

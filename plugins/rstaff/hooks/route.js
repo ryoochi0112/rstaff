@@ -110,6 +110,8 @@ function route(prompt, recipes, corpus, opts) {
   const human = new Set(rows.filter((r) => r.cell.includes(HUMAN_TYPED)).flatMap((r) => r.skills));
   const [skill] = row.skills;
   if (!skill || row.skills.some((s) => human.has(s))) return '';
+  // Never order a first call to a skill that this session cannot load.
+  if (!R.pluginDir(skill.split(':')[0], opts)) return '';
   const rest = row.cell.split('`').slice(2).join('`').replace(/^[\s,]+/, '').trim();
   // The nudge names the first tool call: a plain "use X before you start" let the
   // model read code first and never come back to the skill.

@@ -59,7 +59,7 @@ function locate(name, { configDir, selfRoot, projectDir } = {}) {
   return null;
 }
 
-module.exports = { locate };
+module.exports = { locate, disabled };
 
 if (require.main === module) {
   const resolved = locate(process.argv[2]);

@@ -101,8 +101,8 @@ Always-on hooks (`plugins/rstaff/hooks/`, `plugins/rstaff-usage/hooks/`, `plugin
 - **PreToolUse(Write|Edit|MultiEdit|Bash) + UserPromptSubmit → `secret-scan.js`** blocks known
   secret formats from being written, run, or sent.
 - **UserPromptSubmit → `route.js`** names the one recipe row that fits the prompt
-  (word weights learned from `route-corpus.tsv`; no model call; silent when nothing fits,
-  never blocks). `RSTAFF_ROUTER=off` turns it off.
+  (word weights learned from `route-corpus.tsv`; no model call; silent when nothing fits
+  or the row's plugin is not installed, never blocks). `RSTAFF_ROUTER=off` turns it off.
 
 ### Two delivery paths (and why it matters which one a guard is on)
 Guards reach a machine two ways, with **opposite freshness semantics**. The

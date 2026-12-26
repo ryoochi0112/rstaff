@@ -14,7 +14,8 @@ const home = resolveHome(cwd);
 let recipes;
 try {
   const R = require('../scripts/lib-recipes.js');
-  recipes = `## Recipes — use the matching skill\n${R.render(R.read())}\n`;
+  const map = R.render(R.installed(R.read()));
+  recipes = map && `## Recipes — use the matching skill\n${map}\n`;
 } catch (e) {
   recipes = `rstaff recipes: recipes.md unreadable (${e.code || e.message})\n`;
 }
@@ -66,7 +67,7 @@ function credentialWarnings(profileText, nowMs = Date.now()) {
   return out;
 }
 
-const parts = [recipes];
+const parts = recipes ? [recipes] : [];
 
 // Install drift — right after the recipe map, which must stay inside the
 // preview; everything below drift is advice from a copy of rstaff that may not
