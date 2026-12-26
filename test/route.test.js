@@ -18,7 +18,7 @@ const rowOf = (task) => R.rows(recipes).find((r) => r.task === task);
 
 const tmp = (tag) => fs.mkdtempSync(path.join(os.tmpdir(), `rstaff-route-${tag}-`));
 // A config folder whose registry lists `plugins`, each installed in its own folder,
-// with one SKILL.md per recipe row's skill.
+// with one SKILL.md per recipe row's skill, and whose settings enable them.
 function fakeConfig(plugins) {
   const config = tmp('config');
   const dir = (plugin) => path.join(config, 'plugins', 'cache', 'mkt', plugin, '9.9.9');
@@ -30,6 +30,8 @@ function fakeConfig(plugins) {
   for (const plugin of plugins) fs.mkdirSync(dir(plugin), { recursive: true });
   fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'),
     JSON.stringify({ plugins: Object.fromEntries(plugins.map((p) => [`${p}@mkt`, [{ installPath: dir(p) }]])) }));
+  fs.writeFileSync(path.join(config, 'settings.json'),
+    JSON.stringify({ enabledPlugins: Object.fromEntries(plugins.map((p) => [`${p}@mkt`, true])) }));
   return { config, install: dir('pstack') };
 }
 const EVERY_PLUGIN = [...new Set(['rstaff', ...R.skills(recipes).map((s) => s.split(':')[0])])];
@@ -368,14 +370,26 @@ test('a row whose plugin is not installed routes nothing', () => {
   }
 });
 
-test('a row whose plugin is switched off in settings routes nothing', () => {
+// Claude Code loads a registry entry only when settings enable it: a plugin installed
+// for another project is in the registry, and no settings layer here names it.
+test('an installed plugin routes only when settings enable it for this project', () => {
   const { config } = fakeConfig(EVERY_PLUGIN);
+  const project = tmp('project');
   const [, prompt] = DEV.find(([task]) => task === 'Bug or failing test');
+  const settings = (dir, enabledPlugins) => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ enabledPlugins }));
+  };
+  const routed = () => named(block(prompt, { CLAUDE_CONFIG_DIR: config, CLAUDE_PROJECT_DIR: project }));
   try {
-    fs.writeFileSync(path.join(config, 'settings.json'), '{"enabledPlugins":{"superpowers@mkt":false}}');
-    assert.equal(block(prompt, { CLAUDE_CONFIG_DIR: config }), '');
+    settings(config, { 'superpowers@mkt': false });
+    assert.deepEqual(routed(), [], 'switched off');
+    settings(config, { 'rstaff@mkt': true });
+    assert.deepEqual(routed(), [], 'named in no layer');
+    settings(path.join(project, '.claude'), { 'superpowers@mkt': true });
+    assert.deepEqual(routed(), ['superpowers:systematic-debugging'], 'enabled by the project');
   } finally {
-    fs.rmSync(config, { recursive: true, force: true });
+    for (const dir of [config, project]) fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

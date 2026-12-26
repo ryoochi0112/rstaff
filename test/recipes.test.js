@@ -18,13 +18,15 @@ const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 const PREVIEW = 2000;
 
 const tmp = (tag) => fs.mkdtempSync(path.join(os.tmpdir(), `rstaff-recipes-${tag}-`));
-// A config folder whose registry lists `plugins`, each with an existing install folder.
+// A config folder whose registry lists `plugins`, each with an existing install folder,
+// and whose settings enable them.
 function installs(plugins) {
   const dir = tmp('installs');
   const entry = (p) => [`${p}@mkt`, [{ installPath: path.join(dir, p) }]];
   for (const p of plugins) fs.mkdirSync(path.join(dir, p));
   fs.mkdirSync(path.join(dir, 'plugins'));
   fs.writeFileSync(path.join(dir, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: Object.fromEntries(plugins.map(entry)) }));
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ enabledPlugins: Object.fromEntries(plugins.map((p) => [`${p}@mkt`, true])) }));
   return dir;
 }
 const EVERY_PLUGIN = [...new Set(['rstaff', ...R.skills(recipes).map((s) => s.split(':')[0])])];
@@ -184,6 +186,7 @@ function fakeConfig(tag, installPath) {
   fs.writeFileSync(path.join(dir, 'plugins', 'installed_plugins.json'), JSON.stringify({
     version: 2, plugins: { 'pstack@cursor-plugins': [{ scope: 'user', installPath: installPath || path.join(dir, 'pstack', '0.15.48') }] },
   }));
+  fs.writeFileSync(path.join(dir, 'settings.json'), '{"enabledPlugins":{"pstack@cursor-plugins":true}}');
   return dir;
 }
 

@@ -5,8 +5,8 @@ const os = require('os');
 
 // A registered plugin switched off in settings is treated as absent. Layers, highest
 // precedence first: project local, project, user. The first layer that sets the key to a
-// boolean decides; missing, unreadable, or oddly shaped settings give no opinion.
-function disabled(configDir, projectDir, id) {
+// boolean decides; missing, unreadable, or oddly shaped settings give no opinion (null).
+function enabledSetting(configDir, projectDir, id) {
   const layers = [
     path.join(projectDir, '.claude', 'settings.local.json'),
     path.join(projectDir, '.claude', 'settings.json'),
@@ -18,10 +18,10 @@ function disabled(configDir, projectDir, id) {
       const enabled = settings && settings.enabledPlugins;
       if (!enabled || typeof enabled !== 'object') continue;
       const value = enabled[id];
-      if (typeof value === 'boolean') return value === false;
+      if (typeof value === 'boolean') return value;
     } catch (_) {}
   }
-  return false;
+  return null;
 }
 
 function locate(name, { configDir, selfRoot, projectDir } = {}) {
@@ -44,7 +44,7 @@ function locate(name, { configDir, selfRoot, projectDir } = {}) {
           }
         }
         const entries = plugins[`${name}@${marketplace}`];
-        if (Array.isArray(entries) && !disabled(configDir, projectDir, `${name}@${marketplace}`)) {
+        if (Array.isArray(entries) && enabledSetting(configDir, projectDir, `${name}@${marketplace}`) !== false) {
           for (const entry of entries) {
             if (entry && typeof entry.installPath === 'string' && fs.existsSync(entry.installPath)) {
               return entry.installPath;
@@ -59,7 +59,7 @@ function locate(name, { configDir, selfRoot, projectDir } = {}) {
   return null;
 }
 
-module.exports = { locate, disabled };
+module.exports = { locate, enabledSetting };
 
 if (require.main === module) {
   const resolved = locate(process.argv[2]);

@@ -5,7 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { disabled } = require('./locate.js');
+const { enabledSetting } = require('./locate.js');
 
 const FILE = path.join(__dirname, '..', 'recipes.md');
 const HEADING = '## Recipes';
@@ -51,8 +51,9 @@ function rows(recipes) {
 // Skill names in the table's Skill column.
 const skills = (recipes) => rows(recipes).flatMap((row) => row.skills);
 
-// The folder of an installed, enabled plugin, or null. Claude Code's plugin registry
-// decides when it lists the plugin. A cloud session has no registry and keeps the
+// The folder of a plugin this session loads, or null. When Claude Code's plugin registry
+// lists the plugin, it loads only if settings enable it: an install for another project
+// is listed too, with no setting here. A cloud session has no registry and keeps the
 // account's plugins side by side, so there a folder beside this plugin counts. When
 // the registry lists rstaff itself, such a folder is only source, not an install.
 function pluginDir(name, {
@@ -70,7 +71,7 @@ function pluginDir(name, {
       .filter((e) => e && typeof e.installPath === 'string' && fs.existsSync(e.installPath))
       .map((e) => ({ id, dir: e.installPath })));
   const found = installs(name);
-  if (found.length) return (found.find(({ id }) => !disabled(configDir, projectDir, id)) || { dir: null }).dir;
+  if (found.length) return (found.find(({ id }) => enabledSetting(configDir, projectDir, id)) || { dir: null }).dir;
   const beside = path.join(selfRoot, '..', name);
   return !installs('rstaff').length && fs.existsSync(path.join(beside, '.claude-plugin', 'plugin.json')) ? beside : null;
 }
