@@ -1,12 +1,20 @@
 ---
 name: grilling
-description: The interview discipline for turning a vague request into a precise one — ask ONE question at a time, and explore the codebase instead of asking anything you could find out yourself. Load when scoping a feature (/spec), clarifying an ambiguous task before /design, or any time a request is underspecified and guessing would be expensive. Do not load it for an already-precise request, a one-line change where asking costs more than doing, or a question the repo, profile, or git history already answers — read those instead. For divergent design exploration (surfacing 2–3 approaches before converging), use superpowers:brainstorming from the superpowers peer plugin.
+description: The interview discipline for turning a vague request into a precise one — ask ONE question at a time, and explore the codebase instead of asking anything you could find out yourself. Load when scoping a feature (/spec), clarifying an ambiguous task before design work, or any time a request is underspecified and guessing would be expensive. Do not load it for an already-precise request, a one-line change where asking costs more than doing, or a question the repo, profile, or git history already answers — read those instead. For divergent design exploration (surfacing 2–3 approaches before converging), use superpowers:brainstorming from the superpowers peer plugin.
 ---
 
 # Grilling — one question at a time
 
 Adapted from mattpocock/skills `grilling` + gstack `office-hours`. The reusable
-engine behind `/rstaff-pm:spec` and any pre-work clarification.
+engine behind any pre-work clarification.
+
+Use without rstaff: interview the user with the rules below, then write back the precise
+request: the goal, what is out of scope, and acceptance criteria someone could check. If
+`superpowers:brainstorming` is not installed, sketch the 2–3 approaches yourself.
+
+<!-- with-rstaff -->
+`/rstaff-pm:spec` runs this interview and writes the result up as a spec.
+<!-- /with-rstaff -->
 
 **Grilling converges; brainstorming diverges.** Grilling narrows a vague request
 to a precise one by interrogation. When the problem is instead a genuinely open

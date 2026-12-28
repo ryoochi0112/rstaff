@@ -55,9 +55,6 @@ const EXTERNAL_COMMAND_ALLOWLIST = [
   '/pstack:interrogate',
   '/pstack:show-me-your-work',
   '/pstack:create-verification-skill',
-  // Stale: the grilling skill description still names the removed planning
-  // command. Remove this pin with the skill-body follow-up.
-  '/design',
 ];
 
 // Edits must be conscious convention decisions; these skills are supplied by

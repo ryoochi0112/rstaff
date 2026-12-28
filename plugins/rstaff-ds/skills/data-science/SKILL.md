@@ -14,6 +14,12 @@ and is saved in run order: code cells numbered 1, 2, … n with no gaps and no
 `null`. A notebook that works only because of hidden state from a deleted or
 out-of-order cell is broken.
 
+Use without rstaff: check both by hand. Read the saved cell numbers, then copy the whole
+repo to a temporary folder and run `jupyter nbconvert --to notebook --execute --inplace
+<notebook>` on the copy, so a cell that writes files cannot touch your tree. The notebook
+passes when the numbers are in order and the run exits 0. Say that you checked by hand.
+
+<!-- with-rstaff -->
 The gate for this is `rstaff:nbgate`: a fresh-kernel re-run of every notebook in the
 repo plus a run-order check. It runs on a throwaway copy, so your tree is not
 changed. Run it before you say the work is done. `rstaff:nbgate` is a name in a
@@ -28,7 +34,9 @@ node "$CORE/scripts/nbgate.js"
 It needs git, Node and Python. If Python lacks `nbconvert` or `ipykernel`, the gate
 gets them through `uv` without installing anything into your environment or repo.
 `nbgate: GREEN` with exit 0 is the pass. If the gate did not run (exit 2, or core
-absent), say so; never report the notebook as done.
+absent), say so; never report the notebook as done on the gate's word. The check by hand
+above is the fallback.
+<!-- /with-rstaff -->
 
 ## Look before you conclude
 1. **Inspect first.** Check shape, dtypes, nulls, ranges, duplicates, and the key's
@@ -80,5 +88,10 @@ cites a cell.
 - `raw-immutable`: nothing writes to or overwrites a file under the raw data location.
 - `no-secrets`: no cell source or output contains a token, key, password, or connection string.
 
+The reviewer must not be the author: give a fresh context only the notebook and this
+file, and treat its verdict as advisory.
+
+<!-- with-rstaff -->
 Run `/rstaff-ds:review <notebook>` to get this check from a fresh context. Its
 verdict is advisory; the done signal stays `rstaff:nbgate`.
+<!-- /with-rstaff -->

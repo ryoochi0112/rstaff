@@ -1,15 +1,25 @@
 ---
 name: experiment-design
-description: Load when turning a proposed agent/model/prompt/tool change into an attributable comparison and decision rule — writing a `/rstaff-ai:experiment` pre-registration, deciding whether a "try the new prompt" ask has a falsifiable hypothesis and a control, choosing a primary estimand/threshold, or classifying a result as ACCEPT/REJECT/INCONCLUSIVE/INVALID-HARNESS. Do not load it to pick cases, splits, or graders (use rstaff-ai:agent-evaluation), to prove a grader or judge actually works (use rstaff-ai:harness-validation), or to review ordinary code changes (use /rstaff-engineer:review).
+description: Load when turning a proposed agent/model/prompt/tool change into an attributable comparison and decision rule — writing a pre-registration, deciding whether a "try the new prompt" ask has a falsifiable hypothesis and a control, choosing a primary estimand/threshold, or classifying a result as ACCEPT/REJECT/INCONCLUSIVE/INVALID-HARNESS. Do not load it to pick cases, splits, or graders (use rstaff-ai:agent-evaluation), to prove a grader or judge actually works (use rstaff-ai:harness-validation), or to review ordinary code changes.
 ---
 
 # Experiment design — pre-registration, not "run it and see"
 
-The reusable judgment behind `/rstaff-ai:experiment` phases 1, 4, 5 and 9. The discipline
-this skill enforces is `${CLAUDE_PLUGIN_ROOT}/rules/experiment.md` (control-first,
+This skill produces one artifact: an immutable registration written **before** either
+arm runs.
+
+Use without rstaff: fill in the registration, freeze it, then run both arms in one batch.
+Have someone other than the change's author, or a fresh context, apply the frozen decision
+rule to the results. Treat the cases and the graders as separate work that must be finished
+first: confirmation cases the author has not seen, and a grader shown to fail a known-bad
+answer.
+
+<!-- with-rstaff -->
+This is the judgment behind `/rstaff-ai:experiment` phases 1, 4, 5 and 9. The discipline
+it enforces is `${CLAUDE_PLUGIN_ROOT}/rules/experiment.md` (control-first,
 pre-register-before-run, two-lanes, paired-same-batch, author≠adjudicator, four
-result states) — this skill is *how you produce* the artifact that rule requires:
-an immutable registration written **before** either arm runs.
+result states) — this skill is *how you produce* the artifact that rule requires.
+<!-- /with-rstaff -->
 
 **Read `references/registration-template.md` before writing a confirmation ticket** —
 it is the field-by-field template this section describes, and the ticket is frozen
@@ -103,12 +113,14 @@ it can never again back a promotion decision.
 This skill decides **whether a change is framed as a valid decision** — nothing
 about what evidence to collect or whether the instrument can be trusted:
 
+<!-- with-rstaff -->
 - **What cases/splits/graders to use** → the `rstaff-ai:agent-evaluation` skill (dev vs
   hidden-confirmation vs regression vs temporal partitioning, outcome-vs-trajectory
   grading, `pass@1` vs `pass^k`, grader selection).
 - **Whether the harness/judge actually measures what it claims** →
   the `rstaff-ai:harness-validation` skill (fidelity, known-pass/known-fail fixtures,
   calibration, the harness certificate).
+<!-- /with-rstaff -->
 - **Prompt wording itself** → `superpowers:systematic-debugging` for root-causing a real
   finding, and a future narrow `prompt-iteration` skill for the edit/ablate loop
   — neither chooses its own metric or declares its own success; this skill's
@@ -116,4 +128,4 @@ about what evidence to collect or whether the instrument can be trusted:
 
 If you find yourself picking cases, building a grader, or wordsmithing a prompt
 clause while filling out the registration template, stop — that work belongs to
-one of the skills above, not here.
+a separate step, not here.
