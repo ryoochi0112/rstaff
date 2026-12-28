@@ -11,8 +11,9 @@ arm runs.
 Use without rstaff: fill in the registration, freeze it, then run both arms in one batch.
 Have someone other than the change's author, or a fresh context, apply the frozen decision
 rule to the results. Treat the cases and the graders as separate work that must be finished
-first: confirmation cases the author has not seen, and a grader shown to fail a known-bad
-answer.
+first: confirmation cases the author has not seen, and a recorded check that each grader
+passes a known-good answer and fails a known-bad one. That record is what the registration's
+`harness_certificate_id` points to.
 
 <!-- with-rstaff -->
 This is the judgment behind `/rstaff-ai:experiment` phases 1, 4, 5 and 9. The discipline
@@ -113,15 +114,13 @@ it can never again back a promotion decision.
 This skill decides **whether a change is framed as a valid decision** — nothing
 about what evidence to collect or whether the instrument can be trusted:
 
-<!-- with-rstaff -->
-- **What cases/splits/graders to use** → the `rstaff-ai:agent-evaluation` skill (dev vs
+- **What cases/splits/graders to use.**<!-- with-rstaff --> → the `rstaff-ai:agent-evaluation` skill (dev vs
   hidden-confirmation vs regression vs temporal partitioning, outcome-vs-trajectory
-  grading, `pass@1` vs `pass^k`, grader selection).
-- **Whether the harness/judge actually measures what it claims** →
+  grading, `pass@1` vs `pass^k`, grader selection).<!-- /with-rstaff -->
+- **Whether the harness/judge actually measures what it claims.**<!-- with-rstaff --> →
   the `rstaff-ai:harness-validation` skill (fidelity, known-pass/known-fail fixtures,
-  calibration, the harness certificate).
-<!-- /with-rstaff -->
-- **Prompt wording itself** → `superpowers:systematic-debugging` for root-causing a real
+  calibration, the harness certificate).<!-- /with-rstaff -->
+- **Prompt wording itself** → `superpowers:systematic-debugging` (if installed) for root-causing a real
   finding, and a future narrow `prompt-iteration` skill for the edit/ablate loop
   — neither chooses its own metric or declares its own success; this skill's
   frozen threshold and decision rule do that.

@@ -65,7 +65,7 @@ reset_check: <pass | fail — same case run twice at different schedule position
 
 ## 5. Invalidation triggers
 # Which hash changes automatically void this certificate. List explicitly so a
-# re-run of `make verify`/CI can check mechanically rather than by memory.
+# re-run of the repo's checks or CI can check mechanically rather than by memory.
 invalidates_on_change_of:
   - cases_manifest_hash
   - any graders[].impl_hash
@@ -88,7 +88,7 @@ applies_to: <which experiment(s)/ticket(s) this certificate is bound to>
 - A certificate with `status: stale` means a bound hash changed since `certified_at` and
   it has not yet been re-run — treat it as `INVALID-HARNESS` for gating purposes until
   re-certified, exactly the same as `invalidated`.
-- Per `rules/experiment.md` and `rstaff-ai:harness-validation`'s own rule: a harness change
+- Per check 7 in `../SKILL.md`: a harness change
   invalidates prior arm comparisons. If any hash in §1 changes after a comparison ran,
   that comparison's result does not transfer forward — both control and treatment must
   be re-run under the new instrument before the result can be trusted again.

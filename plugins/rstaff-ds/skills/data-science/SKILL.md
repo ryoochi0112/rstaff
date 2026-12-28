@@ -16,8 +16,11 @@ out-of-order cell is broken.
 
 Use without rstaff: check both by hand. Read the saved cell numbers, then copy the whole
 repo to a temporary folder and run `jupyter nbconvert --to notebook --execute --inplace
-<notebook>` on the copy, so a cell that writes files cannot touch your tree. The notebook
-passes when the numbers are in order and the run exits 0. Say that you checked by hand.
+<notebook>` on the copy, so a cell that writes to a relative path cannot touch your tree.
+Look first for cells that write to an absolute path, a database or a service, and do not
+run those without the user's yes. The notebook passes when the numbers are in order and the
+run exits 0. Say that you checked by hand. If `nbconvert` or `ipykernel` is missing and you
+cannot install it, say the notebook was not re-run; it is not done.
 
 <!-- with-rstaff -->
 The gate for this is `rstaff:nbgate`: a fresh-kernel re-run of every notebook in the
@@ -34,8 +37,8 @@ node "$CORE/scripts/nbgate.js"
 It needs git, Node and Python. If Python lacks `nbconvert` or `ipykernel`, the gate
 gets them through `uv` without installing anything into your environment or repo.
 `nbgate: GREEN` with exit 0 is the pass. If the gate did not run (exit 2, or core
-absent), say so; never report the notebook as done on the gate's word. The check by hand
-above is the fallback.
+absent), say so; never report the notebook as done. You may add what the check by hand
+above found.
 <!-- /with-rstaff -->
 
 ## Look before you conclude

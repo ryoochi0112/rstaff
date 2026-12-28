@@ -87,9 +87,13 @@ test('the live grilling skill fails once its with-rstaff markers are gone', t =>
   assert.match(result.stdout, /standalone .*\/grilling\/SKILL\.md:/);
 });
 
-test('outside its with-rstaff blocks, no live skill body needs an rstaff unit or plugin file', () => {
+test('outside with-rstaff blocks, no live skill body or reference needs an rstaff unit or plugin file', () => {
   assert.ok(liveSkills.length > 0);
-  for (const file of liveSkills) {
+  const files = liveSkills.flatMap((skill) => {
+    const refs = path.join(path.dirname(skill), 'references');
+    return [skill, ...(fs.existsSync(refs) ? fs.readdirSync(refs).map(name => path.join(refs, name)) : [])];
+  });
+  for (const file of files) {
     const body = fs.readFileSync(file, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '')
       .replace(/<!-- with-rstaff -->[\s\S]*?<!-- \/with-rstaff -->/g, '');
     assert.deepEqual(body.match(/rstaff(?:-[a-z]+)?:[a-z][a-z-]*|CLAUDE_PLUGIN_ROOT|\brules\/\S+|locate\.js/g), null, file);
