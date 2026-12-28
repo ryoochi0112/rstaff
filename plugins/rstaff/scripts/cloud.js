@@ -24,8 +24,8 @@ function syncedDir(configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.hom
   const root = path.join(configDir, 'plugins', 'synced');
   let accounts = [];
   try { accounts = fs.readdirSync(root); } catch (_) {}
-  return accounts.map((account) => path.join(root, account, 'rstaff'))
-    .find((dir) => pluginDir('rstaff', { configDir, selfRoot: dir }) === dir) || null;
+  return accounts.map((account) => pluginDir('rstaff', { configDir, selfRoot: path.join(root, account, 'rstaff') }))
+    .find((dir) => dir && dir.startsWith(root + path.sep)) || null;
 }
 
 module.exports = { isCloud, CLOUD_HOME_FIX, cloudMarkerHome, syncedDir };

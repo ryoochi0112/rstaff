@@ -24,6 +24,20 @@ function enabledSetting(configDir, projectDir, id) {
   return null;
 }
 
+// The folder of plugin `name` inside `parent`, or null. A cloud session that gets an
+// update while open adds `<name>~g2`, `~g3`, … beside the first folder and runs the newest.
+function siblingDir(parent, name) {
+  let entries = [];
+  try { entries = fs.readdirSync(parent); } catch (_) {}
+  // Any other folder gives 0 or NaN, and the filter drops both.
+  const generation = (entry) => (entry === name ? 1
+    : entry.startsWith(`${name}~g`) ? Number(entry.slice(name.length + 2)) : 0);
+  const newest = entries.filter((entry) => generation(entry)
+    && fs.existsSync(path.join(parent, entry, '.claude-plugin', 'plugin.json')))
+    .sort((a, b) => generation(b) - generation(a))[0];
+  return newest ? path.join(parent, newest) : null;
+}
+
 function locate(name, { configDir, selfRoot, projectDir } = {}) {
   try {
     configDir = configDir || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
@@ -53,13 +67,12 @@ function locate(name, { configDir, selfRoot, projectDir } = {}) {
         }
       }
     } catch (_) {}
-    const sibling = path.join(selfRoot, '..', name);
-    if (fs.existsSync(path.join(sibling, '.claude-plugin', 'plugin.json'))) return sibling;
+    return siblingDir(path.join(selfRoot, '..'), name);
   } catch (_) {}
   return null;
 }
 
-module.exports = { locate, enabledSetting };
+module.exports = { locate, enabledSetting, siblingDir };
 
 if (require.main === module) {
   const resolved = locate(process.argv[2]);

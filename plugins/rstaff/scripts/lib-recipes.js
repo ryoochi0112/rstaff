@@ -5,7 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { enabledSetting } = require('./locate.js');
+const { enabledSetting, siblingDir } = require('./locate.js');
 
 const FILE = path.join(__dirname, '..', 'recipes.md');
 const HEADING = '## Recipes';
@@ -72,8 +72,7 @@ function pluginDir(name, {
       .map((e) => ({ id, dir: e.installPath })));
   const found = installs(name);
   if (found.length) return (found.find(({ id }) => enabledSetting(configDir, projectDir, id)) || { dir: null }).dir;
-  const beside = path.join(selfRoot, '..', name);
-  return !installs('rstaff').length && fs.existsSync(path.join(beside, '.claude-plugin', 'plugin.json')) ? beside : null;
+  return installs('rstaff').length ? null : siblingDir(path.join(selfRoot, '..'), name);
 }
 
 // The map without the rows whose plugin this session cannot load, and without the
