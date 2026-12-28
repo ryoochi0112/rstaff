@@ -59,6 +59,7 @@ The backlog parser and validator, `plugins/rstaff/scripts/lib-backlog.js`, live 
 core so every plugin uses the same implementation.
 The notebook gate, `plugins/rstaff/scripts/nbgate.js`, also lives in core: the
 `rstaff:nbgate` verify alias runs it, and `rstaff-ds` (analysis review) relies on it as the done signal.
+With no control repo, the `data-science` skill runs the script directly.
 
 ## The memory spine
 Always-on hooks (`plugins/rstaff/hooks/`, `plugins/rstaff-usage/hooks/`, `plugins/rstaff-backlog/hooks/`, `plugins/rstaff-engineer/hooks/`), clean-room adaptations of ECC's patterns:

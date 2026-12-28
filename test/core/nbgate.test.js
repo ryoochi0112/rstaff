@@ -34,7 +34,10 @@ function stub(base, body = '') {
   const file = path.join(base, 'stubpy');
   fs.writeFileSync(file, `#!/usr/bin/env node
 const a = process.argv.slice(2);
-if (a[0] === '-c') process.exit(process.env.STUB_PREFLIGHT_FAIL ? 1 : 0);
+if (a[0] === '-c') {
+  if (a[1].includes('sys.executable')) console.log(process.argv[1]);
+  process.exit(process.env.STUB_PREFLIGHT_FAIL ? 1 : 0);
+}
 ${body}
 const target = a[a.length - 1];
 if (target.includes('bad')) { console.error('Traceback...\\nNameError: name \\'x\\' is not defined'); process.exit(1); }
@@ -86,11 +89,83 @@ test('not a git repo exits 2', (t) => {
   assert.equal(r.status, 2);
 });
 
-test('preflight failure exits 2 with the pip line', (t) => {
+// A PATH with only node and git, plus a uv stub when a body is given. The stub logs its argv.
+function binDir(base, uvBody) {
+  const bin = path.join(base, 'bin');
+  fs.mkdirSync(bin);
+  fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+  const git = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.symlinkSync(git, path.join(bin, 'git'));
+  if (uvBody !== undefined) {
+    fs.writeFileSync(path.join(bin, 'uv'), `#!/usr/bin/env node
+const a = process.argv.slice(2);
+require('node:fs').appendFileSync(process.env.STUB_UV_LOG, JSON.stringify(a) + '\\n');
+${uvBody}
+`, { mode: 0o755 });
+  }
+  return bin;
+}
+const uvCalls = (log) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
+
+test('packages present: the gate uses that python and never calls uv', (t) => {
   const { base, top } = repo(t, { 'a.ipynb': nb(code(1)) });
-  const r = run(top, stub(base), { STUB_PREFLIGHT_FAIL: '1' });
+  const log = path.join(base, 'uv.log');
+  const r = run(top, stub(base), { PATH: binDir(base, 'process.exit(1);'), STUB_UV_LOG: log });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stderr, '');
+  assert.deepEqual(uvCalls(log), []);
+});
+
+test('packages missing, uv present: the preflight and every notebook run through uv on the same python', (t) => {
+  const { base, top } = repo(t, { 'bad.ipynb': nb(code(1)), 'good.ipynb': nb(code(1)) });
+  const log = path.join(base, 'uv.log');
+  const py = stub(base, "console.error('notebook ran outside uv'); process.exit(1);");
+  const before = status(top);
+  const r = run(top, py, {
+    STUB_PREFLIGHT_FAIL: '1', STUB_UV_LOG: log,
+    PATH: binDir(base, "if (a[a.length - 1].includes('bad')) { console.error(\"NameError: name 'x' is not defined\"); process.exit(1); }"),
+  });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /bad\.ipynb\s+counts ok · fresh run: NameError: name 'x' is not defined\n/);
+  assert.match(r.stdout, /good\.ipynb\s+counts ok · fresh run ok\n/);
+  assert.match(r.stderr, /^nbgate: .*through uv/m);
+  const calls = uvCalls(log);
+  assert.equal(calls.length, 3);
+  for (const c of calls) {
+    const prefix = ['run', '--quiet', '--no-project', '--python', py, '--with', 'nbconvert', '--with', 'ipykernel', '--', 'python'];
+    assert.deepEqual(c.slice(0, prefix.length), prefix);
+  }
+  assert.deepEqual(calls.map((c) => c[11]), ['-c', '-m', '-m']);
+  assert.equal(status(top), before);
+});
+
+test('packages missing and uv cannot supply them: exit 2 with the uv reason and the pip line', (t) => {
+  const { base, top } = repo(t, { 'a.ipynb': nb(code(1)) });
+  const r = run(top, stub(base), {
+    STUB_PREFLIGHT_FAIL: '1', STUB_UV_LOG: path.join(base, 'uv.log'),
+    PATH: binDir(base, "console.error('error: could not reach the index'); process.exit(2);"),
+  });
   assert.equal(r.status, 2);
+  assert.match(r.stderr, /uv could not supply them: error: could not reach the index/);
   assert.match(r.stderr, /pip install nbconvert ipykernel/);
+});
+
+test('packages missing and no uv: exit 2 naming both fixes', (t) => {
+  const { base, top } = repo(t, { 'a.ipynb': nb(code(1)) });
+  const r = run(top, stub(base), { STUB_PREFLIGHT_FAIL: '1', PATH: binDir(base) });
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /pip install nbconvert ipykernel/);
+  assert.match(r.stderr, /or install uv/);
+});
+
+test('a python that does not start is an error, never a uv run on some other python', (t) => {
+  const { base, top } = repo(t, { 'a.ipynb': nb(code(1)) });
+  const log = path.join(base, 'uv.log');
+  const r = run(top, path.join(base, 'no-such-python'), { PATH: binDir(base, ''), STUB_UV_LOG: log });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /no-such-python/);
+  assert.deepEqual(uvCalls(log), []);
 });
 
 test('one bad and one good: exit 1, both reported, golden shape', (t) => {
