@@ -829,6 +829,20 @@ test('session-start warns LOUDLY when no control repo resolves', () => {
   assert.doesNotMatch(r.stderr + (ctx || ''), /install-apply\.sh/);
   assert.match(ctx || '', /export RSTAFF_HOME=/);
 });
+test('session-start names a fix that works in a cloud session, and leaves its marker there', () => {
+  const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-lonely-cloud-'));
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-home-cloud-'));
+  const marker = path.join(fakeHome, '.rstaff', 'var', 'sessions', '.last-session-start.json');
+  const env = { HOME: fakeHome, CLAUDE_CODE_REMOTE: 'true' };
+  const ctx = runHook('session-start.js', [], { cwd: lonely }, env).out.hookSpecificOutput.additionalContext;
+  assert.match(ctx, /control repo NOT found/);
+  assert.match(ctx, /cloud environment/);
+  assert.doesNotMatch(ctx, /shell profile/);
+  assert.ok(fs.existsSync(marker));
+  fs.rmSync(marker);
+  assert.equal(runHook('session-start.js', [], { cwd: lonely }, { ...env, RSTAFF_QUIET: '1' }).stdout, '');
+  assert.ok(fs.existsSync(marker), 'quiet mode still leaves the marker');
+});
 test('session-start mentions an invalid RSTAFF_HOME by value', () => {
   const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-lonely2-'));
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-home2-'));

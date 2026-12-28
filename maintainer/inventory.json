@@ -532,6 +532,11 @@
   },
   {
    "from": null,
+   "to": "plugins/rstaff/scripts/cloud.js",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
    "to": "plugins/rstaff/scripts/nbgate.js",
    "dest": "rstaff"
   },

@@ -4,6 +4,8 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// The suite also runs inside a cloud session; only the cloud tests below set this.
+delete process.env.CLAUDE_CODE_REMOTE;
 process.env.CLAUDE_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-config-'));
 const D = require('../plugins/rstaff-delegation/scripts/delegate.js');
 const {
@@ -328,4 +330,109 @@ test('health --static survives an installed delegate older than the shared stop 
   assert.doesNotMatch(result.stderr, /TypeError/, result.stderr);
   assert.match(result.stdout, /gemini project +WARN +unavailable — FIX: set RSTAFF_GEMINI_PROJECT \(or export GOOGLE_CLOUD_PROJECT\)/);
   assert.match(result.stdout, /^health: /m, result.stdout);
+});
+
+// A cloud session as seen on 2026-12-28: plugins under ~/.claude/plugins/synced/<account>/,
+// no installed_plugins.json, no marketplace, `claude plugin list` ids ending in @synced.
+function cloudSession(t, { list, registry, env: extra } = {}) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-cloud-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const config = path.join(home, '.claude');
+  const core = path.join(config, 'plugins', 'synced', 'account', 'rstaff');
+  fs.cpSync(path.join(ROOT, 'plugins', 'rstaff'), core, { recursive: true });
+  if (registry) fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: registry(core) }));
+  const bin = path.join(home, 'bin');
+  fs.mkdirSync(bin);
+  const plugins = list || [{ id: 'rstaff@synced', scope: 'synced', enabled: true }];
+  fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}
+console.log(JSON.stringify(process.argv[3] === 'marketplace' ? [] : ${JSON.stringify(plugins)}));
+`);
+  fs.chmodSync(path.join(bin, 'claude'), 0o755);
+  const cwd = path.join(home, 'project');
+  fs.mkdirSync(cwd);
+  const env = { HOME: home, PATH: `${bin}:/bin`, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_REMOTE: 'true', ...extra };
+  const run = (script, args, input) => spawnSync(process.execPath, [path.join(core, script), ...args],
+    { cwd, input, encoding: 'utf8', env });
+  return {
+    home,
+    env,
+    start: () => run('hooks/session-start.js', [], JSON.stringify({ cwd })),
+    rows: () => {
+      const r = run('scripts/health.js', ['--json']);
+      assert.equal(r.stderr, '');
+      return Object.fromEntries(JSON.parse(r.stdout).results.map(({ check, status, note }) => [check, { status, note }]));
+    },
+  };
+}
+const FAILS = rows => Object.keys(rows).filter(check => rows[check].status === 'FAIL');
+
+test('health in a cloud session fails only on the absent control repo, with a fix that works there', t => {
+  const cloud = cloudSession(t);
+  assert.equal(cloud.start().status, 0);
+  const rows = cloud.rows();
+  assert.deepEqual(FAILS(rows), ['control repo layout', 'RSTAFF_HOME']);
+  assert.equal(rows['marketplace registered'].status, 'PASS');
+  assert.equal(rows['plugin installed + enabled'].status, 'PASS');
+  assert.equal(rows['hooks fired (session-start)'].status, 'PASS');
+  assert.match(rows['rstaff plugin loads'].note, /^1 installed/);
+  assert.match(rows['control repo layout'].note, /cloud environment/);
+  for (const [check, { note }] of Object.entries(rows)) {
+    assert.doesNotMatch(note, /shell profile|settings\.json|marketplace add|plugin install /, check);
+  }
+  assert.match(rows['product profile (cwd)'].note, /control repo first/);
+});
+
+test('health in a cloud session is free of FAIL once RSTAFF_HOME names a control repo', t => {
+  const cloud = cloudSession(t);
+  const ctrl = path.join(cloud.home, 'control');
+  fs.mkdirSync(path.join(ctrl, 'profiles'), { recursive: true });
+  fs.writeFileSync(path.join(ctrl, 'rstaff.json'), '{}\n');
+  cloud.env.RSTAFF_HOME = ctrl;
+  cloud.start();
+  const rows = cloud.rows();
+  assert.deepEqual(FAILS(rows), []);
+  assert.equal(rows.RSTAFF_HOME.status, 'PASS');
+});
+
+test('health in a cloud session still fails on a hook that never ran and on a disabled or missing plugin', t => {
+  const silent = cloudSession(t).rows();
+  assert.equal(silent['hooks fired (session-start)'].status, 'FAIL');
+  const disabled = cloudSession(t, { list: [{ id: 'rstaff@synced', enabled: false }] }).rows();
+  assert.equal(disabled['plugin installed + enabled'].status, 'FAIL');
+  assert.match(disabled['plugin installed + enabled'].note, /claude plugin enable rstaff@synced/);
+  const missing = cloudSession(t, { list: [] }).rows();
+  assert.equal(missing['plugin installed + enabled'].status, 'FAIL');
+});
+
+test('health in a cloud session reports a synced plugin that failed to load, with its error', t => {
+  const rows = cloudSession(t, { list: [{ id: 'rstaff@synced', enabled: true },
+    { id: 'rstaff-pm@synced', enabled: true, errors: ['Dependency "superpowers" is not installed'] }] }).rows();
+  assert.equal(rows['rstaff plugin loads'].status, 'WARN');
+  assert.match(rows['rstaff plugin loads'].note, /rstaff-pm@synced.*Dependency "superpowers" is not installed/);
+  assert.doesNotMatch(rows['rstaff plugin loads'].note, /marketplace add/);
+});
+
+test('a marker older than a day still proves the hook ran in a cloud session', t => {
+  const cloud = cloudSession(t);
+  cloud.start();
+  const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+  fs.utimesSync(path.join(cloud.home, '.rstaff', 'var', 'sessions', '.last-session-start.json'), old, old);
+  assert.equal(cloud.rows()['hooks fired (session-start)'].status, 'PASS');
+});
+
+test('a local machine keeps its checks, advice, and marker rule', t => {
+  const local = cloudSession(t, {
+    list: [],
+    registry: core => ({ 'rstaff@rstaff': [{ installPath: core }] }),
+    env: { CLAUDE_CODE_REMOTE: '' },
+  });
+  local.start();
+  assert.equal(fs.existsSync(path.join(local.home, '.rstaff')), false, 'no marker outside a control repo');
+  const rows = local.rows();
+  assert.deepEqual(FAILS(rows), ['control repo layout', 'marketplace registered', 'plugin installed + enabled',
+    'RSTAFF_HOME', 'hooks fired (session-start)']);
+  assert.match(rows['marketplace registered'].note, /claude plugin marketplace add/);
+  assert.match(rows['plugin installed + enabled'].note, /claude plugin install rstaff@rstaff/);
+  assert.match(rows['control repo layout'].note, /or create one with \/rstaff:setup$/);
+  assert.match(rows.RSTAFF_HOME.note, /shell profile/);
 });

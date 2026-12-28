@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
+const { isCloud, CLOUD_HOME_FIX, cloudMarkerHome, syncedDir } = require('./cloud.js');
 const backlogRoot = require('./locate.js').locate('rstaff-backlog');
 const state = backlogRoot ? require(path.join(backlogRoot, 'scripts', 'lib-state.js')) : null;
 const delegationRoot = require('./locate.js').locate('rstaff-delegation');
@@ -83,9 +84,10 @@ function checkPluginLoads(spawn = spawnSync) {
   try {
     const result = spawn('claude', ['plugin', 'list', '--json'], { encoding: 'utf8', timeout: 10000 });
     if (result.status !== 0) return { status: 'INFO', note: 'claude unavailable — skipping plugin load checks' };
-    const list = pluginList(result.stdout).filter(p => /^rstaff(?:-[a-z0-9-]+)?@rstaff$/.test(p.id));
+    const list = pluginList(result.stdout).filter(p => /^rstaff(?:-[a-z0-9-]+)?@(?:rstaff|synced)$/.test(p.id));
     const failed = list.filter(p => p.loaded === false || p.status === 'failed to load'
       || p.status === 'not loaded' || (Array.isArray(p.errors) && p.errors.length > 0));
+    if (failed.some(p => p.id.endsWith('@synced'))) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: correct it in your claude.ai plugins (add a missing dependency there), then start a new session` };
     if (failed.length) return { status: 'WARN', note: `${failed.map(p => p.id).join(', ')} failed to load — FIX: claude plugin marketplace add obra/superpowers-marketplace` };
     return { status: 'PASS', note: `${list.length} installed rstaff plugin(s); no load failures reported` };
   } catch (_) {
@@ -193,7 +195,7 @@ function sh(cmd, args) {
   const markerOk = exists(path.join(HOME, 'rstaff.json'));
   const profilesOk = exists(path.join(HOME, 'profiles'));
   add('control repo layout', markerOk ? (profilesOk ? 'PASS' : 'WARN') : (STATIC ? 'INFO' : 'FAIL'),
-    !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : `no rstaff.json at ${HOME} — is this the control repo? export RSTAFF_HOME=<control repo path>, or create one with /rstaff:setup`)
+    !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : `no rstaff.json at ${HOME} — ${isCloud() ? CLOUD_HOME_FIX : 'is this the control repo? export RSTAFF_HOME=<control repo path>, or create one with /rstaff:setup'}`)
       : (profilesOk ? 'rstaff.json + profiles/' : 'no profiles/ dir yet — add profiles/<repo>.md to manage a repo'));
   // 4a. var/store/backlog/ is the live store; a root backlog/ is the frozen legacy copy.
   // Only for the configured RSTAFF_HOME: a checkout found by walking up (a clone
@@ -242,11 +244,15 @@ if (!STATIC) {
     catch (_) { settingsBroken = true; }
   }
 
+  // A plugin synced from the claude.ai account needs neither a marketplace nor an install.
+  const synced = offline() ? null : syncedDir();
+
   // 6. marketplace registered — a marketplace named "rstaff" from any source.
   //    The control repo need not be the marketplace: a marketplace install
   //    registers a GitHub/remote source while RSTAFF_HOME points elsewhere.
   //    Trust the CLI when it answers; only read files if the CLI itself failed.
-  {
+  if (synced) add('marketplace registered', 'PASS', 'not needed: rstaff is synced from your claude.ai account');
+  else {
     const fix = 'claude plugin marketplace add <rstaff repo or path>';
     const r = sh('claude', ['plugin', 'marketplace', 'list', '--json']);
     let list = null;
@@ -265,15 +271,23 @@ if (!STATIC) {
   {
     const r = sh('claude', ['plugin', 'list', '--json']);
     if (r.status === 0) {
-      let on = false;
+      let on = false; let listed = false;
+      const id = synced ? 'rstaff@synced' : 'rstaff@rstaff';
       try {
-        const list = pluginList(r.stdout);
-        on = list.some((p) => p.id === 'rstaff@rstaff' && p.enabled === true);
+        const entries = pluginList(r.stdout).filter((p) => p.id === id);
+        listed = entries.length > 0;
+        on = entries.some((p) => p.enabled === true);
       } catch (_) {}
-      add('plugin installed + enabled', on ? 'PASS' : 'FAIL', on ? 'claude CLI' : 'not installed/enabled — run claude plugin install rstaff@rstaff (or: claude plugin enable rstaff@rstaff)');
+      if (synced) add('plugin installed + enabled', on ? 'PASS' : 'FAIL', on ? 'claude CLI (synced from your claude.ai account)'
+        : listed ? 'synced but disabled — run claude plugin enable rstaff@synced, then start a new session'
+          : `${synced} exists but Claude Code does not list it — check rstaff in your claude.ai plugins, then start a new session`);
+      else add('plugin installed + enabled', on ? 'PASS' : 'FAIL', on ? 'claude CLI' : 'not installed/enabled — run claude plugin install rstaff@rstaff (or: claude plugin enable rstaff@rstaff)');
     } else {
-      const on = settings && settings.enabledPlugins && settings.enabledPlugins['rstaff@rstaff'] === true;
-      add('plugin installed + enabled', on ? 'PASS' : 'FAIL', on ? 'settings.json (claude CLI unavailable)' : 'run claude plugin install rstaff@rstaff');
+      const enabled = (settings && settings.enabledPlugins) || {};
+      const on = enabled['rstaff@rstaff'] === true;
+      if (synced) add('plugin installed + enabled', enabled['rstaff@synced'] === false ? 'FAIL' : 'PASS', enabled['rstaff@synced'] === false
+        ? 'synced but disabled — run claude plugin enable rstaff@synced, then start a new session' : 'synced plugin folder (claude CLI unavailable)');
+      else add('plugin installed + enabled', on ? 'PASS' : 'FAIL', on ? 'settings.json (claude CLI unavailable)' : 'run claude plugin install rstaff@rstaff');
     }
   }
 
@@ -355,17 +369,23 @@ if (!STATIC) {
     const envOk = envHome && exists(path.join(envHome, 'rstaff.json'));
     const settingsHome = (settings && settings.env && settings.env.RSTAFF_HOME) || '';
     const settingsOk = settingsHome && exists(path.join(settingsHome, 'rstaff.json'));
-    if (envOk && settingsOk && envHome !== settingsHome) add('RSTAFF_HOME', 'WARN', `shell (${envHome}) and settings.json (${settingsHome}) disagree`);
+    // One environment variable reaches every process of a cloud session, hooks included.
+    if (isCloud() && envOk) add('RSTAFF_HOME', 'PASS', envHome);
+    else if (isCloud() && exists(path.join(HOME, 'rstaff.json'))) add('RSTAFF_HOME', 'WARN', `unset/invalid; ${HOME} was found from this folder only — set RSTAFF_HOME=${HOME} as an environment variable in the cloud environment's settings, then start a new session`);
+    else if (isCloud()) add('RSTAFF_HOME', 'FAIL', "unset/invalid — the fix under 'control repo layout' sets it");
+    else if (envOk && settingsOk && envHome !== settingsHome) add('RSTAFF_HOME', 'WARN', `shell (${envHome}) and settings.json (${settingsHome}) disagree`);
     else if (envOk || settingsOk) add('RSTAFF_HOME', envOk && settingsOk ? 'PASS' : 'WARN', envOk && settingsOk ? envHome : `only ${envOk ? 'shell env' : 'settings.json'} sets it — set both: export RSTAFF_HOME in your shell profile and env.RSTAFF_HOME in ~/.claude/settings.json`);
     else add('RSTAFF_HOME', 'FAIL', 'unset/invalid in both shell and ~/.claude/settings.json — export RSTAFF_HOME=<control repo path> in your shell profile and set env.RSTAFF_HOME in ~/.claude/settings.json');
   }
 
   // 9. hooks live: SessionStart marker ------------------------------------------
   {
-    const marker = path.join(HOME, 'var', 'sessions', '.last-session-start.json');
+    // A cloud session starts on a fresh disk, so there a marker of any age is its own.
+    const marker = path.join(isCloud() ? cloudMarkerHome() : HOME, 'var', 'sessions', '.last-session-start.json');
     const age = Date.now() - mtime(marker);
+    const fresh = isCloud() || age < DAY;
     if (!exists(marker)) add('hooks fired (session-start)', 'FAIL', 'no liveness marker yet — open a fresh Claude session, then re-run /health');
-    else add('hooks fired (session-start)', age < DAY ? 'PASS' : 'FAIL', age < DAY ? `last fired ${Math.round(age / 60000)}m ago` : `marker is ${Math.round(age / DAY)}d old — ${bridge.policy ? "see 'hook policy'" : 'plugin may not be loading'}`);
+    else add('hooks fired (session-start)', fresh ? 'PASS' : 'FAIL', fresh ? `last fired ${Math.round(age / 60000)}m ago` : `marker is ${Math.round(age / DAY)}d old — ${bridge.policy ? "see 'hook policy'" : 'plugin may not be loading'}`);
   }
 
   // 11. product profile for cwd ---------------------------------------------------
@@ -374,7 +394,7 @@ if (!STATIC) {
     if (path.resolve(cwd) === path.resolve(HOME)) add('product profile (cwd)', 'PASS', 'in the control repo itself');
     else {
       const prof = path.join(HOME, 'profiles', `${lib.slug(cwd)}.md`);
-      add('product profile (cwd)', exists(prof) ? 'PASS' : 'WARN', exists(prof) ? prof : `no profiles/${lib.slug(cwd)}.md — create one so the loop knows this repo's verify/run commands`);
+      add('product profile (cwd)', exists(prof) ? 'PASS' : 'WARN', exists(prof) ? prof : isCloud() && !exists(path.join(HOME, 'rstaff.json')) ? "needs a control repo first — see 'control repo layout'" : `no profiles/${lib.slug(cwd)}.md — create one so the loop knows this repo's verify/run commands`);
     }
   }
 
