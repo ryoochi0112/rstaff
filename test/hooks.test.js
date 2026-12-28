@@ -829,15 +829,20 @@ test('session-start warns LOUDLY when no control repo resolves', () => {
   assert.doesNotMatch(r.stderr + (ctx || ''), /install-apply\.sh/);
   assert.match(ctx || '', /export RSTAFF_HOME=/);
 });
-test('session-start names a fix that works in a cloud session, and leaves its marker there', () => {
+test('session-start says memory is off in a cloud session without asking for a repo, and leaves its marker there', () => {
   const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-lonely-cloud-'));
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-home-cloud-'));
   const marker = path.join(fakeHome, '.rstaff', 'var', 'sessions', '.last-session-start.json');
   const env = { HOME: fakeHome, CLAUDE_CODE_REMOTE: 'true' };
   const ctx = runHook('session-start.js', [], { cwd: lonely }, env).out.hookSpecificOutput.additionalContext;
-  assert.match(ctx, /control repo NOT found/);
-  assert.match(ctx, /cloud environment/);
-  assert.doesNotMatch(ctx, /shell profile/);
+  assert.match(ctx, /memory is OFF in this cloud session/);
+  assert.match(ctx, /nothing to fix/);
+  // Not every cloud session belongs to a project, so the pointer is conditional.
+  assert.match(ctx, /If this session is in a claude\.ai project/);
+  assert.doesNotMatch(ctx, /NOT found|private|RSTAFF_HOME|shell profile/);
+  const bad = runHook('session-start.js', [], { cwd: lonely }, { ...env, RSTAFF_HOME: '/nonexistent-xyz' }).out.hookSpecificOutput.additionalContext;
+  assert.match(bad, /RSTAFF_HOME=\/nonexistent-xyz is invalid/);
+  assert.match(bad, /Fix: .*cloud environment's settings/);
   assert.ok(fs.existsSync(marker));
   fs.rmSync(marker);
   assert.equal(runHook('session-start.js', [], { cwd: lonely }, { ...env, RSTAFF_QUIET: '1' }).stdout, '');

@@ -366,20 +366,22 @@ console.log(JSON.stringify(process.argv[3] === 'marketplace' ? [] : ${JSON.strin
 }
 const FAILS = rows => Object.keys(rows).filter(check => rows[check].status === 'FAIL');
 
-test('health in a cloud session fails only on the absent control repo, with a fix that works there', t => {
+test('health in a cloud session treats an absent control repo as normal', t => {
   const cloud = cloudSession(t);
   assert.equal(cloud.start().status, 0);
   const rows = cloud.rows();
-  assert.deepEqual(FAILS(rows), ['control repo layout', 'RSTAFF_HOME']);
+  assert.deepEqual(FAILS(rows), []);
+  assert.equal(rows['control repo layout'].status, 'INFO');
+  assert.equal(rows.RSTAFF_HOME.status, 'INFO');
   assert.equal(rows['marketplace registered'].status, 'PASS');
   assert.equal(rows['plugin installed + enabled'].status, 'PASS');
   assert.equal(rows['hooks fired (session-start)'].status, 'PASS');
   assert.match(rows['rstaff plugin loads'].note, /^1 installed/);
-  assert.match(rows['control repo layout'].note, /cloud environment/);
+  assert.match(rows['control repo layout'].note, /memory is OFF in this cloud session/);
   for (const [check, { note }] of Object.entries(rows)) {
-    assert.doesNotMatch(note, /shell profile|settings\.json|marketplace add|plugin install /, check);
+    assert.doesNotMatch(note, /private|shell profile|settings\.json|marketplace add|plugin install /, check);
   }
-  assert.match(rows['product profile (cwd)'].note, /control repo first/);
+  assert.match(rows['product profile (cwd)'].note, /no git repo in this folder/);
 });
 
 test('health in a cloud session is free of FAIL once RSTAFF_HOME names a control repo', t => {
@@ -392,6 +394,14 @@ test('health in a cloud session is free of FAIL once RSTAFF_HOME names a control
   const rows = cloud.rows();
   assert.deepEqual(FAILS(rows), []);
   assert.equal(rows.RSTAFF_HOME.status, 'PASS');
+});
+
+test('health in a cloud session fails on an RSTAFF_HOME that names no control repo', t => {
+  const rows = cloudSession(t, { env: { RSTAFF_HOME: '/nonexistent-xyz' } }).rows();
+  for (const check of ['control repo layout', 'RSTAFF_HOME']) {
+    assert.equal(rows[check].status, 'FAIL', check);
+    assert.match(rows[check].note, /RSTAFF_HOME=\/nonexistent-xyz .*cloud environment's settings/, check);
+  }
 });
 
 test('health in a cloud session still fails on a hook that never ran and on a disabled or missing plugin', t => {
@@ -446,7 +456,7 @@ test('health in a cloud session recognises a plugin updated while the session wa
   const r = spawnSync(process.execPath, [path.join(account, 'rstaff~g2', 'scripts', 'health.js'), '--json'],
     { cwd: cloud.home, encoding: 'utf8', env: cloud.env });
   const fails = JSON.parse(r.stdout).results.filter(row => row.status === 'FAIL').map(row => row.check);
-  assert.deepEqual(fails, ['control repo layout', 'RSTAFF_HOME']);
+  assert.deepEqual(fails, []);
 });
 
 test('an enabled registry install outranks a synced copy', t => {

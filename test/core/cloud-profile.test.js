@@ -56,7 +56,7 @@ test('a cloud session gets the verify command of every cloned repo with no setup
   fs.mkdirSync(path.join(ws.work, 'not-a-repo'));
   fs.writeFileSync(path.join(ws.work, 'not-a-repo', 'Makefile'), 'verify:\n');
   const ctx = ws.context();
-  assert.match(ctx, /control repo NOT found/);
+  assert.match(ctx, /memory is OFF in this cloud session/);
   assert.match(ctx, /Verify command — api\n\*\*Verify \(DoD\):\*\* `make verify` \(found in its Makefile\)/);
   assert.match(ctx, /Verify command — web\n\*\*Verify \(DoD\):\*\* `npm run verify` \(found in its package\.json\)/);
   assert.doesNotMatch(ctx, /— notes|not-a-repo/);
