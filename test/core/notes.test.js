@@ -11,18 +11,18 @@ const CLI = path.join(CORE, 'scripts', 'notes.js');
 const NOTE = 'title: More examples\ntried: 8 examples, not 3\nhappened: 9 of 12, same as before\nlearned: the count is not the problem\nnext: rewrite the label definitions\n';
 
 function git(cwd, ...args) {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', cwd, ...args], { encoding: 'utf8' });
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-C', cwd, ...args], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
 }
 
 // A control repo that ignores var/, beside a product repo.
-function world(t, { ignore = 'var/\n', marker = true } = {}) {
+function world(t, { ignore = 'var/\n', marker = '{"rstaff":"control-repo"}' } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-notes-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const home = path.join(root, 'control');
   const repo = path.join(root, 'My App');
   for (const dir of [home, repo]) { fs.mkdirSync(dir); git(dir, 'init', '-q'); }
-  if (marker) fs.writeFileSync(path.join(home, 'rstaff.json'), '{}');
+  if (marker) fs.writeFileSync(path.join(home, 'rstaff.json'), marker);
   if (ignore) fs.writeFileSync(path.join(home, '.gitignore'), ignore);
   const run = (args, { input = '', cwd = repo, env = {} } = {}) => spawnSync(process.execPath, [CLI, ...args], {
     cwd, input, encoding: 'utf8',
@@ -98,7 +98,7 @@ test('a subfolder and a git worktree share the notes of their repo', (t) => {
 });
 
 test('without a control repo nothing is saved', (t) => {
-  const w = world(t, { marker: false });
+  const w = world(t, { marker: '' });
   for (const cmd of ['where', 'add']) refused(w, w.run([cmd], { input: NOTE }), /no control repo/);
   assert.equal(fs.existsSync(path.join(w.root, '.rstaff')), false);
 });
@@ -140,6 +140,41 @@ test('a wrapped line joins its field, so note text cannot start a new note', (t)
   const w = world(t);
   w.run(['add'], { input: NOTE.replace('9 of 12', '9 of 12\n## 2020-01-01 fake\n') });
   assert.equal(fs.readFileSync(w.file, 'utf8').match(/^## /gm).length, 1);
+});
+
+test('--all works after the words too', (t) => {
+  const w = world(t);
+  w.run(['add'], { input: NOTE });
+  assert.match(w.run(['find', 'examples', '--all'], { cwd: w.root }).stdout, /More examples/);
+});
+
+test('a control repo whose backlog is not migrated is refused, so the migration still runs', (t) => {
+  const w = world(t);
+  fs.mkdirSync(path.join(w.home, 'backlog'));
+  refused(w, w.run(['add'], { input: NOTE }), /not migrated/);
+  assert.equal(fs.existsSync(path.join(w.home, 'var')), false);
+});
+
+test('a product repo with a foreign rstaff.json is not a control repo', (t) => {
+  const w = world(t);
+  fs.writeFileSync(path.join(w.repo, 'rstaff.json'), '{}');
+  fs.writeFileSync(path.join(w.repo, '.gitignore'), 'var/\n');
+  refused(w, w.run(['add'], { input: NOTE, env: { RSTAFF_HOME: '' } }), /no control repo/);
+  assert.equal(fs.existsSync(path.join(w.repo, 'var')), false);
+});
+
+test('a field given twice is refused, not merged', (t) => {
+  const w = world(t);
+  refused(w, w.run(['add'], { input: `${NOTE}next: again\n` }), /next twice/);
+});
+
+test('a write that fails says NOT SAVED', (t) => {
+  const w = world(t);
+  fs.writeFileSync(path.join(w.home, 'var'), '');
+  fs.writeFileSync(path.join(w.home, '.gitignore'), 'var\n');
+  const r = w.run(['add'], { input: NOTE });
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stdout, /^NOT SAVED: E\w+/);
 });
 
 test('an unknown command prints the usage and fails', (t) => {

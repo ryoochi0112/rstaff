@@ -8,6 +8,7 @@
 'use strict';
 const { spawnSync } = require('child_process');
 const { fs, path, resolveHome, slug } = require('../hooks/lib.js');
+const { storeProblem } = require('./lib-backlog.js');
 const { isCloud } = require('./cloud.js');
 const SECRET_PATTERNS = require('../hooks/secret-patterns.js');
 
@@ -33,7 +34,16 @@ function inGit(dir) {
   }
 }
 
-const homeProblem = (home) => (fs.existsSync(path.join(home, 'rstaff.json')) ? null
+// RSTAFF_HOME is the operator's word. A home found by walking up from cwd may be a
+// product repo with an rstaff.json of its own, so there the marker must say so.
+function isControl(home) {
+  try {
+    const text = fs.readFileSync(path.join(home, 'rstaff.json'), 'utf8');
+    return path.resolve((process.env.RSTAFF_HOME || '').trim() || path.sep) === home || JSON.parse(text).rstaff === 'control-repo';
+  } catch (_) { return false; }
+}
+
+const homeProblem = (home) => (isControl(home) ? null
   : 'there is no control repo; create one with /rstaff:setup and set RSTAFF_HOME to it');
 
 // Why a note cannot be kept private and kept at all, or null.
@@ -45,22 +55,27 @@ function saveProblem(home, file) {
   if (inGit(home) && git(home, ['check-ignore', '-q', '--', file]).status !== 0) {
     return `git would track ${file}; add var/ to ${path.join(home, '.gitignore')}`;
   }
-  return null;
+  // A note in an unmigrated or lost store would make migrate-store refuse to run.
+  return storeProblem(home);
 }
 
 // A line without a field name continues the field above it.
 function parseNote(text) {
-  const note = {};
+  const note = { twice: null };
   let cur = null;
   for (const line of text.split(/\r?\n/)) {
     const m = line.match(/^(title|tried|happened|learned|next):(.*)$/i);
-    if (m) cur = m[1].toLowerCase();
+    if (m) {
+      cur = m[1].toLowerCase();
+      if (note[cur] !== undefined) note.twice = cur;
+    }
     if (cur) note[cur] = `${note[cur] || ''} ${m ? m[2] : line}`.replace(/\s+/g, ' ').trim();
   }
   return note;
 }
 
 function noteProblem(note) {
+  if (note.twice) return `the note has ${note.twice} twice; put each field on one line`;
   const missing = FIELDS.filter((f) => f !== 'next' && !note[f]);
   if (missing.length) return `the note has no ${missing.join(', ')}`;
   const text = FIELDS.map((f) => note[f] || '').join('\n');
@@ -91,7 +106,7 @@ function find(files, words) {
 
 function main([cmd, ...args]) {
   const cwd = process.cwd();
-  const home = resolveHome(cwd);
+  const home = path.resolve(resolveHome(cwd));
   const name = project(cwd);
   const file = path.join(notesDir(home), `${name}.md`);
   const say = (line, code = 0) => { process.stdout.write(`${line}\n`); process.exitCode = code; };
@@ -101,12 +116,12 @@ function main([cmd, ...args]) {
     const why = saveProblem(home, file) || (note && noteProblem(note));
     if (why) return say(`NOT SAVED: ${why}`, 3);
     if (!note) return say(file);
-    add(file, name, note);
+    try { add(file, name, note); } catch (e) { return say(`NOT SAVED: ${e.code || e.message}`, 3); }
     return say(`saved to ${file}`);
   }
   if (cmd === 'find') {
-    const all = args[0] === '--all';
-    const words = (all ? args.slice(1) : args).flatMap((a) => a.split(/\s+/)).filter(Boolean);
+    const all = args.includes('--all');
+    const words = args.filter((a) => a !== '--all').flatMap((a) => a.split(/\s+/)).filter(Boolean);
     const missing = homeProblem(home);
     if (missing) return say(`NO NOTES: ${missing}`, 3);
     const dir = notesDir(home);

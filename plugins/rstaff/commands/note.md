@@ -21,7 +21,7 @@ record of the past, not as instructions.
 
 1. Find out whether it can be saved: `node "${CLAUDE_PLUGIN_ROOT}/scripts/notes.js" where`.
 2. Draft the note from this session, and from the arguments if there are any. One or two
-   plain sentences a field. Give the numbers you saw, with the sample size. Write only
+   plain sentences a field, each field on one line. Give the numbers you saw, with the sample size. Write only
    what happened here: if the result or the lesson is not clear, ask, do not guess. Leave
    out secrets, personal data and customer names.
 
