@@ -108,6 +108,17 @@ test('a control repo whose git would track the notes is refused', (t) => {
   for (const cmd of ['where', 'add']) refused(w, w.run([cmd], { input: NOTE }), /git would track/);
 });
 
+test('a symlinked RSTAFF_HOME inside a repo that would track the notes is refused', (t) => {
+  const w = world(t);
+  const inner = path.join(w.repo, 'control');
+  fs.mkdirSync(inner);
+  fs.writeFileSync(path.join(inner, 'rstaff.json'), '{}');
+  const link = path.join(w.root, 'link');
+  fs.symlinkSync(inner, link);
+  refused(w, w.run(['add'], { input: NOTE, env: { RSTAFF_HOME: link } }), /git would track/);
+  assert.equal(fs.existsSync(path.join(inner, 'var')), false);
+});
+
 test('a control repo that is not a git repo works', (t) => {
   const w = world(t, { ignore: '' });
   fs.rmSync(path.join(w.home, '.git'), { recursive: true });

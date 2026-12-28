@@ -47,8 +47,8 @@ Notes are for quick, informal trials. To decide whether a prompt, model or tool 
 ships, use `/rstaff-ai:experiment`, which fixes the control and the pass mark in advance.
 
 Notes live in the control repo at `var/store/notes/<repo>.md`, one file per project, and
-you can edit them by hand. As with profiles and tickets, two projects whose folders have
-the same name share a file. rstaff saves a note only where git ignores the file. With no
+you can edit them by hand. As with profiles and tickets, two projects whose folder
+names match share a file; case, punctuation and letters outside a-z do not count. rstaff saves a note only where git ignores the file. With no
 control repo, or in a cloud session, it shows the note and says it was not saved.
 
 ## What one feature run looks like

@@ -28,7 +28,7 @@ function project(cwd) {
 }
 
 function inGit(dir) {
-  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
+  for (let d = fs.realpathSync(dir); ; d = path.dirname(d)) {
     if (fs.existsSync(path.join(d, '.git'))) return true;
     if (d === path.dirname(d)) return false;
   }
