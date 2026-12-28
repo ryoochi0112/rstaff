@@ -19,8 +19,22 @@ function checklistKeys() {
   return [...section.matchAll(/^- `([^`]+)`/gm)].map(m => m[1]);
 }
 
-test('checklist has five keys', () => {
-  assert.equal(checklistKeys().length, 5);
+test('checklist has six keys, and SKILL.md and the agent both say six', () => {
+  assert.equal(checklistKeys().length, 6);
+  assert.match(read(SKILL), /against these six items/);
+  assert.match(read(AGENT), /exactly these six keyed items/);
+});
+
+test('leakage follows the guideline section and exempts a notebook with no model', () => {
+  const skill = read(SKILL);
+  assert.match(skill, /^## No data leakage$/m);
+  const item = skill.match(/^- `leakage`: (.*)$/m);
+  assert.ok(item, 'checklist has a leakage item');
+  assert.match(item[1], /"No data leakage"/);
+  assert.match(item[1], /trains or evaluates no model passes/);
+  const agent = read(AGENT);
+  assert.ok(agent.includes('`## No data leakage`'), 'agent reads the guideline section');
+  assert.match(agent, /trains or evaluates no model never\s+gets a `leakage` finding/);
 });
 
 test('agent is read-only: tools line is exactly Read, Grep, Glob', () => {
@@ -31,7 +45,9 @@ test('agent is read-only: tools line is exactly Read, Grep, Glob', () => {
 
 test('agent body names every checklist key and the verdict contract', () => {
   const body = read(AGENT).split(/^---$/m).slice(2).join('---');
-  for (const key of checklistKeys()) assert.ok(body.includes('`' + key + '`'), `agent names ${key}`);
+  const listed = body.match(/keyed items: ([^.]*)\./);
+  assert.ok(listed, 'agent lists its keyed items');
+  assert.deepEqual([...listed[1].matchAll(/`([^`]+)`/g)].map(m => m[1]), checklistKeys());
   assert.ok(body.includes('verdict: pass'));
   assert.ok(body.includes('verdict: fail ('));
   assert.ok(body.includes('cell <n>  <key>: <finding>'));

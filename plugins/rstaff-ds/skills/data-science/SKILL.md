@@ -71,10 +71,11 @@ intermediate frames, put each check in its own cell, and finish with Restart & R
 All. Do not change results while tidying; if a number moves, find out why.
 
 ## Review checklist
-An independent reviewer judges a notebook against these five items. Each finding
+An independent reviewer judges a notebook against these six items. Each finding
 cites a cell.
 - `validation`: the notebook states what it checked (schema, nulls, ranges, duplicates) and what it found, before any conclusion.
 - `assumptions`: the notebook states its assumptions (filters, units, window, handling of nulls) before the conclusion that depends on them.
+- `leakage`: every value a model trains on or is scored with follows "No data leakage" above. A notebook that trains or evaluates no model passes; totals and averages that only describe the data are not leakage.
 - `no-dumps`: no cell prints a full table or a long list; outputs are head-sized slices or aggregates.
 - `raw-immutable`: nothing writes to or overwrites a file under the raw data location.
 - `no-secrets`: no cell source or output contains a token, key, password, or connection string.
