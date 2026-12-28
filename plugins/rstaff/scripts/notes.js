@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// Experiment notes: what was tried, what happened, what was learned. One Markdown
+// file per project, var/store/notes/<project>.md in the control repo, newest last.
+//   node notes.js where                   the file notes go to, or why none can be saved
+//   node notes.js add < note              lines "title:", "tried:", "happened:", "learned:", "next:" (optional)
+//   node notes.js find [--all] [words]    notes that hold every word, newest first
+// Exit 3 = nothing saved (or nowhere to look), 2 = usage.
+'use strict';
+const { spawnSync } = require('child_process');
+const { fs, path, resolveHome, slug } = require('../hooks/lib.js');
+const { isCloud } = require('./cloud.js');
+const SECRET_PATTERNS = require('../hooks/secret-patterns.js');
+
+const FIELDS = ['title', 'tried', 'happened', 'learned', 'next'];
+const USAGE = 'usage: notes.js where | add < note | find [--all] [words]';
+
+const notesDir = (home) => path.join(home, 'var', 'store', 'notes');
+const git = (dir, args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
+
+// The project is the main checkout's folder name, so a subfolder or a worktree
+// shares its notes.
+function project(cwd) {
+  const r = git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel']);
+  if (r.status !== 0) return slug(cwd);
+  const [common, top] = r.stdout.trim().split('\n');
+  return slug(path.basename(common) === '.git' ? path.dirname(common) : top);
+}
+
+function inGit(dir) {
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) return true;
+    if (d === path.dirname(d)) return false;
+  }
+}
+
+const homeProblem = (home) => (fs.existsSync(path.join(home, 'rstaff.json')) ? null
+  : 'there is no control repo; create one with /rstaff:setup and set RSTAFF_HOME to it');
+
+// Why a note cannot be kept private and kept at all, or null.
+function saveProblem(home, file) {
+  if (isCloud()) return 'this is a cloud session, and its disk goes away with it';
+  const missing = homeProblem(home);
+  if (missing) return missing;
+  // Only a clear "ignored" from git counts; an error in a git repo refuses too.
+  if (inGit(home) && git(home, ['check-ignore', '-q', '--', file]).status !== 0) {
+    return `git would track ${file}; add var/ to ${path.join(home, '.gitignore')}`;
+  }
+  return null;
+}
+
+// A line without a field name continues the field above it.
+function parseNote(text) {
+  const note = {};
+  let cur = null;
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^(title|tried|happened|learned|next):(.*)$/i);
+    if (m) cur = m[1].toLowerCase();
+    if (cur) note[cur] = `${note[cur] || ''} ${m ? m[2] : line}`.replace(/\s+/g, ' ').trim();
+  }
+  return note;
+}
+
+function noteProblem(note) {
+  const missing = FIELDS.filter((f) => f !== 'next' && !note[f]);
+  if (missing.length) return `the note has no ${missing.join(', ')}`;
+  const text = FIELDS.map((f) => note[f] || '').join('\n');
+  const hit = SECRET_PATTERNS.find(([re]) => re.test(text));
+  return hit ? `the note holds a possible ${hit[1]}; take it out` : null;
+}
+
+function today(now = new Date()) {
+  const two = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+function add(file, name, note) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const lead = fs.existsSync(file) ? '' : `# Experiment notes: ${name}\n`;
+  const body = FIELDS.slice(1).filter((f) => note[f]).map((f) => `- ${f}: ${note[f]}\n`).join('');
+  fs.appendFileSync(file, `${lead}\n## ${today()} ${note.title}\n${body}`);
+}
+
+function find(files, words) {
+  const want = words.map((w) => w.toLowerCase());
+  return files.flatMap((file) => fs.readFileSync(file, 'utf8').split(/^(?=## )/m)
+    .filter((b) => b.startsWith('## '))
+    .filter((b) => want.every((w) => b.toLowerCase().includes(w)))
+    .reverse()
+    .map((b) => ({ name: path.basename(file, '.md'), text: b.trim() })));
+}
+
+function main([cmd, ...args]) {
+  const cwd = process.cwd();
+  const home = resolveHome(cwd);
+  const name = project(cwd);
+  const file = path.join(notesDir(home), `${name}.md`);
+  const say = (line, code = 0) => { process.stdout.write(`${line}\n`); process.exitCode = code; };
+
+  if (cmd === 'where' || cmd === 'add') {
+    const note = cmd === 'add' ? parseNote(fs.readFileSync(0, 'utf8')) : null;
+    const why = saveProblem(home, file) || (note && noteProblem(note));
+    if (why) return say(`NOT SAVED: ${why}`, 3);
+    if (!note) return say(file);
+    add(file, name, note);
+    return say(`saved to ${file}`);
+  }
+  if (cmd === 'find') {
+    const all = args[0] === '--all';
+    const words = (all ? args.slice(1) : args).flatMap((a) => a.split(/\s+/)).filter(Boolean);
+    const missing = homeProblem(home);
+    if (missing) return say(`NO NOTES: ${missing}`, 3);
+    const dir = notesDir(home);
+    const files = all
+      ? (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort().map((f) => path.join(dir, f)) : [])
+      : [file].filter((f) => fs.existsSync(f));
+    const hits = find(files, words);
+    const scope = all ? 'any project' : name;
+    if (!hits.length) return say(`no note in ${scope} ${words.length ? `matches: ${words.join(' ')}` : 'yet'}`);
+    return say(hits.map((h) => (all ? `[${h.name}]\n${h.text}` : h.text)).join('\n\n'));
+  }
+  process.stderr.write(`${USAGE}\n`);
+  process.exitCode = 2;
+}
+
+main(process.argv.slice(2));

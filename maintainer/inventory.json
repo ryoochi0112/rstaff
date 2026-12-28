@@ -527,6 +527,11 @@
   },
   {
    "from": null,
+   "to": "plugins/rstaff/scripts/notes.js",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
    "to": "plugins/rstaff/scripts/repo-profile.js",
    "dest": "rstaff"
   },
@@ -1128,6 +1133,11 @@
   {
    "from": null,
    "to": "plugins/rstaff/hooks/store-snapshot.js",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/commands/note.md",
    "dest": "rstaff"
   },
   {

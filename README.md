@@ -4,7 +4,7 @@
 
 rstaff gives Claude Code three things: memory, security hooks, and human gates. Two peer plugins, `pstack` and `superpowers`, do the engineering.
 
-* **Memory**: A control repo holds one profile per product repo. The profile records the verify, run, QA and ship commands. A hook shows the matching profile at session start. The control repo also holds the backlog.
+* **Memory**: A control repo holds one profile per product repo. The profile records the verify, run, QA and ship commands. A hook shows the matching profile at session start. The control repo also holds the backlog and your experiment notes (`/rstaff:note`).
 
 * **Security hooks**: One hook denies known hook-bypass commands. Another hook stops known secret formats from being written or sent.
 

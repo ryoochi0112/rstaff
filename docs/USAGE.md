@@ -36,6 +36,20 @@ contains the JSON result envelope.
 The brief is sent to Vertex AI. After each run, the adapter removes the Gemini
 CLI's per-run chat log, so the CLI keeps no local copy of the brief.
 
+## Experiment notes
+
+When you drop an idea or switch approach, type `/rstaff:note`. Claude drafts a short
+note from the session (tried, happened, learned, next), you correct it, and it is saved
+on your yes. `/rstaff:note find <words>` brings back the notes that hold every word;
+add `--all` to search every project. Before you try something, look for a note on it.
+
+Notes are for quick, informal trials. To decide whether a prompt, model or tool change
+ships, use `/rstaff-ai:experiment`, which fixes the control and the pass mark in advance.
+
+Notes live in the control repo at `var/store/notes/<repo>.md`, one file per project, and
+you can edit them by hand. rstaff saves a note only where git ignores the file. With no
+control repo, or in a cloud session, it shows the note and says it was not saved.
+
 ## What one feature run looks like
 
 Say the feature is "invite links expire after 7 days" in a product repo that has
