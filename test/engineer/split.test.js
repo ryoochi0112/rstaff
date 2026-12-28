@@ -59,8 +59,8 @@ test('the removed engineering loop ships nowhere and the pstack rule is present'
   assert.ok(rule.split('\n').length <= 45);
 });
 
-test('core commands are exactly health setup prune and old filenames ship nowhere', () => {
-  assert.deepEqual(fs.readdirSync(path.join(CORE, 'commands')).sort(), ['health.md', 'prune.md', 'setup.md']);
+test('core commands are exactly health setup prune note and old filenames ship nowhere', () => {
+  assert.deepEqual(fs.readdirSync(path.join(CORE, 'commands')).sort(), ['health.md', 'note.md', 'prune.md', 'setup.md']);
   assert.equal(fs.existsSync(path.join(CORE, 'agents')), false, 'core ships no agents since the reviewer retired');
   for (const file of files(PLUGINS)) {
     assert.ok(!['plan.md', 'batch.md'].includes(path.basename(file)), `old command filename: ${file}`);

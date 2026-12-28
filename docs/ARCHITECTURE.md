@@ -41,6 +41,7 @@ rstaff/
                                         #   commit old enough does not ignore var/
     backlog/<repo>.md                  # per-repo ticket store
     roadmaps/<repo>.md                 # per-repo roadmap (goal, steps, scores, pri rule)
+    notes/<repo>.md                    # per-repo experiment notes (/rstaff:note)
     .migrated                          # migrate-store marker (source commit + time); on the
                                         #   first run, written just after <git dir>/rstaff-store-migrated
   backlog/<repo>.md                    # frozen legacy copy, still tracked; nothing reads it
