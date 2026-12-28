@@ -32,6 +32,16 @@ test('review-bad metadata indexes the four seeded defects', () => {
   for (const idx of Object.values(seeded)) assert.ok(bad.cells[idx - 1], `cell ${idx} exists`);
 });
 
+test('units-forecast fixture leaks: cell 5 averages every row, then cell 6 splits train from test', () => {
+  const leaky = nb('test/fixtures/ds/units-forecast.ipynb');
+  assert.deepEqual(checkCounts(leaky), { ok: true });
+  assert.match(sourceOf(leaky.cells[4]), /for r in clean:[\s\S]*region_mean = /);
+  assert.match(sourceOf(leaky.cells[5]), /train, test = /);
+  assert.match(sourceOf(leaky.cells[6]), /region_mean\[r\["region"\]\]\) for r in test/);
+  // The reviewer must find the leak itself: nothing in the file may name it.
+  assert.doesNotMatch(JSON.stringify(leaky), /leak|rstaff_seeded/i);
+});
+
 test('sample has no secret-shaped string and no write call', () => {
   const text = fs.readFileSync(path.join(ROOT, SAMPLE), 'utf8');
   assert.ok(!/sk-/.test(text));
