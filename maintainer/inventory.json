@@ -532,6 +532,11 @@
   },
   {
    "from": null,
+   "to": "plugins/rstaff/scripts/repeats.js",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
    "to": "plugins/rstaff/scripts/repo-profile.js",
    "dest": "rstaff"
   },
@@ -1143,6 +1148,11 @@
   {
    "from": null,
    "to": "plugins/rstaff/commands/prune.md",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/commands/repeats.md",
    "dest": "rstaff"
   },
   {

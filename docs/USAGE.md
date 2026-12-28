@@ -51,6 +51,21 @@ you can edit them by hand. As with profiles and tickets, two projects whose fold
 names match share a file; case, punctuation and letters outside a-z do not count. rstaff saves a note only where git ignores the file. With no
 control repo, or in a cloud session, it shows the note and says it was not saved.
 
+## Repeated tasks
+
+Every few weeks, type `/rstaff:repeats`. Claude reads what you asked for in past
+sessions, finds the tasks that came up three or more times, and proposes a new skill
+or a change to one you have. It shows the evidence first and writes nothing until you
+pick. `/rstaff:repeats 60 my-app` looks back 60 days in one project.
+
+`pstack:reflect` looks at the current session only and improves the skills it used. Use
+that after one session, and `/rstaff:repeats` across many.
+
+What it can read depends on where it runs. On your own machine it reads that machine's
+transcripts, which Claude Code deletes after 30 days by default (`cleanupPeriodDays`). In
+a cloud session it reads your cloud sessions through the session tools, when the session
+has them. Neither sees the other's sessions.
+
 ## What one feature run looks like
 
 Say the feature is "invite links expire after 7 days" in a product repo that has

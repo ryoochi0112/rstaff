@@ -1291,6 +1291,6 @@ if (require.main === module) {
 module.exports = {
   BUDGET, storeDir, storeFile, journalFile, parse, serialize, newEntryId, readStore, wasSetUp, markSetUp, acceptLoss, acceptCommand,
   newJournalId, journalEntries, writeStore, undo, recentWrite, renderSection,
-  humanText, readTranscript, provenance, normalise, validate, PROMPTS, callModel, admit, certify, judgeOn, reflect, backfill,
+  humanText, readTranscript, clean, hasSecret, provenance, normalise, validate, PROMPTS, callModel, admit, certify, judgeOn, reflect, backfill,
   proposePrune, applyPrune,
 };

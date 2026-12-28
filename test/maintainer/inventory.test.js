@@ -14,8 +14,8 @@ const BUILD_ONLY_PREFIX = 'maintainer/public-overlay/';
 const CORE_ALLOWED = new Set([
   '.claude-plugin/plugin.json', 'hooks/hooks.json',
   ...['lib', 'guard-bash', 'session-start', 'session-end', 'secret-scan', 'route', 'store-snapshot'].map(n => `hooks/${n}.js`),
-  ...['lib-backlog', 'lib-review-rounds', 'lib-memory', 'lib-recipes', 'health', 'locate', 'setup', 'nbgate', 'nbgate-expand', 'hook-bridge', 'notes'].map(n => `scripts/${n}.js`),
-  ...['health', 'setup', 'prune', 'note'].map(n => `commands/${n}.md`),
+  ...['lib-backlog', 'lib-review-rounds', 'lib-memory', 'lib-recipes', 'health', 'locate', 'setup', 'nbgate', 'nbgate-expand', 'hook-bridge', 'notes', 'repeats'].map(n => `scripts/${n}.js`),
+  ...['health', 'setup', 'prune', 'note', 'repeats'].map(n => `commands/${n}.md`),
   'rules/security.md',
   'templates/Makefile.sample', 'templates/profile.sample.md',
   'hooks/secret-patterns.js', 'recipes.md', 'route-corpus.tsv', 'scripts/repo-profile.js', 'scripts/source-root.js', 'scripts/cloud.js',
