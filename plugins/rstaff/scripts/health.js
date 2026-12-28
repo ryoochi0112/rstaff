@@ -391,9 +391,23 @@ if (!STATIC) {
   // 11. product profile for cwd ---------------------------------------------------
   {
     const cwd = process.cwd();
+    const profileOf = (dir) => path.join(HOME, 'profiles', `${lib.slug(dir)}.md`);
+    const { REPO_PROFILE, cloudRepos, repoSource } = require('./repo-profile.js');
+    const repos = isCloud() ? cloudRepos(cwd, HOME) : [];
     if (path.resolve(cwd) === path.resolve(HOME)) add('product profile (cwd)', 'PASS', 'in the control repo itself');
-    else {
-      const prof = path.join(HOME, 'profiles', `${lib.slug(cwd)}.md`);
+    else if (repos.length) {
+      // The same order session start uses: control repo, the repo's own file, detection.
+      const found = repos.map((dir) => {
+        if (exists(profileOf(dir))) return { ok: true, from: profileOf(dir) };
+        const source = repoSource(dir);
+        return source.profile ? { ok: true, from: `its own ${REPO_PROFILE}` }
+          : { ok: false, from: source.verify ? 'verify command only' : 'nothing found' };
+      });
+      const ok = found.every((entry) => entry.ok);
+      add('product profile (cwd)', ok ? 'PASS' : 'WARN', repos.map((dir, i) => `${lib.slug(dir)}: ${found[i].from}`).join('; ')
+        + (ok ? '' : ` — to add run/QA commands and facts, commit a filled ${REPO_PROFILE} to the repo (format: ${path.join(PLUGIN, 'templates', 'profile.sample.md')}; whoever can read the repo can read it)`));
+    } else {
+      const prof = profileOf(cwd);
       add('product profile (cwd)', exists(prof) ? 'PASS' : 'WARN', exists(prof) ? prof : isCloud() && !exists(path.join(HOME, 'rstaff.json')) ? "needs a control repo first — see 'control repo layout'" : `no profiles/${lib.slug(cwd)}.md — create one so the loop knows this repo's verify/run commands`);
     }
   }

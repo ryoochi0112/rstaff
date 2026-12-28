@@ -65,6 +65,18 @@ function renderProfile(product, verify, adapters) {
     : profile + '\n## experiment.adapters\n```json\n' + JSON.stringify(adapters, null, 2) + '\n```\n';
 }
 
+// What a profile text still lacks, and what is left of it without its placeholder lines.
+function profileState(text) {
+  const holds = (marker) => text.includes(marker);
+  // Untouched: every placeholder that setup leaves for the operator is still there.
+  const fresh = renderProfile('', '');
+  return {
+    unfilled: PROFILE_PLACEHOLDERS.some(holds),
+    untouched: PROFILE_PLACEHOLDERS.filter((marker) => fresh.includes(marker)).every(holds),
+    body: text.split('\n').filter((line) => !PROFILE_PLACEHOLDERS.some((marker) => line.includes(marker))).join('\n').trim(),
+  };
+}
+
 function setup({ home, product, verify: override, name }) {
   const pm = name !== undefined;
   if (typeof home !== 'string' || !home.trim() || (pm && (product !== undefined || override !== undefined))
@@ -179,7 +191,7 @@ function parseArgs(args) {
   return options;
 }
 
-module.exports = { PROFILE_PLACEHOLDERS, detectVerify, renderProfile, setup, parseArgs };
+module.exports = { PROFILE_PLACEHOLDERS, detectVerify, renderProfile, profileState, setup, parseArgs };
 if (require.main === module) {
   try {
     process.stdout.write(JSON.stringify(setup(parseArgs(process.argv.slice(2)))) + '\n');
