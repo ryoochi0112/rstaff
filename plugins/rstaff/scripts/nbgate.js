@@ -73,6 +73,32 @@ function summarize(stderr) {
   return hit || lines[lines.length - 1] || 'nbconvert failed';
 }
 
+const PIP_LINE = 'nbgate: python with nbconvert and ipykernel is required: pip install nbconvert ipykernel';
+
+// How to start a python that has nbconvert and ipykernel: `py` itself, else `py` with the two
+// packages layered on by `uv run` from uv's cache. Nothing is installed into py's environment,
+// and the packages it already has stay importable. --no-project keeps uv off the repo's pyproject.
+function resolvePython(py, env) {
+  const probe = spawnSync(py, ['-c', 'import sys; print(sys.executable, flush=True); import nbconvert, ipykernel'],
+    { encoding: 'utf8', env });
+  if (probe.error) {
+    return { error: `nbgate: cannot run ${py} (${probe.error.code || probe.error.message}); set RSTAFF_NBGATE_PYTHON to a working python` };
+  }
+  if (probe.status === 0) return { cmd: py, args: [] };
+  // uv looks a bare name up in its own order, so hand it the path this python reports.
+  const exe = probe.stdout.trim();
+  if (!exe) return { error: PIP_LINE };
+  const args = ['run', '--quiet', '--no-project', '--python', exe, '--with', 'nbconvert', '--with', 'ipykernel', '--', 'python'];
+  const uv = spawnSync('uv', [...args, '-c', 'import nbconvert, ipykernel'], { encoding: 'utf8', env });
+  if (uv.error && uv.error.code === 'ENOENT') {
+    return { error: `${PIP_LINE} (or install uv, and the gate fetches them itself)` };
+  }
+  if (uv.error || uv.status !== 0) {
+    return { error: `${PIP_LINE}\nnbgate: uv could not supply them: ${uv.error ? uv.error.message : summarize(uv.stderr)}` };
+  }
+  return { cmd: 'uv', args, note: `nbgate: ${exe} lacks nbconvert or ipykernel; running it through uv` };
+}
+
 function main(argv, env = process.env) {
   const out = (s) => process.stdout.write(`${s}\n`);
   const err = (s) => process.stderr.write(`${s}\n`);
@@ -88,11 +114,9 @@ function main(argv, env = process.env) {
   }
   const py = env.RSTAFF_NBGATE_PYTHON || 'python3';
   const timeout = env.RSTAFF_NBGATE_TIMEOUT || 600;
-  const pre = spawnSync(py, ['-c', 'import nbconvert, ipykernel'], { encoding: 'utf8', env: cleanEnv(env) });
-  if (pre.error || pre.status !== 0) {
-    err('nbgate: python with nbconvert and ipykernel is required: pip install nbconvert ipykernel');
-    return 2;
-  }
+  const python = resolvePython(py, cleanEnv(env));
+  if (python.error) { err(python.error); return 2; }
+  if (python.note) err(python.note);
   let tmp;
   const rows = [];
   try {
@@ -121,7 +145,7 @@ function main(argv, env = process.env) {
       }
       if (!counts.endsWith('ok')) problems.push(counts);
       const target = path.join(copy, nb);
-      const r = spawnSync(py, ['-m', 'nbconvert', '--to', 'notebook', '--execute',
+      const r = spawnSync(python.cmd, [...python.args, '-m', 'nbconvert', '--to', 'notebook', '--execute',
         `--ExecutePreprocessor.timeout=${timeout}`, '--output-dir', outDir, '--output', String(i), target],
       { cwd: path.dirname(target), encoding: 'utf8', env: cleanEnv(env), maxBuffer: 1 << 28 });
       let fresh = 'fresh run ok';

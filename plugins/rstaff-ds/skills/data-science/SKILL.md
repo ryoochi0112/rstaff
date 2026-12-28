@@ -16,7 +16,19 @@ out-of-order cell is broken.
 
 The gate for this is `rstaff:nbgate`: a fresh-kernel re-run of every notebook in the
 repo plus a run-order check. It runs on a throwaway copy, so your tree is not
-changed. Run it before you say the work is done.
+changed. Run it before you say the work is done. `rstaff:nbgate` is a name in a
+profile, not a command or a skill. If your session shows a profile with an expanded
+verify command, run that. Otherwise run this from inside the analysis repo:
+
+```sh
+CORE="$(node "<this skill's folder>/../../scripts/locate.js" rstaff)" || { echo "rstaff core plugin absent, so the gate did not run; install it: claude plugin install rstaff@rstaff"; exit 1; }
+node "$CORE/scripts/nbgate.js"
+```
+
+It needs git, Node and Python. If Python lacks `nbconvert` or `ipykernel`, the gate
+gets them through `uv` without installing anything into your environment or repo.
+`nbgate: GREEN` with exit 0 is the pass. If the gate did not run (exit 2, or core
+absent), say so; never report the notebook as done.
 
 ## Look before you conclude
 1. **Inspect first.** Check shape, dtypes, nulls, ranges, duplicates, and the key's

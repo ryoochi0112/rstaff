@@ -26,4 +26,5 @@ PROMPT: Review notebook <notebook-abs-path> against the checklist in <skill-abs-
 Never pass the conversation, your reasoning, or any other context.
 
 Print the agent's output verbatim. If the Task fails, print `review did not run` and
-stop. The verdict is advisory; the done signal stays `rstaff:nbgate`.
+stop. The verdict is advisory; the done signal stays `rstaff:nbgate`, which the skill
+file's "Done means it re-runs" section shows how to run.

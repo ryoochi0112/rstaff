@@ -1,6 +1,8 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 
@@ -44,4 +46,39 @@ test('command spawns the reviewer fresh, with only the two paths', () => {
   assert.ok(prompt, 'command has a PROMPT: template line');
   assert.deepEqual(prompt[1].match(/<[a-z-]+>/g), ['<notebook-abs-path>', '<skill-abs-path>']);
   assert.match(cmd, /never pass[^.]*(conversation|reasoning)/i);
+});
+
+// Runs the gate command exactly as SKILL.md prints it, from a git repo with no notebooks.
+function runGateFromSkill(t, plugins) {
+  const block = read(SKILL).match(/```sh\n([\s\S]*?nbgate\.js[\s\S]*?)```/);
+  assert.ok(block, 'SKILL.md has a runnable gate block');
+  assert.ok(block[1].includes("<this skill's folder>"), 'the block names the skill folder');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-ds-gate-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  for (const name of plugins) fs.cpSync(path.join(ROOT, 'plugins', name), path.join(tmp, 'plugins dir', name), { recursive: true });
+  const work = path.join(tmp, 'work');
+  fs.mkdirSync(work);
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: path.join(tmp, 'config') };
+  for (const k of ['RSTAFF_HOME', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[k];
+  spawnSync('git', ['init', '-q'], { cwd: work, env });
+  const script = block[1].replaceAll("<this skill's folder>", path.join(tmp, 'plugins dir/rstaff-ds/skills/data-science'));
+  return spawnSync('bash', ['-c', script], { cwd: work, env, encoding: 'utf8' });
+}
+
+test('the skill\'s own gate command runs with no control repo', (t) => {
+  const r = runGateFromSkill(t, ['rstaff', 'rstaff-ds']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.trim(), 'nbgate: 0 notebooks');
+});
+
+test('without rstaff core the skill\'s gate command fails and names the install', (t) => {
+  const r = runGateFromSkill(t, ['rstaff-ds']);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout + r.stderr, /claude plugin install rstaff@rstaff/);
+  assert.doesNotMatch(r.stdout + r.stderr, /Cannot find module/);
+});
+
+test('the review command points at the skill section that runs the gate', () => {
+  assert.match(read(SKILL), /^## Done means it re-runs$/m);
+  assert.ok(read(COMMAND).replace(/\s+/g, ' ').includes('"Done means it re-runs"'));
 });

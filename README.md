@@ -109,6 +109,10 @@ The gate (`rstaff:nbgate`) checks notebooks:
 - **Run order:** cells have counts 1..N in order.
 - **Fresh run:** notebooks run in a fresh kernel.
 
+The gate needs `nbconvert` and `ipykernel`, which the first line above installs. If your Python lacks them and `uv` is on `PATH`, the gate runs that Python through `uv run`, which adds the two packages from uv's cache and leaves your environment and repo unchanged. Packages in your Python's environment stay importable, but ones installed with `pip install --user` do not.
+
+Setup is optional for the gate. With no control repo, such as in a Claude Code cloud session, ask Claude to run the notebook gate; the `data-science` skill has the command.
+
 `RSTAFF_NBGATE_PYTHON` sets Python (default `python3`). `RSTAFF_NBGATE_TIMEOUT` sets timeout in seconds (default 600). Skip notebooks using `.rstaff-nbignore` globs.
 
 For a fresh-context review, run:
