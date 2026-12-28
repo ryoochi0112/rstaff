@@ -99,7 +99,7 @@ All three were **offline/online harness bugs invisible to output-only judgment**
 truncated rubric, an inverted answer key, and a validation gap misread as a model finding
 plus four silent infra failures. Each produced a number that looked like data. None of them
 were caught by reading verdicts; all three were caught by checking what the instrument
-actually delivered, fed it, or held constant. This is the regression `rstaff-ai:harness-validation`
+actually delivered, fed it, or held constant. This is the regression this skill
 exists to prevent: certify the instrument — fidelity, known-fail fixtures, mutation tests,
 cross-arm invariants — *before* any of its results are trusted, not after a surprising
 result prompts someone to go looking.

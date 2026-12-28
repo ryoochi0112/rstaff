@@ -1,6 +1,2 @@
-# Standalone violations deferred to library M2.
-agent-evaluation
-data-science
-experiment-design
-grilling
-harness-validation
+# Skills exempt from the standalone lint, one name per line, each with a reason.
+# None today; test/maintainer/standalone-lint.test.js keeps it that way.

@@ -13,8 +13,10 @@ const CLI = path.join(ROOT, 'maintainer/lib-skill-lint.js');
 const PENDING = path.join(ROOT, 'maintainer/standalone-pending.txt');
 const fixture = name => path.join(ROOT, 'test/fixtures/standalone', name, 'SKILL.md');
 const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
-const names = ['agent-evaluation', 'data-science',
-  'experiment-design', 'grilling', 'harness-validation'];
+const liveSkills = fs.readdirSync(path.join(ROOT, 'plugins')).flatMap((plugin) => {
+  const dir = path.join(ROOT, 'plugins', plugin, 'skills');
+  return fs.existsSync(dir) ? fs.readdirSync(dir).map(name => path.join(dir, name, 'SKILL.md')) : [];
+});
 
 for (const [name, line, token] of [
   ['unmarked', 6, 'RSTAFF_HOME'],
@@ -68,22 +70,40 @@ test('pending applies only to listed violators and warns for stale entries', t =
   assert.equal(stale.stdout, 'pending-stale: marked\n');
 });
 
-test('pending list contains exactly the eight contracted skills', () => {
-  assert.deepEqual([...readPending(PENDING)].sort(), names);
+test('no live skill is exempt from the standalone lint', () => {
+  assert.deepEqual([...readPending(PENDING)], []);
+  const result = run('--standalone', path.join(ROOT, 'plugins'));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.stdout, '');
 });
 
-test('removing grilling from a temporary pending list fails on the live skill', t => {
-  const pending = path.join(temp(t), 'pending.txt');
-  fs.writeFileSync(pending, [...readPending(PENDING)].filter(name => name !== 'grilling').join('\n'));
-  const result = run('--standalone', path.join(ROOT, 'plugins'), '--pending', pending);
+test('the live grilling skill fails once its with-rstaff markers are gone', t => {
+  const file = path.join(temp(t), 'grilling/SKILL.md');
+  fs.mkdirSync(path.dirname(file));
+  const live = fs.readFileSync(path.join(ROOT, 'plugins/rstaff-pm/skills/grilling/SKILL.md'), 'utf8');
+  fs.writeFileSync(file, live.replace(/<!-- \/?with-rstaff -->/g, ''));
+  const result = run('--standalone', file);
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /standalone .*\/grilling\/SKILL\.md:/);
 });
 
-test('default CLI runs standalone with the checked-in pending list', () => {
+test('outside with-rstaff blocks, no live skill body or reference needs an rstaff unit or plugin file', () => {
+  assert.ok(liveSkills.length > 0);
+  const files = liveSkills.flatMap((skill) => {
+    const refs = path.join(path.dirname(skill), 'references');
+    return [skill, ...(fs.existsSync(refs) ? fs.readdirSync(refs).map(name => path.join(refs, name)) : [])];
+  });
+  for (const file of files) {
+    const body = fs.readFileSync(file, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '')
+      .replace(/<!-- with-rstaff -->[\s\S]*?<!-- \/with-rstaff -->/g, '');
+    assert.deepEqual(body.match(/rstaff(?:-[a-z]+)?:[a-z][a-z-]*|CLAUDE_PLUGIN_ROOT|\brules\/\S+|locate\.js/g), null, file);
+  }
+});
+
+test('default CLI passes with nothing pending', () => {
   const result = run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.deepEqual(result.stdout.trim().split('\n').sort(), names.map(name => `pending: ${name}`));
+  assert.equal(result.stdout, '');
 });
 
 test('fenced tokens count, path substrings do not, and blocks end precisely', () => {

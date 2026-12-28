@@ -64,8 +64,9 @@ candidate_config_hash: <repeat of §6, kept alongside for a single provenance bl
 control_config_hash: <repeat of §5>
 model/endpoint provenance: <resolved model id (not floating alias), endpoint, region,
   API version, timestamp>
-harness_certificate_id: <id of the certificate from the harness-validation skill; missing/stale ⇒
-  INVALID-HARNESS, do not proceed>
+harness_certificate_id: <id of the certificate from the harness-validation skill or, if that skill
+  is not installed, a link to the recorded check that every grader passes a known-good answer
+  and fails a known-bad one; missing/stale ⇒ INVALID-HARNESS, do not proceed>
 
 ## 11. Lane
 lane: confirm

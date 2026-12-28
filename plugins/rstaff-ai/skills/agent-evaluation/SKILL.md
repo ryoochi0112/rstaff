@@ -1,15 +1,25 @@
 ---
 name: agent-evaluation
-description: Load when designing or revising the evidence used to measure an agent's capability, reliability, safety, or cost — choosing what cases to write, how to split dev vs hidden-confirmation vs regression vs temporal data, whether to grade the final output or the trajectory/outcome, which grader (deterministic/model/human) a claim needs, or whether a result needs `pass@1` or "must work every time" (`pass^k`). Do not load it to set a pass/fail threshold or declare a result (use rstaff-ai:experiment-design), to prove a grader catches the defect it claims to (use rstaff-ai:harness-validation), or to run one already-designed rubric scoring pass (use /rstaff-ai:eval).
+description: Load when designing or revising the evidence used to measure an agent's capability, reliability, safety, or cost — choosing what cases to write, how to split dev vs hidden-confirmation vs regression vs temporal data, whether to grade the final output or the trajectory/outcome, which grader (deterministic/model/human) a claim needs, or whether a result needs `pass@1` or "must work every time" (`pass^k`). Do not load it to set a pass/fail threshold or declare a result (use rstaff-ai:experiment-design), to prove a grader catches the defect it claims to (use rstaff-ai:harness-validation), or to run one already-designed rubric scoring pass.
 ---
 
 # Agent evaluation — evidence design, not just scoring
 
-The reusable judgment behind `/rstaff-ai:experiment` phases 2 and (feeding into) 8: **what evidence is
-appropriate to collect** before anyone scores anything. The discipline this skill draws on is
-`${CLAUDE_PLUGIN_ROOT}/rules/experiment.md` (two lanes, paired-same-batch, severity ≠
+This skill decides **what evidence is appropriate to collect** before anyone scores anything:
+the cases, the splits, and the graders.
+
+Use without rstaff: design the evidence with the steps below, and stop there. Fix the pass/fail
+threshold as a separate step, before anyone reads a result. Before trusting a grader, check that
+it fails an answer you broke on purpose. When a claim needs a model-based judge, run the
+deterministic checks first, then judge at least three times in a context that did not write the
+output.
+
+<!-- with-rstaff -->
+This is the judgment behind `/rstaff-ai:experiment` phases 2 and (feeding into) 8. The discipline
+it draws on is `${CLAUDE_PLUGIN_ROOT}/rules/experiment.md` (two lanes, paired-same-batch, severity ≠
 reproducibility, no-silent-exclusion) — this skill is *how you build* the cases, splits, and
 graders that rule's evidence requirements assume already exist.
+<!-- /with-rstaff -->
 
 The anti-pattern it kills: a case suite that is really "the five examples that motivated the
 prompt change," scored by whatever judge was easiest to wire up, read only for what the agent
@@ -75,6 +85,7 @@ you have a transcript.
 6. **Further evidence rules (6-8)** — non-compensable gates, human gold-set calibration, production-feedback promotion: see `references/splits-and-graders.md` section "Further evidence rules".
 
 
+<!-- with-rstaff -->
 ## Seam vs `rules/evaluation.md` — read both, they compose
 
 `rules/evaluation.md` governs **one execution pattern**: grounded deterministic checks running
@@ -112,3 +123,4 @@ output," `rules/evaluation.md` (and `/rstaff-ai:eval`/`rstaff-ai:eval-runner`) i
 If you find yourself picking a pass/fail threshold or declaring a result while writing cases, stop
 — that's `rstaff-ai:experiment-design`. If you find yourself asking "does this grader actually work / is the
 harness faithful to production," stop — that's `rstaff-ai:harness-validation`.
+<!-- /with-rstaff -->

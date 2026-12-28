@@ -5,13 +5,22 @@ description: Load before trusting, changing, or certifying an eval runner, case,
 
 # Harness validation — certify the instrument, not the result
 
-The reusable judgment behind `/rstaff-ai:experiment` phase 3 (Qualify the instrument): before any
-result from `rstaff-ai:agent-evaluation`'s cases and graders is allowed to feed
-`rstaff-ai:experiment-design`'s decision rule, the **instrument itself** must be shown to work.
-The discipline this skill draws on is `${CLAUDE_PLUGIN_ROOT}/rules/experiment.md`
-("certify the instrument first" — a green report over a broken or drifted harness is
-the worst outcome, because it looks like a pass) — this skill is *how you produce* the
-artifact that rule requires: a harness certificate.
+Before any result is allowed to feed a ship decision, the **instrument itself** must be
+shown to work. This skill produces the proof: a harness certificate. A green report over
+a broken or drifted harness is the worst outcome, because it looks like a pass.
+
+Use without rstaff: work through checks 1 to 5 below, fill in the certificate (6), and keep it
+next to the results it covers. While it is missing, stale or invalidated, report the result
+as `INVALID-HARNESS`, never as a pass or a fail. Choosing the cases and setting the threshold
+are separate steps.
+
+<!-- with-rstaff -->
+This is the judgment behind `/rstaff-ai:experiment` phase 3 (Qualify the instrument): it
+sits between `rstaff-ai:agent-evaluation`'s cases and graders and
+`rstaff-ai:experiment-design`'s decision rule. The discipline it draws on is
+`${CLAUDE_PLUGIN_ROOT}/rules/experiment.md` ("certify the instrument first") — this skill
+is *how you produce* the artifact that rule requires.
+<!-- /with-rstaff -->
 
 **Read `references/certificate-schema.md` before emitting or reading a certificate** —
 it defines the exact bound-hash fields and status values step 6 depends on.
@@ -94,8 +103,9 @@ gate — it does not get a pass by default.
 ## Does NOT own
 
 This skill decides **whether the instrument can be trusted** — nothing about what the
-evidence should contain or what counts as a valid decision:
+evidence should contain or what counts as a valid decision.
 
+<!-- with-rstaff -->
 - **What cases/splits/graders to design in the first place** → the `rstaff-ai:agent-evaluation`
   skill (dev vs hidden-confirmation vs regression vs temporal, outcome-vs-trajectory
   grading, grader-kind selection, `pass@1` vs `pass^k`). This skill certifies the
@@ -105,10 +115,10 @@ evidence should contain or what counts as a valid decision:
   contemporaneous control, practical threshold, the four result states). A certified
   instrument is a precondition for that skill's decision rule to mean anything — it is
   not the decision rule itself.
+<!-- /with-rstaff -->
 
 If you find yourself picking which cases to write or what the pass/fail threshold should
-be while auditing a grader, stop — that work belongs to one of the two skills above, not
-here.
+be while auditing a grader, stop — that work is a separate step, not part of this one.
 
 **When a harness looks fine and you need to see how that claim fails in practice, read
 `references/harness-defect-examples.md`** — three worked defects, kept as the example
