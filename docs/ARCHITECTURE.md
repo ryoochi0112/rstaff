@@ -166,6 +166,20 @@ There `/rstaff:health` asks for neither, reads the session-start marker from
 `~/.rstaff/var/sessions/`, and names fixes for the cloud environment's settings
 instead of a shell profile (`scripts/cloud.js`).
 
+A cloud session starts in the folder above its clones, so there session start gives
+each clone a profile section, not the start folder. The first source that has one wins:
+1. `profiles/<repo>.md` in the control repo, when `RSTAFF_HOME` names one.
+2. `.rstaff/profile.md` committed in the repo itself, in the format of
+   `plugins/rstaff/templates/profile.sample.md`. Whoever can read the repo can read it,
+   so keep private facts and the `## credentials` section in the control repo.
+3. The verify command alone, found as `/rstaff:setup` finds it: a `verify` target in the
+   Makefile, a `verify` script in `package.json`, or notebooks.
+
+The second is content from the repo, not from the operator. It is quoted line by line and
+labelled so, a symlink is not followed, and its configuration facts do not make a review
+finding non-blocking. A local session reads only the first. Memory and backlog still need
+a control repo and do not outlast a cloud session (`scripts/repo-profile.js`).
+
 ## Backlog: the layer above a feature
 `var/store/backlog/<repo>.md` is the ticket store, a gitignored local file. Tickets sit **above** a feature:
 `/interview` can file several falsifiable tickets with different routes, and a
