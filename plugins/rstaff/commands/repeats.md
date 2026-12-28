@@ -17,8 +17,11 @@ pull request.
 node "${CLAUDE_PLUGIN_ROOT}/scripts/repeats.js" --days 30
 ```
 
-Add `--project '<name>'` when one was given. It lists each session's requests, by project.
+Replace 30 with the number of days given, and add `--project '<name>'` when one was given.
+It lists each session's requests, by project.
 
+- `MORE`: run it again with the `--skip` it names, and go on until no `MORE` line is left.
+  After 5 pages, stop and say how many older sessions you did not read.
 - `NO SESSIONS`: report that line and stop.
 - `CLOUD`: use the session tools this session has, whatever their exact names, and stay
   within the same days. Take the cheapest first:

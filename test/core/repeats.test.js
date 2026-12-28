@@ -63,19 +63,21 @@ test('a request or slash argument with a known secret is dropped, and emails are
   const w = world(t);
   const key = `ghp_${'a'.repeat(36)}`;
   w.session('/work/app', 'aaaaaaaa-1', [
-    rec.human(`push with ${key}`), slash('deploy', key), rec.human('mail the report to kim@example.com'),
+    rec.human(`push with ${key}`), slash('deploy', key), rec.human('mail the report to kim@example.invalid'),
   ]);
   const { stdout } = w.run();
   assert.doesNotMatch(stdout, /ghp_|kim@/);
+  assert.match(stdout, /2 requests left out for holding a secret/);
   assert.match(stdout, /mail the report to \[email\]/);
 });
 
 test('scripted runs are left out and counted', (t) => {
   const w = world(t);
   w.session('/work/app', 'aaaaaaaa-1', [{ ...rec.human('grade case 12'), entrypoint: 'sdk-cli' }]);
-  w.session('/work/app', 'bbbbbbbb-1', [{ ...rec.human('fix the footer'), entrypoint: 'cli' }]);
+  w.session('/work/app', 'bbbbbbbb-1', [{ ...rec.human('sdk words'), entrypoint: 'sdk-ts' }, { ...rec.human('fix the footer'), entrypoint: 'cli' }]);
   const { stdout } = w.run();
-  assert.doesNotMatch(stdout, /grade case/);
+  assert.doesNotMatch(stdout, /grade case|sdk words/);
+  assert.match(stdout, /- fix the footer/);
   assert.match(stdout, /1 scripted run left out/);
 });
 
@@ -88,7 +90,7 @@ test('--days sets the window and --project keeps one project', (t) => {
   const one = w.run(['--days', '60', '--project', 'app']).stdout;
   assert.match(one, /old request/);
   assert.doesNotMatch(one, /new request/);
-  for (const bad of [['--days', 'x'], ['--days', '0'], ['--project'], ['--nope']]) assert.equal(w.run(bad).status, 2, bad.join(' '));
+  for (const bad of [['--days', 'x'], ['--days', '0'], ['--project'], ['--skip', '-1'], ['--nope']]) assert.equal(w.run(bad).status, 2, bad.join(' '));
 });
 
 test('a worktree under .claude/worktrees counts as its own repo', (t) => {
@@ -98,18 +100,62 @@ test('a worktree under .claude/worktrees counts as its own repo', (t) => {
   assert.equal(w.run().stdout.match(/^## /gm).length, 1);
 });
 
-test('long input is cut, and the output says how much is missing', (t) => {
+test('a long list comes in pages that fit a Bash result and together hold every session', (t) => {
   const w = world(t);
   for (let i = 0; i < 40; i += 1) {
-    w.session('/work/app', `${String(i).padStart(8, '0')}-1`,
+    w.session(`/work/app${i % 3}`, `${String(i).padStart(8, '0')}-1`,
       Array.from({ length: 30 }, (_, n) => rec.human(`request ${n} ${'word '.repeat(200)}`)), { daysOld: i / 10 });
   }
+  const ids = [];
+  let skip = '0';
+  while (skip) {
+    const { stdout } = w.run(['--skip', skip]);
+    assert.ok(stdout.length < 30000, String(stdout.length));
+    assert.match(stdout, /18 more requests in this session/);
+    ids.push(...[...stdout.matchAll(/^### \S+ (\d{8})/gm)].map((m) => m[1]).sort());
+    skip = (stdout.match(/^MORE: .*--skip (\d+)\.$/m) || [])[1];
+  }
+  assert.deepEqual(ids, Array.from({ length: 40 }, (_, i) => String(i).padStart(8, '0')));
+  assert.match(w.run(['--skip', '40']).stdout, /^NO MORE: /);
+});
+
+test('shell output and messages from other agents are not requests, words sent with an image are', (t) => {
+  const w = world(t);
+  w.session('/work/app', 'aaaaaaaa-1', [
+    ...['bash-input', 'bash-stdout', 'task-notification', 'teammate-message id="x"'].map((tag) => rec.human(`<${tag}>MACHINE</x>`)),
+    { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'fix this layout' }, { type: 'image', source: {} }] } },
+  ]);
   const { stdout } = w.run();
-  assert.ok(stdout.length < 65000, String(stdout.length));
-  assert.match(stdout, /18 more requests in this session/);
-  const left = Number(stdout.match(/(\d+) older sessions did not fit/)[1]);
-  assert.equal(stdout.match(/^### /gm).length + left, 40);
-  assert.match(stdout, /^### \S+ 00000000/m);
+  assert.match(stdout, /- fix this layout\n/);
+  assert.doesNotMatch(stdout, /MACHINE/);
+});
+
+test('a request copied into a forked session counts once', (t) => {
+  const w = world(t);
+  const first = { ...rec.human('write the weekly report'), uuid: 'u1' };
+  w.session('/work/app', 'aaaaaaaa-1', [first], { daysOld: 2 });
+  w.session('/work/app', 'bbbbbbbb-1', [first, { ...rec.human('now translate it'), uuid: 'u2' }], { daysOld: 1 });
+  const { stdout } = w.run();
+  assert.match(stdout, /bbbbbbbb\n- now translate it\n### \S+ aaaaaaaa\n- write the weekly report\n/);
+});
+
+test('the window and the dates follow each request, not the file', (t) => {
+  const w = world(t);
+  const at = (days) => new Date(Date.now() - days * 86400000).toISOString();
+  w.session('/work/app', 'aaaaaaaa-1', [
+    { ...rec.human('an old request here'), timestamp: at(90) }, { ...rec.human('a later request here'), timestamp: at(5) },
+  ]);
+  const { stdout } = w.run();
+  assert.doesNotMatch(stdout, /old request/);
+  assert.ok(stdout.includes(`### ${at(5).slice(0, 10)} aaaaaaaa\n- a later request here`), stdout);
+});
+
+test('a long unbroken string does not stall it', (t) => {
+  const w = world(t);
+  w.session('/work/app', 'aaaaaaaa-1', [rec.human(`decode ${'a'.repeat(300000)}`)]);
+  const start = Date.now();
+  assert.match(w.run().stdout, /- decode a+…/);
+  assert.ok(Date.now() - start < 5000);
 });
 
 test('a broken line or an unreadable file does not stop the rest', (t) => {

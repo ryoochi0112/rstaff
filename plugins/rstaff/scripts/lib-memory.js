@@ -351,7 +351,8 @@ function renderSection(home, cwd, { now = Date.now(), budget = BUDGET, env = pro
 
 // --- transcripts: untrusted input -------------------------------------------------
 
-const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+// The lookbehind keeps a long unbroken string linear.
+const EMAIL = /(?<![^\s@])[^\s@]+@[^\s@]+\.[^\s@]+/;
 const NOT_HUMAN = /^(?:This session is being continued|<system-reminder>|<command-|<local-command-|\[Request interrupted)/;
 const hasSecret = (text) => SECRET_PATTERNS.some(([re]) => re.test(text));
 
