@@ -3,6 +3,7 @@
 // profile, credential preflight, backlog counts, and the memory store.
 'use strict';
 const { path, readEvent, resolveHome, isControlRepo, slug, safeRead, ensureDir, warn, emitContext, fs } = require('./lib');
+const { isCloud, CLOUD_HOME_FIX, cloudMarkerHome } = require('../scripts/cloud.js');
 
 const ev = readEvent();
 const cwd = ev.cwd || process.cwd();
@@ -20,6 +21,19 @@ try {
   recipes = `rstaff recipes: recipes.md unreadable (${e.code || e.message})\n`;
 }
 
+// Liveness marker: proof for /health that this hook actually fired. Only write
+// into a genuine rstaff control repo (see lib.isControlRepo) — otherwise a bare
+// walk-up hit on a foreign repo would drop untracked files into its tree. A cloud
+// session usually has no control repo, so there the marker also goes to ~/.rstaff.
+for (const dir of new Set([...(isControlRepo(home) ? [home] : []), ...(isCloud() ? [cloudMarkerHome()] : [])])) {
+  try {
+    const sess = path.join(dir, 'var', 'sessions');
+    ensureDir(sess);
+    fs.writeFileSync(path.join(sess, '.last-session-start.json'),
+      JSON.stringify({ ts: new Date().toISOString(), cwd, home }) + '\n');
+  } catch (e) { warn(`cannot write session marker: ${e.code || e.message}`); }
+}
+
 // No control repo anywhere → memory is OFF. Say so once, loudly — silent
 // no-op is silent memory loss. RSTAFF_QUIET=1 restores the old silence.
 if (!fs.existsSync(path.join(home, 'rstaff.json'))) {
@@ -27,21 +41,10 @@ if (!fs.existsSync(path.join(home, 'rstaff.json'))) {
   const why = process.env.RSTAFF_HOME
     ? `RSTAFF_HOME=${process.env.RSTAFF_HOME} is invalid`
     : 'RSTAFF_HOME unset, no rstaff.json found walking up';
-  const msg = `rstaff: control repo NOT found (${why}) — memory OFF. Fix: export RSTAFF_HOME=<control repo path> in your shell profile (create one with /rstaff:setup), then /rstaff:health.`;
+  const msg = `rstaff: control repo NOT found (${why}) — memory OFF. Fix: ${isCloud() ? CLOUD_HOME_FIX
+    : 'export RSTAFF_HOME=<control repo path> in your shell profile (create one with /rstaff:setup), then /rstaff:health'}.`;
   warn(msg);
   emitContext('SessionStart', `${msg}\n\n${recipes}`);
-}
-
-// Liveness marker: proof for /health that this hook actually fired. Only write
-// into a genuine rstaff control repo (see lib.isControlRepo) — otherwise a bare
-// walk-up hit on a foreign repo would drop untracked files into its tree.
-if (isControlRepo(home)) {
-  try {
-    const sess = path.join(home, 'var', 'sessions');
-    ensureDir(sess);
-    fs.writeFileSync(path.join(sess, '.last-session-start.json'),
-      JSON.stringify({ ts: new Date().toISOString(), cwd, home }) + '\n');
-  } catch (e) { warn(`cannot write session marker: ${e.code || e.message}`); }
 }
 
 // Warn (non-blocking) about dev tokens whose profile-recorded `expires:` date is

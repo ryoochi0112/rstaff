@@ -159,6 +159,12 @@ folder `RSTAFF_HOME` names. `install/install-apply.sh --install` keeps an
 start and in `/rstaff:health` finds the source through the registered `rstaff`
 marketplace when that is a local folder (`scripts/source-root.js`).
 
+**Cloud sessions.** Plugins synced from a claude.ai account sit in
+`~/.claude/plugins/synced/<account>/`, with no marketplace and no install registry.
+There `/rstaff:health` asks for neither, reads the session-start marker from
+`~/.rstaff/var/sessions/`, and names fixes for the cloud environment's settings
+instead of a shell profile (`scripts/cloud.js`).
+
 ## Backlog: the layer above a feature
 `var/store/backlog/<repo>.md` is the ticket store, a gitignored local file. Tickets sit **above** a feature:
 `/interview` can file several falsifiable tickets with different routes, and a
