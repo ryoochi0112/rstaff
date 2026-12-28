@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.17] - 2026-12-28
+
+### Changed
+- fix(health): follow a synced plugin into its updated folder (#12)
+- feat(rstaff-ds): check notebooks for data leakage in review (#11)
+- feat(nbgate): run without a control repo and get packages through uv (#10)
+- fix(health): judge cloud sessions by the synced plugin layout (#9)
+- docs(rstaff-ds): add a short data leakage guideline (#8)
+
 ## [0.20.16] - 2026-12-27
 
 ### Changed
