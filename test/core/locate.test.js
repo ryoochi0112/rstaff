@@ -218,3 +218,25 @@ test('disabled flag is scoped to the caller marketplace key', t => {
   settings(f, { enabledPlugins: { 'target@other': false } });
   assert.equal(locate('target', f), null);
 });
+
+// An open cloud session that gets a plugin update keeps `target` and adds `target~g2`
+// beside it (seen on 2026-12-28); the highest number is the one that runs.
+test('the newest generation of a synced sibling wins, compared as a number', t => {
+  const f = fixture(t);
+  const generation = (suffix, marked = true) => {
+    const dir = f.source + suffix;
+    fs.mkdirSync(marked ? path.join(dir, '.claude-plugin') : dir, { recursive: true });
+    if (marked) fs.writeFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), '{}');
+    return dir;
+  };
+  const second = generation('~g2');
+  assert.equal(locate('target', f), second, 'the first folder may be gone');
+  f.sourcePlugin();
+  generation('-extra');
+  generation('~gx');
+  generation('~g11', false);
+  assert.equal(locate('target', f), second, 'other names and unmarked folders do not count');
+  assert.equal(locate('target', { ...f, selfRoot: path.join(f.root, 'plugins', 'rstaff~g3') }), second);
+  const tenth = generation('~g10');
+  assert.equal(locate('target', f), tenth);
+});

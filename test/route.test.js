@@ -411,6 +411,9 @@ test('without a registry, the plugin folders beside rstaff decide', () => {
     assert.ok(block(prompt('Understand code'), env, hook)
       .includes(`Read tool on ${fs.realpathSync(synced)}/pstack/skills/how/SKILL.md (`));
     assert.equal(block(prompt('Acceptance criteria unknown'), env, hook), '');
+    fs.renameSync(path.join(synced, 'pstack'), path.join(synced, 'pstack~g2'));
+    assert.ok(block(prompt('Understand code'), env, hook)
+      .includes(`Read tool on ${fs.realpathSync(synced)}/pstack~g2/skills/how/SKILL.md (`), 'updated in an open session');
   } finally {
     fs.rmSync(config, { recursive: true, force: true });
   }

@@ -436,3 +436,24 @@ test('a local machine keeps its checks, advice, and marker rule', t => {
   assert.match(rows['control repo layout'].note, /or create one with \/rstaff:setup$/);
   assert.match(rows.RSTAFF_HOME.note, /shell profile/);
 });
+
+test('health in a cloud session recognises a plugin updated while the session was open', t => {
+  const cloud = cloudSession(t);
+  cloud.start();
+  const account = path.join(cloud.home, '.claude', 'plugins', 'synced', 'account');
+  fs.cpSync(path.join(account, 'rstaff'), path.join(account, 'rstaff~g2'), { recursive: true });
+  fs.rmSync(path.join(account, 'rstaff'), { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(account, 'rstaff~g2', 'scripts', 'health.js'), '--json'],
+    { cwd: cloud.home, encoding: 'utf8', env: cloud.env });
+  const fails = JSON.parse(r.stdout).results.filter(row => row.status === 'FAIL').map(row => row.check);
+  assert.deepEqual(fails, ['control repo layout', 'RSTAFF_HOME']);
+});
+
+test('an enabled registry install outranks a synced copy', t => {
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-elsewhere-'));
+  t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
+  const local = cloudSession(t, { list: [],
+    registry: () => ({ 'rstaff@rstaff': [{ installPath: elsewhere }] }), env: { CLAUDE_CODE_REMOTE: '' } });
+  fs.writeFileSync(path.join(local.home, '.claude', 'settings.json'), '{"enabledPlugins":{"rstaff@rstaff":true}}');
+  assert.equal(local.rows()['marketplace registered'].status, 'FAIL');
+});
