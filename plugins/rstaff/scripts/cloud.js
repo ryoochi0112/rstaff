@@ -6,11 +6,15 @@ const path = require('path');
 // Claude Code sets CLAUDE_CODE_REMOTE=true in a cloud session, for hooks and Bash alike.
 const isCloud = (env = process.env) => env.CLAUDE_CODE_REMOTE === 'true';
 
-// How to get a control repo where there is no shell profile to edit and the disk goes
-// away with the session. var/ is gitignored in a control repo, so only profiles arrive.
-const CLOUD_HOME_FIX = 'push your control repo to a private GitHub repo, add it to the session\'s repositories, '
-  + 'set RSTAFF_HOME=<its clone path> as an environment variable in the cloud environment\'s settings, then start a new session '
-  + '(this brings profiles; memory and backlog live in var/, which git ignores)';
+// A control repo is optional in a cloud session, so without one there is nothing to fix.
+// The session may be outside any claude.ai project, so that pointer is conditional.
+const CLOUD_MEMORY_OFF = 'rstaff memory is OFF in this cloud session, and there is nothing to fix: verify commands and '
+  + 'profiles come from the repos themselves. If this session is in a claude.ai project, that project\'s own memory '
+  + 'keeps notes between its sessions';
+
+// An RSTAFF_HOME that is set but names no control repo is a mistake, there as anywhere.
+const cloudHomeFix = (value) => `RSTAFF_HOME=${value} is invalid: remove it in the cloud environment's settings, `
+  + 'or set it to the clone path of a repo that has rstaff.json, then start a new session';
 
 // The control repo is normally absent in a cloud session, so the session-start marker
 // goes here, whatever folder the session or /health runs in.
@@ -28,4 +32,4 @@ function syncedDir(configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.hom
     .find((dir) => dir && dir.startsWith(root + path.sep)) || null;
 }
 
-module.exports = { isCloud, CLOUD_HOME_FIX, cloudMarkerHome, syncedDir };
+module.exports = { isCloud, CLOUD_MEMORY_OFF, cloudHomeFix, cloudMarkerHome, syncedDir };

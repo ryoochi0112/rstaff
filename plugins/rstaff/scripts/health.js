@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
-const { isCloud, CLOUD_HOME_FIX, cloudMarkerHome, syncedDir } = require('./cloud.js');
+const { isCloud, CLOUD_MEMORY_OFF, cloudHomeFix, cloudMarkerHome, syncedDir } = require('./cloud.js');
 const backlogRoot = require('./locate.js').locate('rstaff-backlog');
 const state = backlogRoot ? require(path.join(backlogRoot, 'scripts', 'lib-state.js')) : null;
 const delegationRoot = require('./locate.js').locate('rstaff-delegation');
@@ -194,13 +194,14 @@ function sh(cmd, args) {
 {
   const markerOk = exists(path.join(HOME, 'rstaff.json'));
   const profilesOk = exists(path.join(HOME, 'profiles'));
-  add('control repo layout', markerOk ? (profilesOk ? 'PASS' : 'WARN') : (STATIC ? 'INFO' : 'FAIL'),
-    !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : `no rstaff.json at ${HOME} — ${isCloud() ? CLOUD_HOME_FIX : 'is this the control repo? export RSTAFF_HOME=<control repo path>, or create one with /rstaff:setup'}`)
+  const configured = (process.env.RSTAFF_HOME || '').trim();
+  const optional = isCloud() && !configured;
+  add('control repo layout', markerOk ? (profilesOk ? 'PASS' : 'WARN') : (STATIC || optional ? 'INFO' : 'FAIL'),
+    !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : optional ? CLOUD_MEMORY_OFF : `no rstaff.json at ${HOME} — ${isCloud() ? cloudHomeFix(configured) : 'is this the control repo? export RSTAFF_HOME=<control repo path>, or create one with /rstaff:setup'}`)
       : (profilesOk ? 'rstaff.json + profiles/' : 'no profiles/ dir yet — add profiles/<repo>.md to manage a repo'));
   // 4a. var/store/backlog/ is the live store; a root backlog/ is the frozen legacy copy.
   // Only for the configured RSTAFF_HOME: a checkout found by walking up (a clone
   // or worktree of a control repo, CI) is not where the operator migrates.
-  const configured = (process.env.RSTAFF_HOME || '').trim();
   if (markerOk && configured && path.resolve(configured) === path.resolve(HOME)) {
     const B = require('./lib-backlog.js');
     const problem = B.storeProblem(HOME);
@@ -372,7 +373,7 @@ if (!STATIC) {
     // One environment variable reaches every process of a cloud session, hooks included.
     if (isCloud() && envOk) add('RSTAFF_HOME', 'PASS', envHome);
     else if (isCloud() && exists(path.join(HOME, 'rstaff.json'))) add('RSTAFF_HOME', 'WARN', `unset/invalid; ${HOME} was found from this folder only — set RSTAFF_HOME=${HOME} as an environment variable in the cloud environment's settings, then start a new session`);
-    else if (isCloud()) add('RSTAFF_HOME', 'FAIL', "unset/invalid — the fix under 'control repo layout' sets it");
+    else if (isCloud()) add('RSTAFF_HOME', envHome ? 'FAIL' : 'INFO', envHome ? cloudHomeFix(envHome) : 'unset — optional in a cloud session');
     else if (envOk && settingsOk && envHome !== settingsHome) add('RSTAFF_HOME', 'WARN', `shell (${envHome}) and settings.json (${settingsHome}) disagree`);
     else if (envOk || settingsOk) add('RSTAFF_HOME', envOk && settingsOk ? 'PASS' : 'WARN', envOk && settingsOk ? envHome : `only ${envOk ? 'shell env' : 'settings.json'} sets it — set both: export RSTAFF_HOME in your shell profile and env.RSTAFF_HOME in ~/.claude/settings.json`);
     else add('RSTAFF_HOME', 'FAIL', 'unset/invalid in both shell and ~/.claude/settings.json — export RSTAFF_HOME=<control repo path> in your shell profile and set env.RSTAFF_HOME in ~/.claude/settings.json');
@@ -408,7 +409,7 @@ if (!STATIC) {
         + (ok ? '' : ` — to add run/QA commands and facts, commit a filled ${REPO_PROFILE} to the repo (format: ${path.join(PLUGIN, 'templates', 'profile.sample.md')}; whoever can read the repo can read it)`));
     } else {
       const prof = profileOf(cwd);
-      add('product profile (cwd)', exists(prof) ? 'PASS' : 'WARN', exists(prof) ? prof : isCloud() && !exists(path.join(HOME, 'rstaff.json')) ? "needs a control repo first — see 'control repo layout'" : `no profiles/${lib.slug(cwd)}.md — create one so the loop knows this repo's verify/run commands`);
+      add('product profile (cwd)', exists(prof) ? 'PASS' : 'WARN', exists(prof) ? prof : isCloud() && !exists(path.join(HOME, 'rstaff.json')) ? 'no git repo in this folder or directly below it' : `no profiles/${lib.slug(cwd)}.md — create one so the loop knows this repo's verify/run commands`);
     }
   }
 

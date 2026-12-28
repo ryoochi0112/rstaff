@@ -164,7 +164,8 @@ marketplace when that is a local folder (`scripts/source-root.js`).
 `~/.claude/plugins/synced/<account>/`, with no marketplace and no install registry.
 There `/rstaff:health` asks for neither, reads the session-start marker from
 `~/.rstaff/var/sessions/`, and names fixes for the cloud environment's settings
-instead of a shell profile (`scripts/cloud.js`).
+instead of a shell profile (`scripts/cloud.js`). A control repo is optional there:
+without one, memory is off and neither the startup notice nor health asks for a fix.
 
 A cloud session starts in the folder above its clones, so there session start gives
 each clone a profile section, not the start folder. The first source that has one wins:

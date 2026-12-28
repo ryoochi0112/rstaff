@@ -3,7 +3,7 @@
 // profile, credential preflight, backlog counts, and the memory store.
 'use strict';
 const { path, readEvent, resolveHome, isControlRepo, slug, safeRead, ensureDir, warn, emitContext, fs } = require('./lib');
-const { isCloud, CLOUD_HOME_FIX, cloudMarkerHome } = require('../scripts/cloud.js');
+const { isCloud, CLOUD_MEMORY_OFF, cloudHomeFix, cloudMarkerHome } = require('../scripts/cloud.js');
 
 const ev = readEvent();
 const cwd = ev.cwd || process.cwd();
@@ -139,8 +139,10 @@ if (!fs.existsSync(path.join(home, 'rstaff.json'))) {
   const why = process.env.RSTAFF_HOME
     ? `RSTAFF_HOME=${process.env.RSTAFF_HOME} is invalid`
     : 'RSTAFF_HOME unset, no rstaff.json found walking up';
-  const msg = `rstaff: control repo NOT found (${why}) — memory OFF. Fix: ${isCloud() ? CLOUD_HOME_FIX
-    : 'export RSTAFF_HOME=<control repo path> in your shell profile (create one with /rstaff:setup), then /rstaff:health'}.`;
+  const envHome = (process.env.RSTAFF_HOME || '').trim();
+  const msg = isCloud() && !envHome ? `${CLOUD_MEMORY_OFF}.`
+    : `rstaff: control repo NOT found (${why}) — memory OFF. Fix: ${isCloud() ? cloudHomeFix(envHome)
+      : 'export RSTAFF_HOME=<control repo path> in your shell profile (create one with /rstaff:setup), then /rstaff:health'}.`;
   warn(msg);
   emitContext('SessionStart', [`${msg}\n`, recipes, ...(isCloud() ? profileSections() : [])].filter(Boolean).join('\n'));
 }
