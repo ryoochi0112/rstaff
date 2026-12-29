@@ -13,12 +13,38 @@ Use without rstaff: nothing else is needed. Follow this file.
 
 Write these parts in this order. The text above Details is at most about 12 short lines: 400 Japanese characters or 150 English words. A chart comes on top of that, kept small.
 
-1. **Answer.** One or two sentences that answer the question that was asked, with the number that matters and what it is compared with. A reader who stops here knows the result.
+1. **Answer.** At most two sentences that answer the question that was asked, with the number that matters and what it is compared with. A reader who stops here knows the result.
 2. **Chart.** One, only if it shows the answer faster than the sentence did. See below.
-3. **Why.** Two or three points that carry the answer, each with its evidence. Leave out what you tried and what did not matter.
-4. **Doubt.** The one thing most likely to make the answer wrong, and what would settle it. Pick the biggest; the others go under Details.
-5. **Decision.** What the reader must decide, with your recommendation. If there is nothing to decide, say so in one line.
+3. **Why.** Two or three points that carry the answer, one sentence each, with the evidence in it. Do not repeat the answer or read the chart aloud. Leave out what you tried and what did not matter.
+4. **Doubt.** At most two sentences: the one thing most likely to make the answer wrong, and what would settle it. Pick the biggest; the others go under Details.
+5. **Decision.** At most two sentences: what the reader must decide, and which option you recommend and why. If there is nothing to decide, say so in one line.
 6. **Details.** Method, full tables, other doubts, sources, how to repeat it. Fold them.
+
+This is the right length. The facts are made up:
+
+```markdown
+## 結論
+先週の遅配率は6.5%で、前の週の4.0%から2.5ポイント上がりました。増えたのは大阪だけです。
+
+**遅配が増えたのは大阪だけ**
+| 拠点 | 前の週 | 先週 |
+|---|---|---|
+| 大阪 | 4.1% | **11.8%** |
+| 東京 | 3.9% | 3.8% |
+
+## 理由
+- 大阪の遅配47件のうち39件は、火曜に始めた新しい仕分け手順の後に起きました。
+- 手順を変えていない東京は横ばいです。
+
+## 気になる点
+同じ火曜に大雨があり、影響を分けられません。今週の晴れた日の数字で確かめられます。
+
+## 決めてほしいこと
+大阪を元の手順に戻すかどうかです。すぐ戻せるので、今週だけ戻すことを勧めます。
+
+## 詳細
+- 出典: 配送記録、先週1,200件。
+```
 
 ## Language
 
@@ -53,7 +79,7 @@ When another skill knows the subject, such as a sport, a market or a product, it
 
 Read only what is above Details, and fix it if any answer is no:
 - Does the first sentence answer the question that was asked?
-- Is the text at most about 12 short lines, and the chart small?
+- Is the text at most about 12 short lines, and the chart small? Count it. If it is over, cut words and move points to Details; do not send it long.
 - Does every claim have a number or a named thing behind it?
 - Is there exactly one doubt, and is it the one that matters most?
 - Can the reader act on it without opening Details?
