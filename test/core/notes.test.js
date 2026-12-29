@@ -188,6 +188,53 @@ test('a write that fails says NOT SAVED', (t) => {
   assert.match(r.stdout, /^NOT SAVED: E\w+/);
 });
 
+test('entry prints the note as one page entry and saves nothing, also in the cloud', (t) => {
+  const w = world(t, { marker: '' });
+  const r = w.run(['entry', '--replaces', '2026-12-01-old-a1b2'], { input: NOTE, env: { CLAUDE_CODE_REMOTE: 'true' } });
+  assert.equal(r.status, 0, r.stderr);
+  const { path: at, data } = JSON.parse(r.stdout);
+  assert.match(at, /^entries\/\d{4}-\d{2}-\d{2}-more-examples-[0-9a-f]{4}$/);
+  assert.ok(Math.abs(Date.parse(data.date) - Date.now()) < 60000, data.date);
+  delete data.date;
+  assert.deepEqual(data, {
+    title: 'More examples', takeaway: 'the count is not the problem', about: 'my-app', kind: 'experiment',
+    body: '**Tried:** 8 examples, not 3\n**Happened:** 9 of 12, same as before\n**Next:** rewrite the label definitions',
+    replaces: '2026-12-01-old-a1b2',
+  });
+  assert.equal(fs.existsSync(path.join(w.home, 'var')), false);
+});
+
+test('two entries with one title get two ids, and no replaces field unless given', (t) => {
+  const w = world(t);
+  const [a, b] = [1, 2].map(() => JSON.parse(w.run(['entry'], { input: NOTE }).stdout));
+  assert.notEqual(a.path, b.path);
+  assert.equal('replaces' in a.data, false);
+  const slashed = JSON.parse(w.run(['entry'], { input: NOTE.replace('More examples', 'Use A/B split') }).stdout);
+  assert.match(slashed.path, /-use-a-b-split-[0-9a-f]{4}$/);
+});
+
+test('entry refuses a secret, an incomplete note and a bad --replaces', (t) => {
+  const w = world(t);
+  const secret = w.run(['entry'], { input: NOTE.replace('8 examples', `AKIA${'A'.repeat(16)}`) });
+  refused(w, secret, /AWS access key id/);
+  assert.doesNotMatch(secret.stdout, /AKIAA/);
+  refused(w, w.run(['entry'], { input: NOTE.replace(/^learned:.*\n/m, '') }), /no learned/);
+  for (const id of [[], ['a/b']]) refused(w, w.run(['entry', '--replaces', ...id], { input: NOTE }), /--replaces needs/);
+});
+
+test('project prints the name notes are filed under', (t) => {
+  const w = world(t, { marker: '' });
+  assert.equal(w.run(['project']).stdout.trim(), 'my-app');
+});
+
+test('the notes page reads the fields entry writes', (t) => {
+  const page = fs.readFileSync(path.join(CORE, 'templates', 'notes-page.html'), 'utf8');
+  const { path: at, data } = JSON.parse(world(t).run(['entry', '--replaces', 'x'], { input: NOTE }).stdout);
+  assert.ok(page.includes(`collection('${at.split('/')[0]}')`));
+  for (const field of Object.keys(data)) assert.match(page, new RegExp(`\\br\\.${field}\\b`), field);
+  assert.match(page, /<title>What we learned<\/title>/);
+});
+
 test('an unknown command prints the usage and fails', (t) => {
   const r = world(t).run(['nope']);
   assert.equal(r.status, 2);
