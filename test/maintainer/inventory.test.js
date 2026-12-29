@@ -17,7 +17,7 @@ const CORE_ALLOWED = new Set([
   ...['lib-backlog', 'lib-review-rounds', 'lib-memory', 'lib-recipes', 'health', 'locate', 'setup', 'nbgate', 'nbgate-expand', 'hook-bridge', 'notes', 'repeats'].map(n => `scripts/${n}.js`),
   ...['health', 'setup', 'prune', 'note', 'repeats'].map(n => `commands/${n}.md`),
   'rules/security.md',
-  'templates/Makefile.sample', 'templates/profile.sample.md',
+  'templates/Makefile.sample', 'templates/profile.sample.md', 'templates/notes-page.html',
   'hooks/secret-patterns.js', 'recipes.md', 'route-corpus.tsv', 'scripts/repo-profile.js', 'scripts/source-root.js', 'scripts/cloud.js',
 ]);
 

@@ -532,6 +532,11 @@
   },
   {
    "from": null,
+   "to": "plugins/rstaff/templates/notes-page.html",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
    "to": "plugins/rstaff/scripts/repeats.js",
    "dest": "rstaff"
   },
