@@ -220,7 +220,7 @@ test('disabled flag is scoped to the caller marketplace key', t => {
 });
 
 // An open cloud session that gets a plugin update keeps `target` and adds `target~g2`
-// beside it (seen on 2026-12-28); the highest number is the one that runs.
+// beside it (seen on 2026-12-28). With no manifest.json to ask, the highest number wins.
 test('the newest generation of a synced sibling wins, compared as a number', t => {
   const f = fixture(t);
   const generation = (suffix, marked = true) => {
@@ -239,4 +239,31 @@ test('the newest generation of a synced sibling wins, compared as a number', t =
   assert.equal(locate('target', { ...f, selfRoot: path.join(f.root, 'plugins', 'rstaff~g3') }), second);
   const tenth = generation('~g10');
   assert.equal(locate('target', f), tenth);
+});
+
+// After a restart the newest copy can be the plain folder again, beside an old
+// `target~g3` (seen on 2026-12-29). manifest.json beside them names the copy in use.
+test('the generation in the synced manifest wins over a higher leftover folder', t => {
+  const f = fixture(t);
+  f.sourcePlugin();
+  const generation = (n) => {
+    const dir = `${f.source}~g${n}`;
+    fs.mkdirSync(path.join(dir, '.claude-plugin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), '{}');
+    return dir;
+  };
+  const second = generation(2);
+  const third = generation(3);
+  const manifest = (value) => fs.writeFileSync(path.join(path.dirname(f.source), 'manifest.json'),
+    typeof value === 'string' ? value : JSON.stringify(value));
+  const other = { name: 'other', generation: 3 };
+  manifest({ plugins: [other, { name: 'target' }] });
+  assert.equal(locate('target', f), f.source, 'no generation means the plain folder');
+  manifest({ plugins: [other, { name: 'target', generation: 2 }] });
+  assert.equal(locate('target', f), second);
+  for (const unusable of ['{broken', 'null', '{}', { plugins: {} }, { plugins: [null, other] },
+    { plugins: [{ name: 'target', generation: 9 }] }]) {
+    manifest(unusable);
+    assert.equal(locate('target', f), third, JSON.stringify(unusable));
+  }
 });

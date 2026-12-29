@@ -25,17 +25,27 @@ function enabledSetting(configDir, projectDir, id) {
 }
 
 // The folder of plugin `name` inside `parent`, or null. A cloud session that gets an
-// update while open adds `<name>~g2`, `~g3`, … beside the first folder and runs the newest.
+// update while open adds `<name>~g2`, `~g3`, … beside the first folder. After a restart the
+// newest copy can be the plain folder again, with old ones left beside it, so
+// `manifest.json` there names the generation in use (none for the plain folder). Without
+// a usable answer from it, take the highest.
 function siblingDir(parent, name) {
   let entries = [];
   try { entries = fs.readdirSync(parent); } catch (_) {}
   // Any other folder gives 0 or NaN, and the filter drops both.
   const generation = (entry) => (entry === name ? 1
     : entry.startsWith(`${name}~g`) ? Number(entry.slice(name.length + 2)) : 0);
-  const newest = entries.filter((entry) => generation(entry)
+  const found = entries.filter((entry) => generation(entry)
     && fs.existsSync(path.join(parent, entry, '.claude-plugin', 'plugin.json')))
-    .sort((a, b) => generation(b) - generation(a))[0];
-  return newest ? path.join(parent, newest) : null;
+    .sort((a, b) => generation(b) - generation(a));
+  let current;
+  try {
+    const listed = JSON.parse(fs.readFileSync(path.join(parent, 'manifest.json'), 'utf8'))
+      .plugins.find((plugin) => plugin && plugin.name === name);
+    current = found.find((entry) => generation(entry) === (listed.generation || 1));
+  } catch (_) {}
+  const chosen = current || found[0];
+  return chosen ? path.join(parent, chosen) : null;
 }
 
 function locate(name, { configDir, selfRoot, projectDir } = {}) {
