@@ -1,6 +1,6 @@
 {
   "name": "rstaff-usage",
-  "version": "0.20.17",
+  "version": "0.20.18",
   "description": "Token usage accounting and context cost guards for rstaff.",
   "author": {
     "name": "ryo.ochi"

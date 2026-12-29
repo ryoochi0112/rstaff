@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.18] - 2026-12-29
+
+### Changed
+- feat(rstaff): add a report skill that puts the answer on one screen (#20)
+- feat(rstaff): keep experiment notes on a private claude.ai page (#19)
+- feat(rstaff): find repeated tasks across sessions with /rstaff:repeats (#18)
+- feat(rstaff): save and find experiment notes with /rstaff:note (#17)
+- fix(cloud): stop asking for a control repo in every cloud session (#16)
+- feat(skills): make the last five skills work without rstaff (#15)
+- feat(cloud): give each cloned repo its profile in a cloud session (#14)
+
 ## [0.20.17] - 2026-12-28
 
 ### Changed
