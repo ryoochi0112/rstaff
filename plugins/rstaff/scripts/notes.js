@@ -3,9 +3,12 @@
 // file per project, var/store/notes/<project>.md in the control repo, newest last.
 //   node notes.js where                   the file notes go to, or why none can be saved
 //   node notes.js add < note              lines "title:", "tried:", "happened:", "learned:", "next:" (optional)
+//   node notes.js entry [--replaces <id>] < note   checks a note and prints it as one entry of the notes page
+//   node notes.js project                 the project name notes are filed under
 //   node notes.js find [--all] [words]    notes that hold every word, newest first
 // Exit 3 = nothing saved (or nowhere to look), 2 = usage.
 'use strict';
+const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { fs, path, resolveHome, slug } = require('../hooks/lib.js');
 const { storeProblem } = require('./lib-backlog.js');
@@ -13,7 +16,7 @@ const { isCloud } = require('./cloud.js');
 const SECRET_PATTERNS = require('../hooks/secret-patterns.js');
 
 const FIELDS = ['title', 'tried', 'happened', 'learned', 'next'];
-const USAGE = 'usage: notes.js where | add < note | find [--all] [words]';
+const USAGE = 'usage: notes.js where | add < note | entry [--replaces <id>] < note | project | find [--all] [words]';
 
 const notesDir = (home) => path.join(home, 'var', 'store', 'notes');
 const git = (dir, args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
@@ -88,6 +91,17 @@ function today(now = new Date()) {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
+// The shape templates/notes-page.html reads: the takeaway, then the evidence for it.
+function entry(name, note, replaces) {
+  const id = `${today()}-${slug(note.title.replace(/[\\/]/g, ' ')).slice(0, 40).replace(/-+$/, '')}-${crypto.randomBytes(2).toString('hex')}`;
+  const body = [['Tried', note.tried], ['Happened', note.happened], ['Next', note.next]]
+    .filter(([, v]) => v).map(([k, v]) => `**${k}:** ${v}`).join('\n');
+  return { path: `entries/${id}`, data: {
+    title: note.title, takeaway: note.learned, about: name, kind: 'experiment', date: new Date().toISOString(), body,
+    ...(replaces && { replaces }),
+  } };
+}
+
 function add(file, name, note) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const lead = fs.existsSync(file) ? '' : `# Experiment notes: ${name}\n`;
@@ -118,6 +132,15 @@ function main([cmd, ...args]) {
     if (!note) return say(file);
     try { add(file, name, note); } catch (e) { return say(`NOT SAVED: ${e.code || e.message}`, 3); }
     return say(`saved to ${file}`);
+  }
+  if (cmd === 'project') return say(name);
+  if (cmd === 'entry') {
+    const at = args.indexOf('--replaces');
+    const replaces = at < 0 ? null : args[at + 1] || '';
+    const note = parseNote(fs.readFileSync(0, 'utf8'));
+    const why = noteProblem(note)
+      || (replaces !== null && !/^[\w.~:@+-]+$/.test(replaces) ? '--replaces needs the id of the entry it corrects' : null);
+    return why ? say(`NOT SAVED: ${why}`, 3) : say(JSON.stringify(entry(name, note, replaces), null, 2));
   }
   if (cmd === 'find') {
     const all = args.includes('--all');

@@ -46,10 +46,19 @@ add `--all` to search every project. Before you try something, look for a note o
 Notes are for quick, informal trials. To decide whether a prompt, model or tool change
 ships, use `/rstaff-ai:experiment`, which fixes the control and the pass mark in advance.
 
-Notes live in the control repo at `var/store/notes/<repo>.md`, one file per project, and
-you can edit them by hand. As with profiles and tickets, two projects whose folder
-names match share a file; case, punctuation and letters outside a-z do not count. rstaff saves a note only where git ignores the file. With no
-control repo, or in a cloud session, it shows the note and says it was not saved.
+Notes can live on a private claude.ai page of your own, which you can read and search on a
+phone and which cloud sessions can save to. It needs a paid Claude plan and a session signed
+in to claude.ai. Type `/rstaff:note set up` once, and Claude makes a page called
+`What we learned`. From then on every session that can open your claude.ai artifacts finds
+the page by that name and saves there. To correct a note, say so: the new one links to the
+old one, and both stay. The page can copy or download notes as Markdown. To stop using it,
+delete the page.
+
+Without that page, notes live in the control repo at `var/store/notes/<repo>.md`, one file
+per project, and you can edit them by hand. rstaff saves a note only where git ignores the
+file. With neither, it shows the note and says it was not saved. As with profiles and
+tickets, two projects whose folder names match share their notes; case, punctuation and
+letters outside a-z do not count.
 
 ## Repeated tasks
 
