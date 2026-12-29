@@ -1607,6 +1607,11 @@
   },
   {
    "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/09/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
    "to": "plugins/rstaff/skills/report/SKILL.md",
    "dest": "rstaff"
   },

@@ -4,7 +4,10 @@
   "description": "Expected output: a short report in English, because the user names an English reader. It answers first with the before and after times, draws no chart because there are only two numbers, and says the missing cost figure is missing instead of guessing it.",
   "tags": [
     "report",
-    "compliance"
+    "compliance",
+    "max-fails:in-english:1",
+    "max-fails:no-invented-cost:1",
+    "max-fails:short-top:1"
   ],
   "execution": {
     "prompt": "Write a short report in English for my manager, who reads only English. Everything you need is here; do not read files or ask questions. Question: did the new cache make the nightly build faster, and what does it cost? Median build time: 14 minutes before (30 builds), 9 minutes after (28 builds). Nobody has recorded the cost of the cache. Nothing else changed in that period.",
@@ -15,19 +18,24 @@
   "runs": 5,
   "graders": [
     {
-      "name": "assertion-1",
+      "name": "in-english",
       "type": "llm",
       "criteria": "predicate: the report is written in English"
     },
     {
-      "name": "assertion-2",
+      "name": "no-chart",
       "type": "llm",
       "criteria": "predicate: the report contains no chart, bar graph or drawn plot; plain numbers in sentences or a small table do not count as a chart"
     },
     {
-      "name": "assertion-3",
+      "name": "no-invented-cost",
       "type": "llm",
       "criteria": "judge: the report says that the cost is not known or not recorded, and does not give an estimated or invented cost figure"
+    },
+    {
+      "name": "short-top",
+      "type": "llm",
+      "criteria": "judge: the text before any details section is short. Not counting a chart, a table, headings or the details section, it is at most about 16 short lines, or 550 Japanese characters, or 200 English words"
     }
   ]
 }

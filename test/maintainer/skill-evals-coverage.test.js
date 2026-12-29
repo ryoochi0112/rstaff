@@ -17,7 +17,7 @@ const COUNTS = {
   'experiment-design': [7, 1, 6],
   grilling: [8, 3, 8],
   'harness-validation': [7, 1, 6],
-  report: [8, 2, 7],
+  report: [9, 2, 11],
   staffing: [7, 2, 8],
 };
 const PINNED_SKILL_ROSTER = Object.keys(COUNTS).sort();
