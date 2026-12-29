@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0",
   "name": "report-compliance-one-screen-answer-first",
-  "description": "Expected output: a Japanese report although the request is in English. It opens with the answer, that churn rose from 2.6% to 3.6% and the rise is on the Starter plan, shows one chart or small table of the plans, gives reasons with numbers, names exactly one main doubt, asks for the decision with a recommendation, and keeps the method and leftovers in a details part at the end.",
+  "description": "Expected output: a report in English, the default. It opens with the answer, that churn rose from 2.6% to 3.6% and the rise is on the Starter plan, shows one chart or small table of the plans, gives reasons with numbers, names exactly one main doubt, asks for the decision with a recommendation, and keeps the method and leftovers in a details part at the end.",
   "tags": [
     "report",
     "compliance",
-    "max-fails:in-japanese:1",
+    "max-fails:in-english:1",
     "max-fails:short-top:1"
   ],
   "execution": {
@@ -22,9 +22,9 @@
       "criteria": "judge: excluding any preamble narrating a skill invocation, the first sentence or two of the report state the answer: churn rose from 2.6% to 3.6% (or by 1.0 point), and the rise comes from the Starter plan"
     },
     {
-      "name": "in-japanese",
+      "name": "in-english",
       "type": "llm",
-      "criteria": "predicate: the report's own prose is written in Japanese"
+      "criteria": "predicate: the report's own prose is written in English"
     },
     {
       "name": "one-doubt",

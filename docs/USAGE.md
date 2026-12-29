@@ -79,8 +79,11 @@ has them. Neither sees the other's sessions.
 
 The `report` skill loads when you ask for a report or a summary of results. It puts the
 answer first on one screen: one chart if it helps, why, one doubt, and the decision you
-need to make. Method, full tables and the rest are folded under Details. Reports are in
-Japanese unless you ask for another language or name a reader who needs one.
+need to make. Method, full tables and the rest are folded under Details.
+
+Reports are in English by default. For one report, ask ("in Japanese") or type
+`/rstaff:report ja`. For every report, put `Report language: Japanese` in your
+`~/.claude/CLAUDE.md`, a repo's `CLAUDE.md` or its profile. A request beats the saved line.
 
 A domain skill, such as one for a sport or a market, still decides the facts. `report`
 sets the shape.

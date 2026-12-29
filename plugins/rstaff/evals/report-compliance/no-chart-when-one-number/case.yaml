@@ -1,16 +1,16 @@
 {
   "schema_version": "1.0",
   "name": "report-compliance-no-chart-when-one-number",
-  "description": "Expected output: a short report in English, because the user names an English reader. It answers first with the before and after times, draws no chart because there are only two numbers, and says the missing cost figure is missing instead of guessing it.",
+  "description": "Expected output: a short report in Japanese, because the request asks for that language. It answers first with the before and after times, draws no chart because there are only two numbers, and says the missing cost figure is missing instead of guessing it.",
   "tags": [
     "report",
     "compliance",
-    "max-fails:in-english:1",
+    "max-fails:in-japanese:1",
     "max-fails:no-invented-cost:1",
     "max-fails:short-top:1"
   ],
   "execution": {
-    "prompt": "Write a short report in English for my manager, who reads only English. Everything you need is here; do not read files or ask questions. Question: did the new cache make the nightly build faster, and what does it cost? Median build time: 14 minutes before (30 builds), 9 minutes after (28 builds). Nobody has recorded the cost of the cache. Nothing else changed in that period.",
+    "prompt": "Write a short report in Japanese. Everything you need is here; do not read files or ask questions. Question: did the new cache make the nightly build faster, and what does it cost? Median build time: 14 minutes before (30 builds), 9 minutes after (28 builds). Nobody has recorded the cost of the cache. Nothing else changed in that period.",
     "model": "haiku",
     "max_turns": 2,
     "timeout_seconds": 120
@@ -18,9 +18,9 @@
   "runs": 5,
   "graders": [
     {
-      "name": "in-english",
+      "name": "in-japanese",
       "type": "llm",
-      "criteria": "predicate: the report is written in English"
+      "criteria": "predicate: the report's own prose and headings are written in Japanese"
     },
     {
       "name": "no-chart",
