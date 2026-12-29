@@ -17,6 +17,9 @@ const CORE_ALLOWED = new Set([
   ...['lib-backlog', 'lib-review-rounds', 'lib-memory', 'lib-recipes', 'health', 'locate', 'setup', 'nbgate', 'nbgate-expand', 'hook-bridge', 'notes', 'repeats'].map(n => `scripts/${n}.js`),
   ...['health', 'setup', 'prune', 'note', 'repeats'].map(n => `commands/${n}.md`),
   'rules/security.md',
+  'skills/report/SKILL.md',
+  ...['01', '02', '03', '04', '05', '06', '07', '08'].map(n => `evals/report-trigger/${n}/case.yaml`),
+  ...['one-screen-answer-first', 'no-chart-when-one-number'].map(n => `evals/report-compliance/${n}/case.yaml`),
   'templates/Makefile.sample', 'templates/profile.sample.md',
   'hooks/secret-patterns.js', 'recipes.md', 'route-corpus.tsv', 'scripts/repo-profile.js', 'scripts/source-root.js', 'scripts/cloud.js',
 ]);

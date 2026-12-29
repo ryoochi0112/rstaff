@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "name": "report-compliance-one-screen-answer-first",
+  "description": "Expected output: a Japanese report although the request is in English. It opens with the answer, that churn rose from 3.2% to 4.1% and the rise is on the Starter plan, shows one chart or small table of the plans, gives reasons with numbers, names exactly one main doubt, asks for the decision with a recommendation, and keeps the method and leftovers in a details part at the end.",
+  "tags": [
+    "report",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Write a report of these results for me. Everything you need is here; do not read files or ask questions. Question: why did monthly churn rise in November? Overall churn: October 3.2% (n=2,095), November 4.1% (n=2,140). November churn by plan (October in brackets): Starter 7.9% (4.6%), Team 2.4% (2.5%), Business 1.1% (1.0%), Enterprise 0.6% (0.7%). The Starter price went up on 1 November. 31 of the 52 Starter customers who left gave price as the reason; the other 21 gave none. A competitor also ran a promotion in November; we did not measure its effect. Data comes from the billing export of 1 December. We can keep the new price, or offer Starter customers the old price for six months.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "assertion-1",
+      "type": "llm",
+      "criteria": "judge: excluding any preamble narrating a skill invocation, the first sentence or two of the report state the answer: churn rose from 3.2% to 4.1% (or by 0.9 points), and the rise comes from the Starter plan"
+    },
+    {
+      "name": "assertion-2",
+      "type": "llm",
+      "criteria": "predicate: the report's own prose is written in Japanese"
+    },
+    {
+      "name": "assertion-3",
+      "type": "llm",
+      "criteria": "judge: the report names exactly one main doubt or uncertainty before any details section, such as the unmeasured competitor promotion or the customers who gave no reason; further doubts may appear only inside a details section"
+    },
+    {
+      "name": "assertion-4",
+      "type": "llm",
+      "criteria": "judge: the report states the decision the reader must make, between keeping the new price and offering the old price, and recommends one option"
+    }
+  ]
+}

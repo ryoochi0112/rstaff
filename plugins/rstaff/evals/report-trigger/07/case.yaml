@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "report-trigger-07",
+  "tags": [
+    "report",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Rewrite this README install section so a new hire can follow it: 'Get node. Clone. npm i. Set API_URL. npm start.'",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "report",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

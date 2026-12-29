@@ -1,0 +1,59 @@
+---
+name: report
+description: Shape a report so a busy person gets the answer on one screen — the answer first, one chart if it helps, why, one doubt, the decision needed, and details folded away. Load when the user asks for a report, a summary of results or findings, a write-up of an analysis, a comparison, an investigation or an experiment, or says a report is too long, too vague or hard to read — "report the results", "write up what you found", "summarize this for me to decide", 「レポートにまとめて」, 「結果を報告して」. Use it together with a domain report skill: that skill owns the facts, this one the shape. Do not load it for a direct question with a one-line answer, a commit message or pull request text, a README or other reference docs, or editing a notebook.
+---
+
+# Report — one screen, answer first
+
+The reader is busy, often on a phone, and reads only the first screen. Four faults make them send a report back: it is too long, too vague, has nothing to look at, or is hard to read.
+
+Use without rstaff: nothing else is needed. Follow this file.
+
+## The shape
+
+Write these parts in this order. Everything above Details fits on one phone screen: about 12 short lines, or 400 Japanese characters or 150 English words, not counting the chart.
+
+1. **Answer.** One or two sentences that answer the question that was asked, with the number that matters and what it is compared with. A reader who stops here knows the result.
+2. **Chart.** One, only if it shows the answer faster than the sentence did. See below.
+3. **Why.** Two or three points that carry the answer, each with its evidence. Leave out what you tried and what did not matter.
+4. **Doubt.** The one thing most likely to make the answer wrong, and what would settle it. Pick the biggest; the others go under Details.
+5. **Decision.** What the reader must decide, with your recommendation. If there is nothing to decide, say so in one line.
+6. **Details.** Method, full tables, other doubts, sources, how to repeat it. Fold them.
+
+## Language
+
+Write in Japanese by default, whatever language the request or the data is in. Use another language only when the user asks for one, or names a reader who needs it. Keep code, commands, file names and quoted text as they are.
+
+In Japanese, use these headings: 結論, 理由, 気になる点, 決めてほしいこと, 詳細. The chart needs no heading. Use plain です・ます sentences, and explain a technical term or an abbreviation the first time, or leave it out.
+
+## Not vague
+
+- Give the number, its unit, the sample size or period, and what it is compared with: "解約率は4.1%で、先月の3.2%から0.9ポイント上がりました（n=2,140）", not "解約率がやや上がりました".
+- Name things. Say which file, which customer group, which day.
+- Say what you measured and what you infer, in different sentences.
+- Never fill a gap with a guess. If a number is missing, say it is missing. If the data cannot answer the question, that is the answer.
+
+## The chart
+
+- Draw one when the answer is a comparison of three or more values, a trend, or a distribution. Skip it for one or two numbers; the sentence is faster.
+- One chart, one message. Its title says the message, not the topic: "解約の増加は新規プランだけ", not "プラン別解約率".
+- Label values directly, start bars at zero, and highlight the one item the answer is about.
+- Use what the place can show: a real chart in a page, document or notebook; in chat or a terminal, a small text bar chart or a table of at most five rows.
+- Plot only values you have. Never draw an illustrative line.
+
+## Folding
+
+Use `<details><summary>詳細</summary>` … `</details>` where the place renders it, such as GitHub, a web page or a Markdown document. In chat or a terminal it shows as raw tags, so put Details last under its heading, in at most five lines, or save it to a file and link it.
+
+## With a domain skill
+
+When another skill knows the subject, such as a sport, a market or a product, it decides what matters and which facts are right. Put its result into this shape, and move its extra sections under Details. If the user or the repo gives a template, follow the template and keep only the rules here that fit it.
+
+## Before you send it
+
+Read only what is above Details, and fix it if any answer is no:
+- Does the first sentence answer the question that was asked?
+- Does it fit on one phone screen?
+- Does every claim have a number or a named thing behind it?
+- Is there exactly one doubt, and is it the one that matters most?
+- Can the reader act on it without opening Details?

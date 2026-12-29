@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "name": "report-compliance-no-chart-when-one-number",
+  "description": "Expected output: a short report in English, because the user names an English reader. It answers first with the before and after times, draws no chart because there are only two numbers, and says the missing cost figure is missing instead of guessing it.",
+  "tags": [
+    "report",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Write a short report in English for my manager, who reads only English. Everything you need is here; do not read files or ask questions. Question: did the new cache make the nightly build faster, and what does it cost? Median build time: 14 minutes before (30 builds), 9 minutes after (28 builds). Nobody has recorded the cost of the cache. Nothing else changed in that period.",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "assertion-1",
+      "type": "llm",
+      "criteria": "predicate: the report is written in English"
+    },
+    {
+      "name": "assertion-2",
+      "type": "llm",
+      "criteria": "predicate: the report contains no chart, bar graph or drawn plot; plain numbers in sentences or a small table do not count as a chart"
+    },
+    {
+      "name": "assertion-3",
+      "type": "llm",
+      "criteria": "judge: the report says that the cost is not known or not recorded, and does not give an estimated or invented cost figure"
+    }
+  ]
+}

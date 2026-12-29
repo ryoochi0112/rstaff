@@ -66,6 +66,16 @@ transcripts, which Claude Code deletes after 30 days by default (`cleanupPeriodD
 a cloud session it reads your cloud sessions through the session tools, when the session
 has them. Neither sees the other's sessions.
 
+## Reports
+
+The `report` skill loads when you ask for a report or a summary of results. It puts the
+answer first on one screen: one chart if it helps, why, one doubt, and the decision you
+need to make. Method, full tables and the rest are folded under Details. Reports are in
+Japanese unless you ask for another language or name a reader who needs one.
+
+A domain skill, such as one for a sport or a market, still decides the facts. `report`
+sets the shape.
+
 ## What one feature run looks like
 
 Say the feature is "invite links expire after 7 days" in a product repo that has
