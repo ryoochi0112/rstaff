@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "report-trigger-01",
+  "tags": [
+    "report",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Here are last week's A/B test numbers: control 412 signups from 9,800 visits, variant 471 signups from 9,750 visits. Write me a report of the results so I can decide whether to ship it.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "report"
+    }
+  ]
+}

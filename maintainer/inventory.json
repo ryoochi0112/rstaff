@@ -1562,6 +1562,66 @@
   },
   {
    "from": null,
+   "to": "plugins/rstaff/evals/report-compliance/no-chart-when-one-number/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-compliance/one-screen-answer-first/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/01/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/02/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/03/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/04/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/05/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/06/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/07/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/08/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/evals/report-trigger/09/case.yaml",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/skills/report/SKILL.md",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
    "to": "plugins/rstaff/hooks/secret-patterns.js",
    "dest": "rstaff"
   },

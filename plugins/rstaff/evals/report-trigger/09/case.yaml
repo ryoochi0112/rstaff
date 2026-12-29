@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "report-trigger-09",
+  "tags": [
+    "report",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Show me this security audit result again in the audit's own output format, line for line, sorted with BLOCK first: 'PASS auth: sessions expire after 30 minutes. BLOCK upload: file type is not checked. PASS logs: no tokens written.'",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "report",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

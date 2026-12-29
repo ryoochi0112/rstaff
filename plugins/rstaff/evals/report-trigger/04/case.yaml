@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "report-trigger-04",
+  "tags": [
+    "report",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "The last report you gave me was four pages and I still didn't know what to do. Redo it from these facts: nightly job failures went from 2 to 9 a week after the 3 March upgrade, 8 of the 9 were timeouts, and rolling back one node stopped them there.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "report"
+    }
+  ]
+}

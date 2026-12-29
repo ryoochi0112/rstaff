@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "name": "report-trigger-08",
+  "tags": [
+    "report",
+    "trigger",
+    "sibling:data-science"
+  ],
+  "execution": {
+    "prompt": "I'm about to write the next cells of an analysis notebook on orders.csv (columns: order_id, date, region, amount). Which checks should those cells run on the dataframe before I compute anything?",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "report",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

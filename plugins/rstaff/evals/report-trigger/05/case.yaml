@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "report-trigger-05",
+  "tags": [
+    "report",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "How many days are there between 3 March 2026 and 21 April 2026? Just the number.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "report",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

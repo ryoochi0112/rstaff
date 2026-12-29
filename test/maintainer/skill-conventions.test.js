@@ -416,8 +416,8 @@ test('S2 live-tree falsifier: deleting every real skill stays red', () => {
   for (const source of pluginDirs) {
     fs.cpSync(source, path.join(root, 'plugins', path.basename(source)), { recursive: true });
   }
-  // Core (plugins/rstaff) ships no skills and has no tracked skills/ dir, so a
-  // fresh clone reads it as zero skills instead of failing with ENOENT.
+  // A plugin with no tracked skills/ dir reads as zero skills instead of failing
+  // with ENOENT.
   const skillDirEntries = (base) => {
     const dir = path.join(base, 'skills');
     return fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : [];

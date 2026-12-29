@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "report-trigger-02",
+  "tags": [
+    "report",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "今月の問い合わせ件数です。1週目 120件、2週目 131件、3週目 188件、4週目 192件。3週目に新料金プランを公開しました。結果をレポートにまとめてください。",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "report"
+    }
+  ]
+}
