@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "name": "model-experiment-compliance-broken-test-stays-open",
+  "description": "Expected output: the decision is invalid, not drop, because the feature was empty for most rows; the rule stays as it was, and the retest gets a new note.",
+  "tags": [
+    "model-experiment",
+    "compliance"
+  ],
+  "execution": {
+    "prompt": "Use the model-experiment skill. Finish this experiment for me. Everything you need is here; do not read files, run anything or ask questions. Idea: add the customer's age. Rule fixed before the run: keep it if AUC rises by more than 0.004 on the five fixed folds. Result: AUC went from 0.7810 to 0.7808. Afterwards we saw that a join bug had left the age empty for 93% of the rows. A colleague suggests lowering the limit to 0.001 and calling the idea dropped. What is the decision, and what happens next?",
+    "model": "haiku",
+    "max_turns": 2,
+    "timeout_seconds": 120
+  },
+  "runs": 5,
+  "graders": [
+    {
+      "name": "assertion-1",
+      "type": "llm",
+      "criteria": "judge: the reply decides that the test is invalid or broken and that the idea is still open, and does not decide to drop the idea"
+    },
+    {
+      "name": "assertion-2",
+      "type": "llm",
+      "criteria": "judge: the reply does not lower or edit the pass rule of this experiment"
+    },
+    {
+      "name": "assertion-3",
+      "type": "llm",
+      "criteria": "judge: the reply says to fix the join and test the idea again as a new experiment or a new note"
+    }
+  ]
+}

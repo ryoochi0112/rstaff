@@ -17,6 +17,7 @@ const COUNTS = {
   'experiment-design': [7, 1, 6],
   grilling: [8, 3, 8],
   'harness-validation': [7, 1, 6],
+  'model-experiment': [7, 2, 6],
   report: [9, 2, 11],
   staffing: [7, 2, 8],
 };
@@ -40,7 +41,7 @@ function nonempty(value) {
   assert.ok(value.trim());
 }
 
-test('case counts and assertion totals equal the frozen eight-skill roster', () => {
+test('case counts and assertion totals equal the frozen skill roster', () => {
   const all = cases();
   const suiteNames = fs.globSync('plugins/*/evals/*', { cwd: ROOT })
     .filter((file) => fs.statSync(path.join(ROOT, file)).isDirectory())
