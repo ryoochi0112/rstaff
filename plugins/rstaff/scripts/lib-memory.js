@@ -627,16 +627,18 @@ function parseArray(text) {
 
 // The request as an open file for the command's stdin. spawnSync's `input` can hang on
 // macOS: a command blocked in read() sometimes misses end-of-input and waits out the
-// timeout. The request quotes transcripts, so the file is unlinked before the command starts.
+// timeout. The request quotes transcripts, so the file loses its name before any text goes
+// in: a kill at any point leaves none behind. Writes give their position, which keeps the
+// offset the command reads from at 0.
 function openRequest(text) {
   const dir = fs.mkdtempSync(path.join(lib.os.tmpdir(), 'rstaff-request-'));
+  let fd;
+  try { fd = fs.openSync(path.join(dir, 'request'), 'wx+', 0o600); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   try {
-    const file = path.join(dir, 'request');
-    fs.writeFileSync(file, text, { mode: 0o600 });
-    return fs.openSync(file, 'r');
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+    const bytes = Buffer.from(text);
+    for (let at = 0; at < bytes.length;) at += fs.writeSync(fd, bytes, at, bytes.length - at, at);
+    return fd;
+  } catch (e) { fs.closeSync(fd); throw e; }
 }
 
 // { ok: true, value, cost } | { ok: false, why }. Nested sessions run with memory

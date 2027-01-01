@@ -40,3 +40,22 @@ test('callModel reports a request it cannot write instead of throwing', (t) => {
   assert.equal(reply.ok, false);
   assert.match(reply.why, /^model call failed: ENOENT/);
 });
+
+test('callModel never holds request text in a file that still has a name', (t) => {
+  const { tmp, env } = world(t);
+  const named = [];
+  for (const name of ['writeFileSync', 'writeSync']) {
+    const write = fs[name];
+    t.mock.method(fs, name, (...args) => {
+      const result = write(...args);
+      for (const at of fs.readdirSync(tmp, { recursive: true })) {
+        const file = path.join(tmp, at);
+        if (fs.statSync(file).size && fs.statSync(file).isFile()) named.push(at);
+      }
+      return result;
+    });
+  }
+  assert.equal(M.callModel({ mode: 'extract', text: 'x'.repeat(200000) }, { env }).ok, true);
+  assert.ok(fs.writeFileSync.mock.callCount() + fs.writeSync.mock.callCount() > 0, 'the write was observed');
+  assert.deepEqual(named, []);
+});
