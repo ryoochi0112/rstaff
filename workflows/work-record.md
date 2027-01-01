@@ -45,6 +45,8 @@ Add a comment to the record. Start it with one of these words:
 **Decision:** what the person decided, and why
 ```
 
+**When the person approves or accepts somewhere else,** such as in a chat, the tool adds a **Decision** comment with their exact words, where they said them, and what they apply to. It does this before it moves the record. It never builds a decision out of earlier messages.
+
 Anyone should be able to continue from the record alone, without the original chat.
 
 ## What a tracker needs

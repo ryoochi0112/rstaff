@@ -6,7 +6,7 @@ Grok runs the Outer Loop, Linear holds the record, Claude Code runs the Inner Lo
 |---|---|
 | Claude Code reads and writes Linear | See [What has been tried](#what-has-been-tried) |
 | Grok creates Linear issues | Works, but check the format. See [What has been tried](#what-has-been-tried) |
-| Grok reads Linear comments | Not tried here |
+| Grok reads Linear comments | Works. See [What has been tried](#what-has-been-tried) |
 | Claude Code starts by itself | Not part of this setup |
 
 ## States
@@ -61,4 +61,5 @@ Replace `<path to rstaff>` with the folder on your computer.
 | The owner accepts the result | Worked, 2027-01-02. The owner accepted in Claude Code, which moved the issue to Done |
 | Grok is set up | Done, as reported by the owner, 2027-01-02 |
 | Grok creates an issue in Backlog | Worked, 2027-01-01 (ROY-14), as confirmed by the owner. It did not use the agreed format: no "Done when", "Limits" or source link |
-| Grok reads a result back | Not yet |
+| Grok edits an issue when asked | Worked twice, 2027-01-02 (ROY-14). It used the agreed format and kept the issue in Backlog |
+| Grok reads a result back | Worked, 2027-01-02 (ROY-12). It also noticed that the owner's acceptance was missing from the issue, which led to the rule about Decision comments in the [work record](../work-record.md#messages-back) |
