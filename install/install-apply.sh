@@ -4,10 +4,8 @@
 #   ./install/install-apply.sh            # validate + report + print steps
 #   ./install/install-apply.sh --set-home # also export RSTAFF_HOME in your shell profile
 #   ./install/install-apply.sh --install  # actually activate: register marketplace,
-#                                         # install all eight plugins (user scope; adds the
-#                                         # superpowers marketplace the engineer/ai layers
-#                                         # need and the cursor/plugins marketplace the
-#                                         # engineer layer needs for pstack), set
+#                                         # install all three plugins (user scope; adds the
+#                                         # superpowers marketplace the ai layer needs), set
 #                                         # RSTAFF_HOME (settings.json + shell),
 #                                         # mkdir working dirs. Idempotent check-then-act.
 #   ./install/install-apply.sh --install --core-only  # same, but only the core plugin
@@ -33,21 +31,8 @@ echo "rstaff installer — root: $ROOT"
 command -v node >/dev/null 2>&1 || fail "node not found (hooks require Node)"
 [ "$ERR" = 0 ] && ok "node $(node --version)"
 
-if ! command -v gemini >/dev/null 2>&1; then
-  if [ "$INSTALL" = 1 ]; then
-    echo "Installing gemini CLI…"
-    if npm i -g @google/gemini-cli; then
-      ok "gemini CLI installed"
-    else
-      fail "npm i -g @google/gemini-cli failed"
-    fi
-  else
-    echo "npm i -g @google/gemini-cli"
-  fi
-fi
-
 echo "Validating JSON manifests…"
-for f in ".claude-plugin/marketplace.json" "plugins/rstaff/.claude-plugin/plugin.json" "plugins/rstaff-pm/.claude-plugin/plugin.json" "plugins/rstaff-ds/.claude-plugin/plugin.json" "plugins/rstaff/hooks/hooks.json" "plugins/rstaff-engineer/.claude-plugin/plugin.json" "plugins/rstaff-ai/.claude-plugin/plugin.json" "plugins/rstaff-delegation/.claude-plugin/plugin.json" "plugins/rstaff-backlog/.claude-plugin/plugin.json" "plugins/rstaff-usage/.claude-plugin/plugin.json" "plugins/rstaff-usage/hooks/hooks.json" "plugins/rstaff-engineer/hooks/hooks.json"; do
+for f in ".claude-plugin/marketplace.json" "plugins/rstaff/.claude-plugin/plugin.json" "plugins/rstaff-ds/.claude-plugin/plugin.json" "plugins/rstaff/hooks/hooks.json" "plugins/rstaff-ai/.claude-plugin/plugin.json"; do
   if node -e "JSON.parse(require('fs').readFileSync('$ROOT/$f','utf8'))" 2>/dev/null; then ok "$f"; else fail "$f is not valid JSON"; fi
 done
 
@@ -63,13 +48,11 @@ else
 fi
 
 echo "Checking hook scripts load…"
-for plugin in rstaff rstaff-usage rstaff-engineer rstaff-backlog rstaff-delegation; do
-  for hook in "$ROOT/plugins/$plugin/hooks/"*.js; do
-    if node --check "$hook" 2>/dev/null; then ok "$plugin/hooks/$(basename "$hook")"; else fail "$hook has a syntax error"; fi
-  done
+for hook in "$ROOT/plugins/rstaff/hooks/"*.js; do
+  if node --check "$hook" 2>/dev/null; then ok "rstaff/hooks/$(basename "$hook")"; else fail "$hook has a syntax error"; fi
 done
 
-# The control repo: where the profiles, backlog and var/ live. It can be another folder
+# The control repo: where the profiles and var/ live. It can be another folder
 # than this source checkout, so a home that is already set and valid is kept. Order:
 # settings.json (what Claude Code sessions read), the environment, then this checkout
 # if it is a control repo itself. Empty when there is none.
@@ -93,7 +76,7 @@ CONTROL_HOME=""
 for candidate in "$SETTINGS_HOME" "${RSTAFF_HOME:-}" "$ROOT"; do
   if is_home "$candidate"; then CONTROL_HOME="$candidate"; break; fi
 done
-NO_HOME="no control repo found (no folder with an rstaff.json), so RSTAFF_HOME is not set. Create one with /rstaff:setup, then export RSTAFF_HOME"
+NO_HOME="no control repo found (no folder with an rstaff.json), so RSTAFF_HOME is not set. Run /rstaff:health for the command that creates one"
 
 set_home_profile() {
   if [ -z "$CONTROL_HOME" ]; then warn "$NO_HOME"; return 0; fi
@@ -114,7 +97,7 @@ set_home_profile() {
       | grep -qF -e "$CONTROL_HOME" -e "~$short" -e "\$HOME$short" -e "\${HOME}$short" \
       || warn "RSTAFF_HOME in $PROFILE does not name $CONTROL_HOME, the control repo in use. Edit that line."
   else
-    printf '\n# rstaff control repo (memory hooks read profiles/, LEARNINGS.md, var/ from here)\n%s\n' "$LINE" >> "$PROFILE"
+    printf '\n# rstaff control repo (rstaff reads profiles/ and keeps review rounds in var/ here)\n%s\n' "$LINE" >> "$PROFILE"
     ok "Added RSTAFF_HOME to $PROFILE (restart shell or 'source $PROFILE')"
   fi
 }
@@ -133,21 +116,14 @@ if [ "$CORE_ONLY" = 0 ]; then
     process.stdout.write(m.plugins.map(p => p.name + "@" + m.name).join(" "));
   ' "$ROOT" 2>/dev/null)" && [ -n "$ids" ]; then PLUGIN_IDS="$ids"; fi
 fi
-# engineer + ai depend on superpowers (another marketplace); install must add it first.
+# ai depends on superpowers (another marketplace); install must add it first.
 NEEDS_SUPERPOWERS=0
 case " $PLUGIN_IDS " in
-  *" rstaff-engineer@"*|*" rstaff-ai@"*) NEEDS_SUPERPOWERS=1 ;;
+  *" rstaff-ai@"*) NEEDS_SUPERPOWERS=1 ;;
 esac
-# engineer also depends on pstack@cursor-plugins (the cursor/plugins marketplace).
-NEEDS_PSTACK=0
-case " $PLUGIN_IDS " in
-  *" rstaff-engineer@"*) NEEDS_PSTACK=1 ;;
-esac
-
 manual_install_lines() {
   echo "    /plugin marketplace add $ROOT"
   if [ "$NEEDS_SUPERPOWERS" = 1 ]; then echo "    /plugin marketplace add obra/superpowers-marketplace"; fi
-  if [ "$NEEDS_PSTACK" = 1 ]; then echo "    /plugin marketplace add cursor/plugins"; fi
   for id in $PLUGIN_IDS; do echo "    /plugin install $id"; done
 }
 manual_steps() {
@@ -178,23 +154,13 @@ if [ "$INSTALL" = 1 ]; then
   fi
   claude plugin marketplace update "$MARKETPLACE_NAME" >/dev/null 2>&1 || true
 
-  # 1b) The engineer + ai layers depend on superpowers@superpowers-marketplace, a
+  # 1b) The ai layer depends on superpowers@superpowers-marketplace, a
   #     cross-marketplace dependency that only resolves once that marketplace exists.
   if [ "$NEEDS_SUPERPOWERS" = 1 ]; then
     if grep -qF "superpowers-marketplace" <<<"$MARKETPLACES"; then
       echo "  = marketplace superpowers-marketplace already registered"
     else
-      claude plugin marketplace add obra/superpowers-marketplace && ok "registered marketplace: obra/superpowers-marketplace" || { fail "superpowers marketplace add failed (rstaff-engineer / rstaff-ai depend on it)"; manual_steps; exit 1; }
-    fi
-  fi
-
-  # 1c) The engineer layer depends on pstack@cursor-plugins, the same kind of
-  #     cross-marketplace dependency.
-  if [ "$NEEDS_PSTACK" = 1 ]; then
-    if grep -qF "cursor-plugins" <<<"$MARKETPLACES"; then
-      echo "  = marketplace cursor-plugins already registered"
-    else
-      claude plugin marketplace add cursor/plugins && ok "registered marketplace: cursor/plugins" || { fail "cursor-plugins marketplace add failed (rstaff-engineer depends on pstack)"; manual_steps; exit 1; }
+      claude plugin marketplace add obra/superpowers-marketplace && ok "registered marketplace: obra/superpowers-marketplace" || { fail "superpowers marketplace add failed (rstaff-ai depends on it)"; manual_steps; exit 1; }
     fi
   fi
 
@@ -204,7 +170,7 @@ if [ "$INSTALL" = 1 ]; then
   #    re-enabled. "installed + enabled" is NOT "up to date": the plugin cache is
   #    keyed by version, so an enabled-but-stale copy is never re-copied and every
   #    session keeps running hooks from whenever it was last installed. Ask
-  #    lib-install.js (the same verdict /health reports; one entry per plugin in
+  #    lib-install.js (the same verdict /rstaff:health reports; one entry per plugin in
   #    .plugins[]) and act on it instead of assuming.
   VERDICT="$(node "$ROOT/maintainer/lib-install.js" --home "$ROOT" 2>/dev/null || echo '{}')"
   verdict_field() { # <plugin name> <action|note>
@@ -299,7 +265,7 @@ if [ "$INSTALL" = 1 ]; then
   echo
   [ "$ERR" = 0 ] || { echo "Activation INCOMPLETE — see the ✗ line(s) above." >&2; exit 1; }
   echo "Activation done ($(printf '%s\n' $PLUGIN_IDS | wc -l | tr -d ' ') plugin(s): $PLUGIN_IDS)."
-  echo "Now: open a FRESH Claude Code session and run /health"
+  echo "Now: open a FRESH Claude Code session and run /rstaff:health"
   echo "(the 'hooks fired' checks only pass after a session starts post-install)."
   exit 0
 fi
@@ -307,14 +273,14 @@ fi
 echo
 if [ "$ERR" = 0 ]; then
   echo "All checks passed. To activate on this machine:"
-  echo "    ./install/install-apply.sh --install              # all eight plugins"
+  echo "    ./install/install-apply.sh --install              # all three plugins"
   echo "    ./install/install-apply.sh --install --core-only  # core plugin only"
   echo "or manually:"
   manual_install_lines
   if [ -n "$CONTROL_HOME" ]; then
     echo "Then ensure RSTAFF_HOME=$CONTROL_HOME is set (re-run with --set-home to do it for you)."
   else
-    echo "Then create a control repo with /rstaff:setup and export RSTAFF_HOME."
+    echo "Then run /rstaff:health: it prints the command that creates a control repo."
   fi
 else
   echo "Some checks FAILED — fix the above before installing." >&2

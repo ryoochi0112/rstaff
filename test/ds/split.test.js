@@ -20,13 +20,11 @@ test('DS vendors locate.js byte-identically to core', () => {
   assert.deepEqual(read('plugins/rstaff-ds/scripts/locate.js'), read('plugins/rstaff/scripts/locate.js'));
 });
 
-test('marketplace places DS after PM and before engineer', () => {
+test('marketplace lists DS right after core', () => {
   const { plugins } = json('.claude-plugin/marketplace.json');
   const index = plugins.findIndex(plugin => plugin.name === 'rstaff-ds');
-  const engineerIndex = plugins.findIndex(plugin => plugin.name === 'rstaff-engineer');
   assert.equal(plugins[0].name, 'rstaff');
-  assert.equal(index, plugins.findIndex(plugin => plugin.name === 'rstaff-pm') + 1);
-  assert.ok(engineerIndex > index, 'DS must precede engineer');
+  assert.equal(index, 1);
   assert.equal(plugins[index].source, './plugins/rstaff-ds');
   assert.equal(plugins[index].version, CORE_VERSION);
   assert.equal(plugins[index].description, json('plugins/rstaff-ds/.claude-plugin/plugin.json').description);

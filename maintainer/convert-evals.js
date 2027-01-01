@@ -7,7 +7,7 @@ const path = require('node:path');
 const OWNERS = {
   'agent-evaluation': 'rstaff-ai',
   'experiment-design': 'rstaff-ai',
-  grilling: 'rstaff-pm',
+  grilling: 'rstaff',
   'harness-validation': 'rstaff-ai',
 };
 

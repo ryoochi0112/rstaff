@@ -15,12 +15,12 @@ function dsSection() {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-test('README DS quick start activates the gate after setup', () => {
+test('README DS quick start installs the plugin and names the gate without a control repo', () => {
   const section = dsSection();
-  const setupAt = section.indexOf('/rstaff:setup <analysis-path>');
-  const exportAt = section.indexOf('export RSTAFF_HOME=');
-  assert.ok(setupAt >= 0, 'DS section shows /rstaff:setup <analysis-path>');
-  assert.ok(exportAt >= 0, 'DS section sets RSTAFF_HOME');
-  assert.ok(section.includes('cd <analysis-path> && claude'), 'DS section starts claude in the analysis folder');
-  assert.ok(exportAt > setupAt, 'RSTAFF_HOME export comes after the setup command');
+  const installAt = section.indexOf('claude plugin install rstaff-ds@rstaff');
+  const startAt = section.indexOf('cd <analysis-path> && claude');
+  assert.ok(installAt >= 0, 'DS section installs rstaff-ds');
+  assert.ok(startAt > installAt, 'DS section starts claude in the analysis folder after the install');
+  assert.match(section, /notebook gate/);
+  assert.doesNotMatch(section, /RSTAFF_HOME|\/rstaff:setup/);
 });

@@ -13,8 +13,7 @@ const ROOT = path.join(__dirname, '..');
 // same invisible-delivery failure in a different costume.
 const NOT_HOOKS = new Set(['lib.js', 'secret-patterns.js']);
 
-// rstaff-backlog ships one hook, the always-on steward.
-for (const [plugin, minHooks] of [['rstaff', 3], ['rstaff-usage', 3], ['rstaff-backlog', 1], ['rstaff-engineer', 1]]) {
+for (const [plugin, minHooks] of [['rstaff', 3]]) {
 
   test(`${plugin}: every hook module is wired in hooks.json`, () => {
     const manifest = fs.readFileSync(path.join(ROOT, 'plugins', plugin, 'hooks', 'hooks.json'), 'utf8');

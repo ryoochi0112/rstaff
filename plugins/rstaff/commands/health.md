@@ -1,5 +1,5 @@
 ---
-description: Health — verify the rstaff wiring is actually live (plugin installed, RSTAFF_HOME, hooks firing, profiles, gh). Prints CHECK/STATUS/FIX with exact fixes.
+description: Health — verify the rstaff wiring is actually live (plugin installed, hooks firing, RSTAFF_HOME, pstack, gh). Prints CHECK/STATUS/FIX with exact fixes.
 argument-hint: [--static]
 allowed-tools: Bash, Read, Grep, Glob
 ---

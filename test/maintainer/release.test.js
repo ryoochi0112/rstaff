@@ -29,7 +29,7 @@ const state = (overrides = {}) => ({
   dirtyPlugins: [],
   ahead: 0,
   behind: 0,
-  install: { version: '1.2.3', plugins: [plugin('rstaff'), plugin('rstaff-pm')] },
+  install: { version: '1.2.3', plugins: [plugin('rstaff'), plugin('rstaff-ds')] },
   openReleasePr: null,
   ...overrides,
 });
@@ -75,9 +75,9 @@ test('planRelease: a main behind origin/main fast-forwards before any install or
 
 test('planRelease: an installed copy behind the repo version installs, even with a release PR open or origin unreachable', () => {
   for (const extra of [{ openReleasePr: PR }, { fetched: false, openReleasePr: undefined }]) {
-    const plan = R.planRelease(state({ ...extra, ...withPlugins(plugin('rstaff'), plugin('rstaff-pm', 'FAIL', 'update'), plugin('rstaff-ai', 'WARN', 'bump')) }));
+    const plan = R.planRelease(state({ ...extra, ...withPlugins(plugin('rstaff'), plugin('rstaff-ds', 'FAIL', 'update'), plugin('rstaff-ai', 'WARN', 'bump')) }));
     assert.equal(plan.step, 'install');
-    assert.match(plan.reason, /rstaff-pm/);
+    assert.match(plan.reason, /rstaff-ds/);
   }
 });
 
@@ -101,9 +101,9 @@ test('planRelease: an open release PR waits, even when a bump is due', () => {
 });
 
 test('planRelease: moved content at the installed version bumps', () => {
-  const plan = R.planRelease(state(withPlugins(plugin('rstaff'), plugin('rstaff-engineer', 'WARN', 'bump'))));
+  const plan = R.planRelease(state(withPlugins(plugin('rstaff'), plugin('rstaff-ai', 'WARN', 'bump'))));
   assert.equal(plan.step, 'bump');
-  assert.match(plan.reason, /rstaff-engineer/);
+  assert.match(plan.reason, /rstaff-ai/);
 });
 
 test('planRelease: a verdict that could not compare is refused with its note', () => {
@@ -115,7 +115,7 @@ test('planRelease: a verdict that could not compare is refused with its note', (
 test('planRelease: nothing installed says so instead of live', () => {
   const absent = name => ({ ...plugin(name), installedVersion: null });
   for (const fetched of [true, false]) {
-    const plan = R.planRelease(state({ fetched, openReleasePr: undefined, ...withPlugins(absent('rstaff'), absent('rstaff-pm')) }));
+    const plan = R.planRelease(state({ fetched, openReleasePr: undefined, ...withPlugins(absent('rstaff'), absent('rstaff-ds')) }));
     assert.equal(plan.step, 'none');
     assert.match(plan.reason, /^nothing installed: run make release after installing, or install\/install-apply\.sh --install$/);
   }
@@ -307,8 +307,7 @@ function releaseFixture(t, { marker = true } = {}) {
   write(repo, 'CHANGELOG.md', '# Changelog\n\n## [1.2.3] - 2026-01-01\n\n### Changed\n- six (#6)\n');
   write(repo, 'plugins/rstaff/hooks/a.js', 'v1\n');
   // What the real installer validates and syntax-checks.
-  for (const name of ['rstaff', 'rstaff-usage', 'rstaff-engineer']) write(repo, `plugins/${name}/hooks/hooks.json`, '{}\n');
-  for (const name of ['rstaff-usage', 'rstaff-engineer', 'rstaff-backlog', 'rstaff-delegation']) write(repo, `plugins/${name}/hooks/x.js`, '// x\n');
+  write(repo, 'plugins/rstaff/hooks/hooks.json', '{}\n');
   fs.cpSync(path.join(ROOT, 'install', 'install-apply.sh'), path.join(repo, 'install', 'install-apply.sh'));
   fs.copyFileSync(path.join(ROOT, 'Makefile'), path.join(repo, 'Makefile'));
   fs.mkdirSync(path.join(repo, 'maintainer'));
@@ -621,7 +620,7 @@ test('make release CLI: after the merge, offline, it fast-forwards main and inst
   f.mergeRelease(9, '1.2.4');
   // Every plugin is installed at 1.2.3; one is disabled.
   f.installed(Object.fromEntries(NAMES.map(name => [name, '1.2.3'])));
-  fs.writeFileSync(path.join(f.ctl, 'disabled'), 'rstaff-pm@rstaff\n');
+  fs.writeFileSync(path.join(f.ctl, 'disabled'), 'rstaff-ds@rstaff\n');
   // origin/main is fetched, then the network goes away: git and gh both fail.
   gitIn(f.repo, 'fetch', '-q', 'origin');
   gitIn(f.repo, 'remote', 'set-url', 'origin', path.join(f.root, 'gone.git'));
@@ -636,7 +635,7 @@ test('make release CLI: after the merge, offline, it fast-forwards main and inst
   assert.match(r.stdout, /^v1\.2\.4 installed\. Restart Claude Code to load it\.$/m);
   assert.equal(gitIn(f.repo, 'rev-parse', 'HEAD'), gitIn(f.repo, 'rev-parse', 'origin/main'));
   const calls = f.calls();
-  assert.match(calls, /^claude plugin enable rstaff-pm@rstaff\nclaude plugin update rstaff-pm@rstaff$/m);
+  assert.match(calls, /^claude plugin enable rstaff-ds@rstaff\nclaude plugin update rstaff-ds@rstaff$/m);
   for (const name of NAMES) assert.match(calls, new RegExp(`^claude plugin update ${name}@rstaff$`, 'm'));
   assert.doesNotMatch(calls, /^gh /m);
 
@@ -657,11 +656,11 @@ test('make release CLI: an install that leaves a stale copy fails and names the 
 
 test('make release CLI: an install that leaves a bump due exits 0 and names it; the next run bumps', t => {
   const f = releaseFixture(t);
-  // rstaff-pm is a version behind (install); rstaff's content moved at its version (bump).
-  f.installed({ rstaff: '1.2.3', 'rstaff-pm': '1.2.2' });
+  // rstaff-ds is a version behind (install); rstaff's content moved at its version (bump).
+  f.installed({ rstaff: '1.2.3', 'rstaff-ds': '1.2.2' });
   const first = f.cli();
   assert.equal(first.status, 0, out(first));
-  assert.match(first.stdout, /^release: install: this repo is ahead of the installed copy of rstaff-pm$/m);
+  assert.match(first.stdout, /^release: install: this repo is ahead of the installed copy of rstaff-ds$/m);
   assert.match(first.stdout, /^v1\.2\.3 installed\. Restart Claude Code to load it\.$/m);
   assert.match(first.stdout, /^next: [\w-]+: rstaff changed since the installed version: run make release again to bump$/m);
   assert.doesNotMatch(f.calls(), /^gh /m);

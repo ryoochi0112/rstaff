@@ -5,23 +5,25 @@ const path = require('node:path');
 const { test } = require('node:test');
 const ROOT = path.resolve(__dirname, '../..');
 const inv = JSON.parse(fs.readFileSync(path.join(ROOT, 'maintainer/inventory.json'), 'utf8'));
-const PLUGIN_NAMES = ['rstaff', 'rstaff-pm', 'rstaff-ds', 'rstaff-engineer', 'rstaff-ai', 'rstaff-delegation', 'rstaff-backlog', 'rstaff-usage'];
+const PLUGIN_NAMES = ['rstaff', 'rstaff-ds', 'rstaff-ai'];
 const DESTS = new Set([...PLUGIN_NAMES, 'maintainer', 'installer', 'deleted']);
 // Build-only overlays replace public files; their source directory is never shipped.
 const BUILD_ONLY_PREFIX = 'maintainer/public-overlay/';
 
-// Spec 9 core inventory: the only files `dest: "rstaff"` may contain.
+// Core inventory (docs/v0.8-retirement.md): the only files `dest: "rstaff"` may contain.
 const CORE_ALLOWED = new Set([
   '.claude-plugin/plugin.json', 'hooks/hooks.json',
-  ...['lib', 'guard-bash', 'session-start', 'session-end', 'secret-scan', 'route', 'store-snapshot'].map(n => `hooks/${n}.js`),
-  ...['lib-backlog', 'lib-review-rounds', 'lib-memory', 'lib-recipes', 'health', 'locate', 'setup', 'nbgate', 'nbgate-expand', 'hook-bridge', 'notes', 'repeats'].map(n => `scripts/${n}.js`),
-  ...['health', 'setup', 'prune', 'note', 'repeats'].map(n => `commands/${n}.md`),
-  'rules/security.md',
-  'skills/report/SKILL.md',
+  ...['lib', 'guard-bash', 'guard-context', 'secret-scan', 'secret-patterns'].map(n => `hooks/${n}.js`),
+  ...['lib-review-rounds', 'health', 'locate', 'nbgate', 'hook-bridge', 'source-root', 'cloud', 'plugin-dir'].map(n => `scripts/${n}.js`),
+  ...['health', 'review', 'land'].map(n => `commands/${n}.md`),
+  ...['security', 'review-severity'].map(n => `rules/${n}.md`),
+  'skills/report/SKILL.md', 'skills/grilling/SKILL.md',
   ...['01', '02', '03', '04', '05', '06', '07', '08', '09'].map(n => `evals/report-trigger/${n}/case.yaml`),
   ...['one-screen-answer-first', 'no-chart-when-one-number'].map(n => `evals/report-compliance/${n}/case.yaml`),
-  'templates/Makefile.sample', 'templates/profile.sample.md', 'templates/notes-page.html',
-  'hooks/secret-patterns.js', 'recipes.md', 'route-corpus.tsv', 'scripts/repo-profile.js', 'scripts/source-root.js', 'scripts/cloud.js',
+  ...['01', '02', '03', '04', '05', '06', '07', 'loss-probe'].map(n => `evals/grilling-trigger/${n}/case.yaml`),
+  'evals/grilling-compliance/one-question-before-design/case.yaml',
+  'ablation/grilling/ablation.json', 'ablation/grilling/known-fail.md',
+  'templates/Makefile.sample', 'templates/profile.sample.md',
 ]);
 
 function walk(dir) {
@@ -57,7 +59,7 @@ function problems(inventory, current, exists) {
     if (destOf(e.to) !== e.dest) out.push(`${e.to} dest ${e.dest} disagrees with its path`);
     if (e.dest === 'rstaff') {
       const inside = e.to.slice('plugins/rstaff/'.length);
-      if (!CORE_ALLOWED.has(inside)) out.push(`${e.to} is not in the spec 9 core inventory`);
+      if (!CORE_ALLOWED.has(inside)) out.push(`${e.to} is not in the core inventory`);
     }
   }
   return out;
@@ -74,7 +76,7 @@ test('inventory covers every pre-split and current file exactly once', () => {
   assert.deepEqual(problems(inv, current, exists), []);
 });
 
-test('the inventory lists itself and the marketplace names exactly eight plugins that exist (AC1)', () => {
+test('the inventory lists itself and the marketplace names exactly three plugins that exist (AC1)', () => {
   assert.ok(inv.entries.some(e => e.to === 'maintainer/inventory.json'));
   const market = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin/marketplace.json'), 'utf8'));
   assert.deepEqual(market.plugins.map(p => p.name).sort(), [...PLUGIN_NAMES].sort());
@@ -104,7 +106,7 @@ test('checker fixtures: each rule fires on a broken inventory', () => {
   b = clone(); b.entries[1].to = 'x';
   assert.match(problems(b, files, ex).join('|'), /deleted old\/gone\.js has to/);
   b = clone(); b.entries[0].to = 'plugins/rstaff/hooks/extra.js';
-  assert.match(problems(b, ['plugins/rstaff/hooks/extra.js'], f => true).join('|'), /not in the spec 9 core inventory/);
+  assert.match(problems(b, ['plugins/rstaff/hooks/extra.js'], f => true).join('|'), /not in the core inventory/);
 });
 
 test('checker excludes build-only overlays but still rejects stray maintainer files', () => {

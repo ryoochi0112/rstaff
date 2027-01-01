@@ -359,7 +359,7 @@ test('v1 allowlist matches the contracted public prefixes and denies', () => {
   assert.deepEqual(entries, ['.claude-plugin/', '.github/', '.gitignore', 'AGENTS.md', 'CHANGELOG.md',
     'CLAUDE.md', 'CODE_OF_CONDUCT.md', 'CONTRIBUTING.md', 'LICENSE', 'Makefile', 'README.md',
     'SECURITY.md', 'THIRD_PARTY.md', 'docs/', 'install/', 'maintainer/',
-    'plugins/', 'test/', '!docs/research/', '!maintainer/public-overlay/']);
+    'plugins/', 'test/', 'workflows/', '!docs/research/', '!maintainer/public-overlay/']);
 });
 
 test('make selects whole-tree leaks only without operator config and routes public-tree', t => {

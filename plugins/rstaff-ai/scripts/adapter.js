@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const path = require('node:path');
 
 function readAdapters(text) {
   const lines = text.split(/\r?\n/);
@@ -62,10 +63,28 @@ function selectAdapter(adapters, name) {
   throw new Error(`no adapters declared (have: ${available})`);
 }
 
+// Adds the adapters in <work-dir>/rstaff-adapter.json to a profile, creating the profile
+// when it is missing. The reader runs each entry's commands from its `cwd`.
+function declare(product, profile) {
+  const cwd = path.resolve(product);
+  const adapters = JSON.parse(fs.readFileSync(path.join(cwd, 'rstaff-adapter.json'), 'utf8'));
+  for (const entry of Object.values(adapters)) entry.cwd = cwd;
+  const text = fs.existsSync(profile) ? fs.readFileSync(profile, 'utf8') : `# ${path.basename(cwd)}\n`;
+  if (text.split(/\r?\n/).includes('## experiment.adapters')) {
+    throw new Error(`${profile} already has an experiment.adapters section; edit it there`);
+  }
+  fs.mkdirSync(path.dirname(profile), { recursive: true });
+  fs.writeFileSync(profile, `${text.trimEnd()}\n\n## experiment.adapters\n\`\`\`json\n${JSON.stringify(adapters, null, 2)}\n\`\`\`\n`);
+}
+
 function main(args) {
+  if (args[0] === 'declare' && args.length === 3) {
+    declare(args[1], args[2]);
+    return;
+  }
   if (args.length < 1 || args.length > 3
     || (args.length > 1 && (args[1] !== '--adapter' || args.length !== 3))) {
-    throw new Error('usage: node adapter.js <profile.md> [--adapter <name>]');
+    throw new Error('usage: node adapter.js <profile.md> [--adapter <name>] | declare <work-dir> <profile.md>');
   }
 
   const profile = args[0];
@@ -81,7 +100,7 @@ function main(args) {
   process.stdout.write(`${JSON.stringify({ name: selected.name, ...selected.entry })}\n`);
 }
 
-module.exports = { readAdapters, selectAdapter };
+module.exports = { readAdapters, selectAdapter, declare };
 
 if (require.main === module) {
   try {

@@ -30,7 +30,7 @@ function fixture(t, { sourceMarker = false } = {}) {
   write(data, 'rstaff.json', MARKER);
   fs.mkdirSync(user);
   const bin = path.join(root, 'bin');
-  for (const name of ['claude', 'gemini']) {
+  for (const name of ['claude']) {
     write(bin, name, '#!/bin/sh\nexit 0\n');
     fs.chmodSync(path.join(bin, name), 0o755);
   }
@@ -85,13 +85,13 @@ test('--install still uses a source checkout that is a control repo when no othe
   assert.ok(fs.existsSync(path.join(f.source, 'profiles')));
 });
 
-test('--install with no control repo anywhere sets no RSTAFF_HOME and names /rstaff:setup', t => {
+test('--install with no control repo anywhere sets no RSTAFF_HOME and names /rstaff:health', t => {
   const f = fixture(t);
   const r = f.install();
   assert.equal(r.status, 0, out(r));
   assert.ok(!fs.existsSync(f.settings));
   assert.equal(f.profile(), '');
-  assert.match(r.stderr, /no control repo.*\/rstaff:setup/);
+  assert.match(r.stderr, /no control repo.*\/rstaff:health/);
   assert.ok(!fs.existsSync(path.join(f.source, 'var')));
 });
 
@@ -106,13 +106,6 @@ test('--set-home writes the data home, never a source checkout that is not a con
 });
 
 // The checks run from the data home, and find the source through the registered marketplace.
-const sessionStart = f => {
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'plugins/rstaff/hooks/session-start.js')], {
-    input: JSON.stringify({ cwd: f.data }), encoding: 'utf8', cwd: f.data, env: f.env({ RSTAFF_HOME: f.data }),
-  });
-  assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
-};
 const health = f => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'plugins/rstaff/scripts/health.js'), '--json'], {
     encoding: 'utf8', cwd: f.data, env: f.env({ RSTAFF_HOME: f.data }),
@@ -124,7 +117,6 @@ test('a stale install is reported from a data home when the marketplace is a sou
   const f = fixture(t);
   f.installedOld();
   f.marketplace({ source: { source: 'directory', path: f.source }, installLocation: f.source });
-  assert.match(sessionStart(f), /rstaff install drift[\s\S]*0\.0\.1/);
   const row = health(f);
   assert.equal(row && row.status, 'FAIL');
   assert.match(row.note, /0\.0\.1/);
@@ -139,7 +131,6 @@ test('the registered source wins over plugin code left in the data home', t => {
     version: 2, plugins: { 'rstaff@rstaff': [{ version: '0.0.1', installPath: path.join(f.data, 'plugins/rstaff') }] },
   }));
   f.marketplace({ source: { source: 'directory', path: f.source } });
-  assert.match(sessionStart(f), /rstaff install drift[\s\S]*0\.0\.1/);
   assert.equal(health(f).status, 'FAIL');
   // A registered folder that is gone falls back to the home.
   f.marketplace({ source: { source: 'directory', path: path.join(f.root, 'gone') } });
@@ -205,9 +196,8 @@ test('a GitHub marketplace, a folder without the tools, or no registry gives no 
   ];
   for (const record of records) {
     f.marketplace(record);
-    assert.doesNotMatch(sessionStart(f), /install drift/, JSON.stringify(record));
     assert.equal(health(f), undefined, JSON.stringify(record));
   }
   fs.rmSync(path.join(f.user, '.claude/plugins/known_marketplaces.json'));
-  assert.doesNotMatch(sessionStart(f), /install drift/);
+  assert.equal(health(f), undefined);
 });

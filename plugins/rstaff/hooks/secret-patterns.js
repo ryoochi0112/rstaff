@@ -1,6 +1,5 @@
 // Known-prefix secret patterns, [regex, label]. secret-scan.js blocks them at the
-// control boundary; lib-memory.js keeps them out of the memory store. A library,
-// not a hook: nothing in hooks.json runs it.
+// control boundary. A library, not a hook: nothing in hooks.json runs it.
 'use strict';
 
 module.exports = [

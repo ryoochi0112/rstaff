@@ -63,5 +63,5 @@ rule:
 The script refuses a finished note with gaps, a `keep` without its checks, a rule that changed after `start`, and an overview that is out of date. When it refuses, fix what is true, and never adjust a fact to get past it. It cannot see whether you wrote the rule before the run, or erased `rule` and started again. The commit before the run is the proof.
 
 <!-- with-rstaff -->
-Write any report on the results in the shape of the `report` skill, and use its rules for short, clear text in the overview. For leakage and notebooks, follow the `data-science` skill. A lesson that helps outside this project can also go into `/rstaff:note`. To decide on a prompt, LLM or agent change, use `/rstaff-ai:experiment`.
+Write any report on the results in the shape of the `report` skill, and use its rules for short, clear text in the overview. For leakage and notebooks, follow the `data-science` skill. To decide on a prompt, LLM or agent change, use `/rstaff-ai:experiment`.
 <!-- /with-rstaff -->

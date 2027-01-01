@@ -142,10 +142,10 @@ test('invalid metadata and missing case fail preflight without output or claude'
 });
 
 test('grilling fixture has no native eval case and matches its designated compliance case', () => {
-  const dir = path.join(ROOT, 'plugins/rstaff-pm/ablation/grilling');
+  const dir = path.join(ROOT, 'plugins/rstaff/ablation/grilling');
   assert.deepEqual(fs.readdirSync(dir).sort(), ['ablation.json', 'known-fail.md']);
-  assert.equal(fs.globSync('plugins/*/evals/**/case.yaml', { cwd: ROOT }).some((file) => file.startsWith('plugins/rstaff-pm/ablation/')), false);
-  assert.equal(fs.existsSync(path.join(ROOT, 'plugins/rstaff-pm/evals/grilling-ablation')), false);
+  assert.equal(fs.globSync('plugins/*/evals/**/case.yaml', { cwd: ROOT }).some((file) => file.startsWith('plugins/rstaff/ablation/')), false);
+  assert.equal(fs.existsSync(path.join(ROOT, 'plugins/rstaff/evals/grilling-ablation')), false);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'ablation.json'))), { case: 'one-question-before-design' });
   assert.equal(sha(fs.readFileSync(path.join(dir, 'known-fail.md'))), '1fc91c8ff2db29f96f8a6c538611f6cd26d525d19e5f61b9a41cda43d92e1f1d');
   assert.match(fs.readFileSync(path.join(dir, 'known-fail.md'), 'utf8'), /Ask every open question in one message, batched together/);

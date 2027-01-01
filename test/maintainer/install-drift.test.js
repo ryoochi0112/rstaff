@@ -65,13 +65,8 @@ function assertVersionsAgree(root) {
   const locations = I.versionLocations(root);
   const checkedLocations = new Map([
     ['plugins/rstaff/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-pm/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-ds/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-engineer/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-ai/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-usage/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-backlog/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-delegation/.claude-plugin/plugin.json', (json) => json.version],
     ['rstaff.json', (json) => json.version],
     ['.claude-plugin/marketplace.json', (json) => json.plugins[0].version],
   ]);
@@ -108,7 +103,7 @@ function assertVersionsAgree(root) {
     'exported JSON version locations must equal checked version locations');
   assert.equal(I.VERSION_LOCATIONS.heading.file, 'docs/ARCHITECTURE.md');
   for (const text of [
-    locations.count === 11 ? 'ELEVEN' : 'TEN',
+    locations.count === 6 ? 'SIX' : 'FIVE',
     'plugins/rstaff/.claude-plugin/plugin.json',
     'plugins/rstaff-ai/.claude-plugin/plugin.json',
     '.claude-plugin/marketplace.json',
@@ -176,29 +171,29 @@ function fixtureBumpNote(root) {
   return verdict.note;
 }
 
-test('version agreement passes without a tracked control manifest and checks ten locations', t => {
+test('version agreement passes without a tracked control manifest and checks five locations', t => {
   const root = mkVersionFixture(t);
   assertVersionsAgree(root);
-  assert.equal(I.versionLocations(root).count, 10);
+  assert.equal(I.versionLocations(root).count, 5);
   const note = fixtureBumpNote(root);
-  assert.match(note, /all TEN declared locations/);
+  assert.match(note, /all FIVE declared locations/);
   assert.doesNotMatch(note, /rstaff\.json/);
   assert.doesNotMatch(I.versionLocations(root).text, /rstaff\.json/);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '9.9.9' }));
   assertVersionsAgree(root);
-  assert.equal(I.versionLocations(root).count, 10);
+  assert.equal(I.versionLocations(root).count, 5);
 });
 
-test('version agreement rejects a mismatched tracked control manifest and checks eleven locations', t => {
+test('version agreement rejects a mismatched tracked control manifest and checks six locations', t => {
   const root = mkVersionFixture(t);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '9.9.9' }));
   execFileSync('git', ['add', 'rstaff.json'], { cwd: root });
-  assert.equal(I.versionLocations(root).count, 11);
-  assert.match(I.versionLocations(root).text, /ELEVEN.*rstaff\.json/);
+  assert.equal(I.versionLocations(root).count, 6);
+  assert.match(I.versionLocations(root).text, /SIX.*rstaff\.json/);
   assert.throws(() => assertVersionsAgree(root), /version mismatch:.*rstaff\.json=9\.9\.9/);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '1.2.3' }));
   assertVersionsAgree(root);
-  assert.match(fixtureBumpNote(root), /all ELEVEN declared locations.*rstaff\.json/);
+  assert.match(fixtureBumpNote(root), /all SIX declared locations.*rstaff\.json/);
 });
 
 test('driftVerdict: differing versions are a FAIL an update can fix', () => {
@@ -218,7 +213,7 @@ test('driftVerdict: same version + moved plugins/rstaff/ is the silent case — 
   assert.match(v.note, /differs from the installed copy \(ae8b513\) across 24 commit\(s\)/);
   assert.match(v.note, /version is bumped/);
   assert.match(v.note, /Run: make release/);
-  assert.match(v.note, /ELEVEN/);
+  assert.match(v.note, /SIX/);
   assert.match(v.note, /docs\/ARCHITECTURE\.md/);
 });
 
@@ -457,32 +452,6 @@ function mkDriftedHome(tag, declared, installed) {
   return { dir, fakeHome };
 }
 
-test('session-start surfaces install drift, in any repo', () => {
-  const { dir, fakeHome } = mkDriftedHome('drift-hook', '9.9.9', '0.0.1');
-  const r = execFileSync(process.execPath, [path.join(HOOKS, 'session-start.js')], {
-    input: JSON.stringify({ cwd: dir }),
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: fakeHome, RSTAFF_HOME: dir },
-  });
-  const ctx = JSON.parse(r).hookSpecificOutput.additionalContext;
-  assert.match(ctx, /install drift/i, 'a stale install must be announced at session start');
-  assert.match(ctx, /0\.0\.1/, 'must name the version actually running');
-  assert.match(ctx, /9\.9\.9/, 'must name the version this repo declares');
-});
-
-test('session-start stays quiet when the install is current', () => {
-  const { dir, fakeHome } = mkDriftedHome('drift-clean', '1.2.3', '1.2.3');
-  const r = execFileSync(process.execPath, [path.join(HOOKS, 'session-start.js')], {
-    input: JSON.stringify({ cwd: dir }),
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: fakeHome, RSTAFF_HOME: dir },
-  });
-  // A matching version must raise no drift alarm. The recipe map prints in
-  // every session, so the output is not empty; it must not name drift.
-  const ctx = JSON.parse(r).hookSpecificOutput.additionalContext;
-  assert.doesNotMatch(ctx, /install drift/i, `expected no drift alarm, got: ${ctx}`);
-});
-
 test('health never reports "all green" while a WARN is present', () => {
   // rstaff.json present but no profiles/ dir → check 4 WARNs in --static mode.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-warn-'));
@@ -537,14 +506,3 @@ test('drift notes name plugins/<id>/, never the bare plugin/ directory', () => {
   }
 });
 
-test('session-start drift message says edits to plugins/, not plugin/', () => {
-  const { dir, fakeHome } = mkDriftedHome('drift-dir', '9.9.9', '0.0.1');
-  const r = execFileSync(process.execPath, [path.join(HOOKS, 'session-start.js')], {
-    input: JSON.stringify({ cwd: dir }),
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: fakeHome, RSTAFF_HOME: dir },
-  });
-  const ctx = JSON.parse(r).hookSpecificOutput.additionalContext;
-  assert.match(ctx, /edits to plugins\//, 'must point at plugins/');
-  assert.doesNotMatch(ctx, BARE_PLUGIN_DIR);
-});

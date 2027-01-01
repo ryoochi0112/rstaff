@@ -15,20 +15,15 @@ const lib = require(path.join(__dirname, '..', 'plugins', 'rstaff', 'hooks', 'li
 const fs = lib.fs;
 
 const PLUGIN_ID = 'rstaff@rstaff';
-const COUNT_WORDS = Object.freeze({ 10: 'TEN', 11: 'ELEVEN', 12: 'TWELVE', 13: 'THIRTEEN' });
+const COUNT_WORDS = Object.freeze({ 5: 'FIVE', 6: 'SIX', 7: 'SEVEN', 8: 'EIGHT' });
 const countWord = n => COUNT_WORDS[n] || String(n);
 
 const VERSION_LOCATIONS = Object.freeze({
-  count: countWord(11),
+  count: countWord(6),
   json: Object.freeze([
     'plugins/rstaff/.claude-plugin/plugin.json',
-    'plugins/rstaff-pm/.claude-plugin/plugin.json',
     'plugins/rstaff-ds/.claude-plugin/plugin.json',
-    'plugins/rstaff-engineer/.claude-plugin/plugin.json',
     'plugins/rstaff-ai/.claude-plugin/plugin.json',
-    'plugins/rstaff-usage/.claude-plugin/plugin.json',
-    'plugins/rstaff-backlog/.claude-plugin/plugin.json',
-    'plugins/rstaff-delegation/.claude-plugin/plugin.json',
     '.claude-plugin/marketplace.json',
     'rstaff.json',
   ]),

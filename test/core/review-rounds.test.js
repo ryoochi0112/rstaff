@@ -1102,10 +1102,7 @@ test('step-back gate: status reports stepBackDue', () => {
   assert.equal(roundCLI(home, home, 'status').stepBackDue, false, 'after reset');
 });
 
-// a task verdict with --label/--attempt is also appended to
-// var/usage.jsonl so /rstaff-usage:spend can join it to the writer row and report pass rate per tier.
-// The two tests that assert the appended usage row live in test/usage/review-verdict-usage.test.js
-// (they need rstaff-usage; core alone writes no row, which V2 pins).
+// A task verdict can carry --label and --attempt as evidence. Nothing is written to a usage log.
 function usageRows(home) {
   const file = path.join(home, 'var', 'usage.jsonl');
   if (!fs.existsSync(file)) return [];

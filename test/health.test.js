@@ -7,96 +7,10 @@ const path = require('node:path');
 // The suite also runs inside a cloud session; only the cloud tests below set this.
 delete process.env.CLAUDE_CODE_REMOTE;
 process.env.CLAUDE_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-config-'));
-const D = require('../plugins/rstaff-delegation/scripts/delegate.js');
-const {
-  checkNode,
-  checkGeminiProject,
-  checkGeminiCli,
-  checkGeminiAdc,
-  checkPluginLoads,
-  PRE_0_18_GEMINI_FIX,
-} = require('../plugins/rstaff/scripts/health.js');
-
-test('the pre-0.18 fallback fixes match the shared GEMINI_FIX', () => {
-  assert.deepEqual(PRE_0_18_GEMINI_FIX, { ...D.GEMINI_FIX });
-});
-
-test('gemini project check warns with the project setup fix when unset', () => {
-  const result = checkGeminiProject({});
-  assert.equal(result.status, 'WARN');
-  assert.equal(result.note, D.geminiUnavailable(D.GEMINI_FIX.project));
-});
-
-test('gemini project check accepts either configured project variable', () => {
-  assert.equal(checkGeminiProject({ RSTAFF_GEMINI_PROJECT: 'rstaff-project' }).status, 'PASS');
-  assert.equal(checkGeminiProject({ GOOGLE_CLOUD_PROJECT: 'inherited-project' }).status, 'PASS');
-});
-
-test('gemini CLI check PASSes and reports the installed version', () => {
-  const calls = [];
-  const spawn = (cmd, args) => {
-    calls.push([cmd, args]);
-    return calls.length === 1
-      ? { status: 0, stdout: '/opt/homebrew/bin/gemini\n', stderr: '' }
-      : { status: 0, stdout: '0.58.0\n', stderr: '' };
-  };
-  const result = checkGeminiCli(spawn);
-  assert.equal(result.status, 'PASS');
-  assert.match(result.note, /0\.58\.0/);
-  assert.ok(result.note.includes(D.GEMINI_DEFAULT_MODEL));
-  assert.deepEqual(calls, [
-    ['sh', ['-c', 'command -v gemini']],
-    ['gemini', ['--version']],
-  ]);
-});
-
-test('gemini CLI check WARNs with the exact install fix when absent', () => {
-  const result = checkGeminiCli(() => ({ status: 1, stdout: '', stderr: '' }));
-  assert.equal(result.status, 'WARN');
-  assert.equal(result.note, D.geminiUnavailable(D.GEMINI_FIX.install));
-});
-
-test('gemini ADC check PASSes using CLOUDSDK_CONFIG and canonical gcloud first', () => {
-  const calls = [];
-  const home = path.join(os.tmpdir(), 'rstaff-health-test-home');
-  const env = { CLOUDSDK_CONFIG: '/tmp/operator-gcloud' };
-  const result = withHome(home, () => checkGeminiAdc((cmd, args, options) => {
-    calls.push([cmd, args, options.env]);
-    return { status: 0, stdout: 'token\n', stderr: '' };
-  }, env));
-  assert.equal(result.status, 'PASS');
-  assert.deepEqual(calls, [[
-    path.join(home, 'google-cloud-sdk', 'bin', 'gcloud'),
-    ['auth', 'application-default', 'print-access-token'],
-    env,
-  ]]);
-});
-
-test('gemini ADC check falls back to PATH and WARNs with the exact login fix', () => {
-  const calls = [];
-  const home = path.join(os.tmpdir(), 'rstaff-health-test-home');
-  const result = withHome(home, () => checkGeminiAdc((cmd) => {
-    calls.push(cmd);
-    if (calls.length === 1) return { status: 1, stdout: '', stderr: 'canonical auth failed' };
-    return { status: 1, stdout: '', stderr: 'not logged in' };
-  }, { CLOUDSDK_CONFIG: '/tmp/operator-gcloud' }));
-  assert.deepEqual(calls, [path.join(home, 'google-cloud-sdk', 'bin', 'gcloud'), 'gcloud']);
-  assert.equal(result.status, 'WARN');
-  assert.equal(result.note, `${D.geminiUnavailable(D.GEMINI_FIX.adc)} (via gcloud)`);
-});
+const { RETIRED, checkNode, checkPluginLoads, checkRetired } = require('../plugins/rstaff/scripts/health.js');
 
 const { spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
-
-function withHome(home, fn) {
-  const previous = process.env.HOME;
-  process.env.HOME = home;
-  try { return fn(); }
-  finally {
-    if (previous === undefined) delete process.env.HOME;
-    else process.env.HOME = previous;
-  }
-}
 
 test('health plugin loads PASS for loaded plugins and ignore other marketplaces', () => {
   const result = checkPluginLoads((cmd, args) => {
@@ -165,7 +79,7 @@ cp.spawnSync = (cmd, ...args) => {
   assert.equal(report.ok, true);
   assert.equal(report.summary, 'all green');
   assert.ok(report.results.every(row => row.status !== 'FAIL'));
-  for (const check of ['delegation', 'backlog', 'usage', 'control repo layout']) {
+  for (const check of ['control repo layout']) {
     const row = report.results.find(row => row.check === check);
     assert.equal(row?.status, 'INFO', check);
     assert.match(row.note, /skipping/);
@@ -178,9 +92,7 @@ test('health static checks the repo marketplace without a control repo and retai
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-marketplace-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const repo = path.join(temp, 'repo');
-  for (const plugin of ['rstaff', 'rstaff-usage']) {
-    fs.cpSync(path.join(ROOT, 'plugins', plugin), path.join(repo, 'plugins', plugin), { recursive: true });
-  }
+  fs.cpSync(path.join(ROOT, 'plugins', 'rstaff'), path.join(repo, 'plugins', 'rstaff'), { recursive: true });
   const marketplace = path.join(repo, '.claude-plugin', 'marketplace.json');
   fs.mkdirSync(path.dirname(marketplace), { recursive: true });
   fs.copyFileSync(path.join(ROOT, '.claude-plugin', 'marketplace.json'), marketplace);
@@ -195,7 +107,7 @@ test('health static checks the repo marketplace without a control repo and retai
   const standalone = health();
   assert.equal(standalone.status, 0, standalone.stdout + standalone.stderr);
   assert.equal(manifests(standalone).status, 'PASS');
-  assert.match(manifests(standalone).note, /^5 manifests, /);
+  assert.match(manifests(standalone).note, /^3 manifests, /);
 
   const fallback = path.join(temp, 'control');
   fs.mkdirSync(path.join(fallback, '.claude-plugin'), { recursive: true });
@@ -205,42 +117,13 @@ test('health static checks the repo marketplace without a control repo and retai
   env.RSTAFF_HOME = fallback;
   const preferred = health();
   assert.equal(preferred.status, 0, preferred.stdout + preferred.stderr);
-  assert.match(manifests(preferred).note, /^5 manifests, /);
+  assert.match(manifests(preferred).note, /^3 manifests, /);
 
   fs.renameSync(marketplace, fallbackMarketplace);
   const installed = health();
   assert.equal(installed.status, 0, installed.stdout + installed.stderr);
   assert.equal(manifests(installed).status, 'PASS');
-  assert.match(manifests(installed).note, /^5 manifests, /);
-});
-
-test('health names the backlog store state of the configured RSTAFF_HOME only', t => {
-  const ctrl = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-store-'));
-  t.after(() => fs.rmSync(ctrl, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(ctrl, 'rstaff.json'), '{}\n');
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  const store = (home = ctrl) => {
-    const env = { ...process.env, NODE_OPTIONS: '', CLAUDE_CONFIG_DIR: path.join(ctrl, 'config') };
-    if (home) env.RSTAFF_HOME = home; else delete env.RSTAFF_HOME;
-    const r = spawnSync(process.execPath, [path.join(ROOT, 'plugins', 'rstaff', 'scripts', 'health.js'), '--static', '--json'], {
-      cwd: ctrl, encoding: 'utf8', env,
-    });
-    const row = JSON.parse(r.stdout).results.find(entry => entry.check === 'backlog store');
-    return row ? [row.status, row.note] : null;
-  };
-  assert.equal(store(), null, 'no store and no legacy copy: nothing to say');
-  fs.mkdirSync(path.join(ctrl, 'backlog'));
-  const [status, note] = store();
-  assert.equal(status, 'WARN');
-  assert.match(note, /^the backlog is not migrated to var\/store\/ yet: in the control repo, on its default branch and pulled, run node ".*lib-backlog\.js" migrate-store$/);
-  assert.equal(store(null), null, 'a checkout found by walking up (a clone, a worktree, CI) is not checked');
-  fs.mkdirSync(path.join(ctrl, 'var', 'store', 'backlog'), { recursive: true });
-  assert.deepEqual(store(), ['WARN', 'var/store/ exists without var/store/.migrated (a cut-off migrate-store, or a write before it): move it aside with mv var/store var/store.aside-$(date +%s), then rerun migrate-store']);
-  fs.writeFileSync(path.join(ctrl, 'var', 'store', '.migrated'), '{"from":"0123456789abcdef0123","at":"2026-11-25T00:00:00Z"}\n');
-  assert.deepEqual(store(), ['PASS', 'var/store/backlog/, migrated from 0123456789ab; the root backlog/ is a frozen legacy copy, never edit it']);
-  fs.rmdirSync(path.join(ctrl, 'backlog'));
-  fs.rmSync(path.join(ctrl, 'var', 'store', '.migrated'));
-  assert.deepEqual(store(), ['PASS', 'var/store/backlog/']);
+  assert.match(manifests(installed).note, /^3 manifests, /);
 });
 
 test('health full reports plugin load failures and omits the superpowers presence check', t => {
@@ -266,7 +149,7 @@ console.log(JSON.stringify([{ id: 'rstaff@rstaff', enabled: true },
   assert.equal(loads?.status, 'WARN');
   assert.match(loads.note, /rstaff-ai@rstaff.*claude plugin marketplace add obra\/superpowers-marketplace/);
   assert.ok(report.results.every(row => !row.check.includes('superpowers')));
-  assert.ok(report.results.every(row => !['gh auth', 'codex CLI'].includes(row.check)));
+  assert.ok(report.results.every(row => row.check !== 'codex CLI'));
 });
 
 test('node check: floor is 22.5 (nbgate .rstaff-nbignore matcher)', () => {
@@ -311,27 +194,6 @@ if (args.startsWith('plugin marketplace list')) {
   assert.match(home.note, /settings\.json/);
 });
 
-test('health --static survives an installed delegate older than the shared stop string', () => {
-  const { spawnSync } = require('node:child_process');
-  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-old-delegate-'));
-  const old = path.join(config, 'old-delegation');
-  fs.mkdirSync(path.join(old, '.claude-plugin'), { recursive: true });
-  fs.mkdirSync(path.join(old, 'scripts'));
-  fs.writeFileSync(path.join(old, '.claude-plugin', 'plugin.json'), '{"name":"rstaff-delegation"}');
-  fs.writeFileSync(path.join(old, 'scripts', 'delegate.js'), "module.exports = { GEMINI_DEFAULT_MODEL: 'old-model' };\n");
-  fs.mkdirSync(path.join(config, 'plugins'));
-  fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'),
-    JSON.stringify({ plugins: { 'rstaff-delegation@rstaff': [{ installPath: old }] } }));
-  const repo = path.join(__dirname, '..');
-  const result = spawnSync(process.execPath, [path.join(repo, 'plugins/rstaff/scripts/health.js'), '--static'], {
-    cwd: repo, encoding: 'utf8',
-    env: { PATH: process.env.PATH, RSTAFF_HOME: repo, CLAUDE_CONFIG_DIR: config },
-  });
-  assert.doesNotMatch(result.stderr, /TypeError/, result.stderr);
-  assert.match(result.stdout, /gemini project +WARN +unavailable — FIX: set RSTAFF_GEMINI_PROJECT \(or export GOOGLE_CLOUD_PROJECT\)/);
-  assert.match(result.stdout, /^health: /m, result.stdout);
-});
-
 // A cloud session as seen on 2026-12-28: plugins under ~/.claude/plugins/synced/<account>/,
 // no installed_plugins.json, no marketplace, `claude plugin list` ids ending in @synced.
 function cloudSession(t, { list, registry, env: extra } = {}) {
@@ -356,7 +218,7 @@ console.log(JSON.stringify(process.argv[3] === 'marketplace' ? [] : ${JSON.strin
   return {
     home,
     env,
-    start: () => run('hooks/session-start.js', [], JSON.stringify({ cwd })),
+    start: () => run('hooks/guard-context.js', [], JSON.stringify({ cwd })),
     rows: () => {
       const r = run('scripts/health.js', ['--json']);
       assert.equal(r.stderr, '');
@@ -375,13 +237,14 @@ test('health in a cloud session treats an absent control repo as normal', t => {
   assert.equal(rows.RSTAFF_HOME.status, 'INFO');
   assert.equal(rows['marketplace registered'].status, 'PASS');
   assert.equal(rows['plugin installed + enabled'].status, 'PASS');
-  assert.equal(rows['hooks fired (session-start)'].status, 'PASS');
+  assert.equal(rows['hooks fired'].status, 'PASS');
   assert.match(rows['rstaff plugin loads'].note, /^1 installed/);
-  assert.match(rows['control repo layout'].note, /memory is OFF in this cloud session/);
+  assert.match(rows['control repo layout'].note, /no control repo in this cloud session/);
   for (const [check, { note }] of Object.entries(rows)) {
     assert.doesNotMatch(note, /private|shell profile|settings\.json|marketplace add|plugin install /, check);
   }
-  assert.match(rows['product profile (cwd)'].note, /no git repo in this folder/);
+  assert.equal(rows['product profile (cwd)'].status, 'INFO');
+  assert.match(rows.pstack.note, /claude\.ai plugins/);
 });
 
 test('health in a cloud session is free of FAIL once RSTAFF_HOME names a control repo', t => {
@@ -406,7 +269,7 @@ test('health in a cloud session fails on an RSTAFF_HOME that names no control re
 
 test('health in a cloud session still fails on a hook that never ran and on a disabled or missing plugin', t => {
   const silent = cloudSession(t).rows();
-  assert.equal(silent['hooks fired (session-start)'].status, 'FAIL');
+  assert.equal(silent['hooks fired'].status, 'FAIL');
   const disabled = cloudSession(t, { list: [{ id: 'rstaff@synced', enabled: false }] }).rows();
   assert.equal(disabled['plugin installed + enabled'].status, 'FAIL');
   assert.match(disabled['plugin installed + enabled'].note, /claude plugin enable rstaff@synced/);
@@ -426,8 +289,8 @@ test('a marker older than a day still proves the hook ran in a cloud session', t
   const cloud = cloudSession(t);
   cloud.start();
   const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-  fs.utimesSync(path.join(cloud.home, '.rstaff', 'var', 'sessions', '.last-session-start.json'), old, old);
-  assert.equal(cloud.rows()['hooks fired (session-start)'].status, 'PASS');
+  fs.utimesSync(path.join(cloud.home, '.rstaff', 'var', 'sessions', '.last-prompt.json'), old, old);
+  assert.equal(cloud.rows()['hooks fired'].status, 'PASS');
 });
 
 test('a local machine keeps its checks, advice, and marker rule', t => {
@@ -440,10 +303,10 @@ test('a local machine keeps its checks, advice, and marker rule', t => {
   assert.equal(fs.existsSync(path.join(local.home, '.rstaff')), false, 'no marker outside a control repo');
   const rows = local.rows();
   assert.deepEqual(FAILS(rows), ['control repo layout', 'marketplace registered', 'plugin installed + enabled',
-    'RSTAFF_HOME', 'hooks fired (session-start)']);
+    'RSTAFF_HOME', 'hooks fired']);
   assert.match(rows['marketplace registered'].note, /claude plugin marketplace add/);
   assert.match(rows['plugin installed + enabled'].note, /claude plugin install rstaff@rstaff/);
-  assert.match(rows['control repo layout'].note, /or create one with \/rstaff:setup$/);
+  assert.match(rows['control repo layout'].note, /or create one: mkdir -p ~\/rstaff-home\/profiles && /);
   assert.match(rows.RSTAFF_HOME.note, /shell profile/);
 });
 
@@ -466,4 +329,31 @@ test('an enabled registry install outranks a synced copy', t => {
     registry: () => ({ 'rstaff@rstaff': [{ installPath: elsewhere }] }), env: { CLAUDE_CODE_REMOTE: '' } });
   fs.writeFileSync(path.join(local.home, '.claude', 'settings.json'), '{"enabledPlugins":{"rstaff@rstaff":true}}');
   assert.equal(local.rows()['marketplace registered'].status, 'FAIL');
+});
+
+test('health names each retired rstaff plugin that is still installed, with the command that removes it', () => {
+  const spawn = plugins => () => ({ status: 0, stdout: JSON.stringify(plugins) });
+  assert.equal(checkRetired(spawn([{ id: 'rstaff@rstaff' }, { id: 'rstaff-ds@rstaff' }, { id: 'rstaff-pm@other' }])).status, 'PASS');
+  const found = checkRetired(spawn([{ id: 'rstaff-pm@rstaff' }, { id: 'rstaff-engineer@rstaff', enabled: false }]));
+  assert.equal(found.status, 'WARN');
+  // engineer depends on pm, so it has to go first.
+  assert.match(found.note, /FIX: claude plugin uninstall rstaff-engineer@rstaff; claude plugin uninstall rstaff-pm@rstaff$/);
+  assert.match(checkRetired(spawn([{ id: 'rstaff-usage@synced' }])).note, /claude\.ai plugins$/);
+  assert.equal(checkRetired(() => ({ status: 127, stdout: '' })).status, 'INFO');
+  for (const name of RETIRED) assert.equal(fs.existsSync(path.join(ROOT, 'plugins', name)), false, name);
+});
+
+test('the command health prints to create a control repo makes one it accepts', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-create-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const env = { PATH: process.env.PATH, HOME: home, RSTAFF_HEALTH_OFFLINE: '1', CLAUDE_CONFIG_DIR: path.join(home, 'config') };
+  const script = path.join(ROOT, 'plugins/rstaff/scripts/health.js');
+  const layout = extra => JSON.parse(spawnSync(process.execPath, [script, '--json'],
+    { cwd: home, encoding: 'utf8', env: { ...env, ...extra } }).stdout).results.find(row => row.check === 'control repo layout');
+  const before = layout();
+  assert.equal(before.status, 'FAIL');
+  const command = before.note.slice(before.note.indexOf('mkdir -p'));
+  const made = spawnSync('bash', ['-c', `${command} && printf %s "$RSTAFF_HOME"`], { encoding: 'utf8', env });
+  assert.equal(made.status, 0, made.stderr);
+  assert.equal(layout({ RSTAFF_HOME: made.stdout }).status, 'PASS');
 });

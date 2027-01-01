@@ -2,7 +2,7 @@
 # (Product repos get their own Makefile from plugins/rstaff/templates/Makefile.sample.)
 # Company strategy + its doc-check gate live in a separate repository.
 
-.PHONY: verify check install health test evals evals-changed ablate backlog-check core-only e2e-install public-tree release
+.PHONY: verify check install health test evals evals-changed ablate core-only e2e-install public-tree release
 
 # Machine load. Several sessions and reviewers share one machine, and each used
 # to start its own full suite with one test process per core. Two limits keep it cool:
@@ -18,7 +18,7 @@ test:
 	@node --test --test-concurrency=$(TEST_JOBS) 'test/**/*.test.js'
 	@node maintainer/verify-slot.js --release $$PPID || true
 
-# Validate the plugin itself, in spec order: manifests (strict x7) + hook syntax -> leak scan
+# Validate the plugin itself, in spec order: manifests (strict) + hook syntax -> leak scan
 # (first, so a red CI log shows its <file>:<line> <term> lines) -> every test
 # (inventory, builtin-names and vendored tests run here) -> core alone -> skill lint -> static
 # health.
@@ -43,12 +43,7 @@ core-only:
 	mkdir -p "$$tmp/claude-config" "$$tmp/home" && \
 	echo "→ core-only subset" && cd "$$tmp" && RSTAFF_CORE_ROOT="$$tmp/plugins/rstaff" CLAUDE_CONFIG_DIR="$$tmp/claude-config" HOME="$$tmp/home" USERPROFILE="$$tmp/home" node --test --test-concurrency=$(TEST_JOBS) 'test/core/**/*.test.js'
 
-# Validate the live backlog store of the resolved control repo ($$RSTAFF_HOME, else
-# the nearest rstaff.json); deliberately outside verify.
-backlog-check:
-	@node plugins/rstaff/scripts/lib-backlog.js validate
-
-# Full machine diagnosis (is the cockpit actually wired up on THIS machine?).
+# Full machine diagnosis (are the hooks actually running on THIS machine?).
 health:
 	@node plugins/rstaff/scripts/health.js
 
@@ -93,7 +88,7 @@ unexport SKILL CASE RUNS KEEP_TEMP COMPETITORS
 evals:
 	@node "$(dir $(lastword $(MAKEFILE_LIST)))maintainer/run-evals.js" --skill $(call shellquote,$(value SKILL)) --case $(call shellquote,$(value CASE)) --runs $(call shellquote,$(value RUNS)) --keep-temp $(call shellquote,$(value KEEP_TEMP)) --competitors $(call shellquote,$(value COMPETITORS))
 
-# The skill-diff eval gate run before a PR opens (pstack-precedence.md): make evals for
+# The skill-diff eval gate run before a PR opens: make evals for
 # each skill under plugins/*/skills/** that the branch diff against origin's base touches,
 # and for each eval case the diff touches directly or through the command its prompt invokes.
 evals-changed:
