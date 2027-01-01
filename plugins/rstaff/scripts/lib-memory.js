@@ -625,17 +625,34 @@ function parseArray(text) {
   return value;
 }
 
+// The request as an open file for the command's stdin. spawnSync's `input` can hang on
+// macOS: a command blocked in read() sometimes misses end-of-input and waits out the
+// timeout. The request quotes transcripts, so the file is unlinked before the command starts.
+function openRequest(text) {
+  const dir = fs.mkdtempSync(path.join(lib.os.tmpdir(), 'rstaff-request-'));
+  try {
+    const file = path.join(dir, 'request');
+    fs.writeFileSync(file, text, { mode: 0o600 });
+    return fs.openSync(file, 'r');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // { ok: true, value, cost } | { ok: false, why }. Nested sessions run with memory
 // off, so a reflect never starts another reflect.
 function callModel(request, { capUsd, env = process.env } = {}) {
   const childEnv = { ...env, RSTAFF_MEMORY: 'off' };
   const custom = env.RSTAFF_MEMORY_MODEL_CMD;
+  const input = custom ? JSON.stringify(request) : `${PROMPTS[request.mode]}\n\nRequest:\n${JSON.stringify(request)}`;
+  let fd;
+  try { fd = openRequest(input); } catch (e) { return { ok: false, why: `model call failed: ${e.code || e.message}` }; }
+  const options = { stdio: [fd, 'pipe', 'pipe'], encoding: 'utf8', env: childEnv, timeout: 600000, maxBuffer: 64 << 20 };
   const r = custom
-    ? spawnSync('/bin/sh', ['-c', custom], { input: JSON.stringify(request), encoding: 'utf8', env: childEnv, timeout: 600000, maxBuffer: 64 << 20 })
+    ? spawnSync('/bin/sh', ['-c', custom], options)
     : spawnSync('claude', ['-p', '--model', 'sonnet', '--strict-mcp-config', '--setting-sources', '', '--tools', '',
-      '--no-session-persistence', '--max-budget-usd', String(capUsd), '--output-format', 'json'], {
-      input: `${PROMPTS[request.mode]}\n\nRequest:\n${JSON.stringify(request)}`, encoding: 'utf8', env: childEnv, timeout: 600000, maxBuffer: 64 << 20,
-    });
+      '--no-session-persistence', '--max-budget-usd', String(capUsd), '--output-format', 'json'], options);
+  fs.closeSync(fd);
   if (r.error) return { ok: false, why: `model call failed: ${r.error.code || r.error.message}` };
   // A spent budget is a stop signal, not a fault: the caller keeps what it already has.
   if (r.status !== 0 && /"subtype"\s*:\s*"error_max_budget_usd"/.test(`${r.stdout}${r.stderr}`)) {
