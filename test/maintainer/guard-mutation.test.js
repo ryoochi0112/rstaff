@@ -1,11 +1,11 @@
 'use strict';
 const assert = require('node:assert');
 const { test } = require('node:test');
-const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
+const { spawnWithStdin } = require('../fixtures/spawn-stdin.js');
 
 const HOOKS = path.join(__dirname, '..', '..', 'plugins', 'rstaff', 'hooks');
 const payloads = require(path.join(__dirname, '..', '..', 'maintainer', 'lib-guard-payloads.js'));
@@ -36,7 +36,7 @@ function withMutant(name, targetFile, replacements, fn) {
 
 function decide(dir, script, args, event, timeout) {
   const started = performance.now();
-  const r = spawnSync(process.execPath, [path.join(dir, script), ...(args || [])], {
+  const r = spawnWithStdin(process.execPath, [path.join(dir, script), ...(args || [])], {
     input: typeof event === 'string' ? event : JSON.stringify(event || {}),
     encoding: 'utf8', env: { PATH: process.env.PATH }, timeout,
   });

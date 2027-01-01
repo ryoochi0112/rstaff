@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
+const { spawnWithStdin } = require('./fixtures/spawn-stdin.js');
 
 const HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff', 'hooks');
 const USAGE_HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff-usage', 'hooks');
@@ -27,7 +28,7 @@ function runHook(script, args, event, env, timeout) {
   return runHookRaw(script, args, JSON.stringify(event || {}), env, undefined, timeout);
 }
 function runHookRaw(script, args, input, env, cwd, timeout) {
-  const r = spawnSync(process.execPath, [hookPath(script), ...(args || [])], {
+  const r = spawnWithStdin(process.execPath, [hookPath(script), ...(args || [])], {
     input,
     encoding: 'utf8',
     env: { PATH: process.env.PATH, ...(env || {}) },
@@ -39,7 +40,7 @@ function runHookRaw(script, args, input, env, cwd, timeout) {
   return { status: r.status, signal: r.signal, stdout: r.stdout, stderr: r.stderr, out };
 }
 function runReadEventRaw(input) {
-  return spawnSync(process.execPath, [
+  return spawnWithStdin(process.execPath, [
     '-e',
     'const { readEvent } = require(process.argv[1]); process.stdout.write(JSON.stringify(readEvent()));',
     path.join(HOOKS, 'lib.js'),
@@ -68,7 +69,7 @@ const GUARD_CPU_BUDGET_MS = 500;
 const HOOK_CPU_KILL_S = 5;
 const HOOK_WALL_KILL_MS = 120000;
 function runHookCpu(hookFile, args, event) {
-  const r = spawnSync('/bin/sh', ['-c', `ulimit -t ${HOOK_CPU_KILL_S}; exec "$@"`, 'sh',
+  const r = spawnWithStdin('/bin/sh', ['-c', `ulimit -t ${HOOK_CPU_KILL_S}; exec "$@"`, 'sh',
     process.execPath, '--require', CPU_PRELOAD, hookFile, ...args], {
     input: JSON.stringify(event),
     encoding: 'utf8',
@@ -496,7 +497,7 @@ test('guard-bash scan stays inside the hooks.json timeout on 200 KB push lines',
   ];
   for (const [label, command] of cases) {
     const started = performance.now();
-    const r = spawnSync(process.execPath, [path.join(HOOKS, 'guard-bash.js')], {
+    const r = spawnWithStdin(process.execPath, [path.join(HOOKS, 'guard-bash.js')], {
       input: JSON.stringify(bash(command)), encoding: 'utf8',
       env: { PATH: process.env.PATH }, timeout: budgetMs,
     });
