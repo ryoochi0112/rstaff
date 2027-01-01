@@ -44,7 +44,9 @@ const deadline = Date.now() + 3000;
 const overlapped = () => {
   let active = 0;
   let seen = false;
-  for (const line of fs.readFileSync(process.env.SHIM_LOG, 'utf8').trim().split('\\n')) {
+  // Another shim's append can be visible half-written, so read only up to the last newline.
+  const text = fs.readFileSync(process.env.SHIM_LOG, 'utf8');
+  for (const line of text.slice(0, text.lastIndexOf('\\n')).split('\\n')) {
     const event = JSON.parse(line);
     active += event.event === 'start' ? 1 : -1;
     if (event.pid === process.pid && event.event === 'start') seen = true;
@@ -154,6 +156,26 @@ test('both arms are complete, shuffled together and repeatable by seed, with mod
     '--split', 'confirm', '--arm', 'both', '--out', f.out], { cwd: f.sample, env: f.env }).status, 0);
   assert.deepEqual(rows(f.out).map(row => `${row.id}:${row.arm}`),
     shuffledPairs(cases, 'both', 'sample-label-prompt').map(row => `${row.id}:${row.arm}`));
+});
+
+test('a shim waiting at the barrier survives reading a half-written record from another shim', async t => {
+  const f = fixture(t);
+  const child = childProcess.spawn(path.join(f.bin, 'claude'), ['input'], {
+    env: { ...f.env, SHIM_BARRIER: '2' }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  child.stdout.resume();
+  const closed = new Promise(resolve => child.on('close', resolve));
+  while (!fs.existsSync(f.log) || !fs.readFileSync(f.log, 'utf8').endsWith('\n')) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  // An append that crosses a page boundary is visible up to that boundary before it is whole.
+  const record = JSON.stringify({ event: 'start', pid: 0, argv: ['input'] }) + '\n';
+  fs.appendFileSync(f.log, record.slice(0, 20));
+  await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 300))]);
+  fs.appendFileSync(f.log, record.slice(20));
+  assert.equal(await closed, 0, stderr);
 });
 
 test('one nonzero call becomes a null reply with stderr tail, keeps all rows and exits 1', t => {
