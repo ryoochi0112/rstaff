@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "model-experiment-trigger-06",
+  "tags": [
+    "model-experiment",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "Our training script crashes with KeyError: 'store_id' when it loads the validation file. Find the cause and fix it.",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "model-experiment",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

@@ -60,6 +60,22 @@ file. With neither, it shows the note and says it was not saved. As with profile
 tickets, two projects whose folder names match share their notes; case, punctuation and
 letters outside a-z do not count.
 
+## Model experiments
+
+The `model-experiment` skill, in `rstaff-ds`, loads when you test whether a feature, a model or
+a setting improves a prediction. It fixes the pass rule before the run, changes one thing,
+saves the predictions, and records what was learned, also when the idea failed.
+
+With your yes, it copies one script, `experiments.py`, into the project. The script keeps one
+note for each experiment in `experiments/` and builds an overview of all of them. Add
+`python3 experiments/experiments.py check` to the project's verify command: it fails when a
+finished note has gaps, when an idea is kept without passing its checks, when the pass rule
+changed after the start, or when the overview is out of date. It runs in CI without rstaff.
+
+It cannot send a run to another machine. When the data is elsewhere, the skill gives you the
+commit and the command to run there. For a prompt, LLM or agent change, use
+`/rstaff-ai:experiment`.
+
 ## Repeated tasks
 
 Every few weeks, type `/rstaff:repeats`. Claude reads what you asked for in past

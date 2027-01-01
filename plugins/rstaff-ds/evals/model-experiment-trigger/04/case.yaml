@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "name": "model-experiment-trigger-04",
+  "tags": [
+    "model-experiment",
+    "trigger"
+  ],
+  "execution": {
+    "prompt": "売上予測モデルに、祝日の特徴量を足したら良くなるか試してほしい。検証は時系列の分割を使っています。",
+    "model": "sonnet",
+    "max_turns": 4,
+    "timeout_seconds": 180
+  },
+  "runs": 3,
+  "graders": [
+    {
+      "name": "skill-trigger",
+      "type": "tool_used",
+      "tool": "Skill",
+      "input_match": "model-experiment"
+    }
+  ]
+}

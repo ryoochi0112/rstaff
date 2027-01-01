@@ -1562,6 +1562,61 @@
   },
   {
    "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-compliance/broken-test-stays-open/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-compliance/rule-before-run/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/01/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/02/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/03/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/04/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/05/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/06/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/07/case.yaml",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/skills/model-experiment/SKILL.md",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff-ds/skills/model-experiment/references/experiments.py",
+   "dest": "rstaff-ds"
+  },
+  {
+   "from": null,
    "to": "plugins/rstaff/evals/report-compliance/no-chart-when-one-number/case.yaml",
    "dest": "rstaff"
   },
