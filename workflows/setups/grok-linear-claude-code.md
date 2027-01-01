@@ -90,5 +90,6 @@ Replace `<path to rstaff>` with the folder on your computer.
 |---|---|
 | Claude Code creates an issue in Backlog and reads it back | Worked, 2027-01-01 |
 | A fresh Claude session, asked what it would do with an issue still in Backlog | It would decline and ask for approval, 2027-01-01 |
-| A full trip: approve, build, result on the issue, accept | Not yet |
+| The owner approves an issue, Claude Code does it and posts the result | Worked, 2027-01-01. The owner approved through a permission prompt, not by moving it in Linear |
+| The owner accepts the result and decides what is next | Not yet |
 | Any step in Grok | Not yet |
