@@ -625,17 +625,36 @@ function parseArray(text) {
   return value;
 }
 
+// The request as an open file for the command's stdin. spawnSync's `input` can hang on
+// macOS: a command blocked in read() sometimes misses end-of-input and waits out the
+// timeout. The request quotes transcripts, so the file loses its name before any text goes
+// in: a kill at any point leaves none behind. Writes give their position, which keeps the
+// offset the command reads from at 0.
+function openRequest(text) {
+  const dir = fs.mkdtempSync(path.join(lib.os.tmpdir(), 'rstaff-request-'));
+  let fd;
+  try { fd = fs.openSync(path.join(dir, 'request'), 'wx+', 0o600); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  try {
+    const bytes = Buffer.from(text);
+    for (let at = 0; at < bytes.length;) at += fs.writeSync(fd, bytes, at, bytes.length - at, at);
+    return fd;
+  } catch (e) { fs.closeSync(fd); throw e; }
+}
+
 // { ok: true, value, cost } | { ok: false, why }. Nested sessions run with memory
 // off, so a reflect never starts another reflect.
 function callModel(request, { capUsd, env = process.env } = {}) {
   const childEnv = { ...env, RSTAFF_MEMORY: 'off' };
   const custom = env.RSTAFF_MEMORY_MODEL_CMD;
+  const input = custom ? JSON.stringify(request) : `${PROMPTS[request.mode]}\n\nRequest:\n${JSON.stringify(request)}`;
+  let fd;
+  try { fd = openRequest(input); } catch (e) { return { ok: false, why: `model call failed: ${e.code || e.message}` }; }
+  const options = { stdio: [fd, 'pipe', 'pipe'], encoding: 'utf8', env: childEnv, timeout: 600000, maxBuffer: 64 << 20 };
   const r = custom
-    ? spawnSync('/bin/sh', ['-c', custom], { input: JSON.stringify(request), encoding: 'utf8', env: childEnv, timeout: 600000, maxBuffer: 64 << 20 })
+    ? spawnSync('/bin/sh', ['-c', custom], options)
     : spawnSync('claude', ['-p', '--model', 'sonnet', '--strict-mcp-config', '--setting-sources', '', '--tools', '',
-      '--no-session-persistence', '--max-budget-usd', String(capUsd), '--output-format', 'json'], {
-      input: `${PROMPTS[request.mode]}\n\nRequest:\n${JSON.stringify(request)}`, encoding: 'utf8', env: childEnv, timeout: 600000, maxBuffer: 64 << 20,
-    });
+      '--no-session-persistence', '--max-budget-usd', String(capUsd), '--output-format', 'json'], options);
+  fs.closeSync(fd);
   if (r.error) return { ok: false, why: `model call failed: ${r.error.code || r.error.message}` };
   // A spent budget is a stop signal, not a fault: the caller keeps what it already has.
   if (r.status !== 0 && /"subtype"\s*:\s*"error_max_budget_usd"/.test(`${r.stdout}${r.stderr}`)) {

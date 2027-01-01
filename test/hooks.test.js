@@ -524,6 +524,28 @@ test('guard-bash scan stays inside the hooks.json timeout on 200 KB push lines',
   }
 });
 
+// spawnSyncFileStdin hands over a whole event in one read. Claude Code does not: a large
+// event arrives in chunks, so both readers must keep reading until end-of-input. `cat`
+// closes the pipe when it exits, so the hang spawnSyncFileStdin avoids cannot occur here.
+test('hooks read a large event that arrives in chunks through a pipe', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-piped-event-'));
+  try {
+    const file = path.join(dir, 'event.json');
+    const event = bash(`git push --no-verify #${'x'.repeat(200000)}`);
+    fs.writeFileSync(file, JSON.stringify(event));
+    const piped = (...args) => spawnSync('/bin/sh', ['-c', 'file=$1; shift; cat "$file" | "$@"', 'sh', file, process.execPath, ...args],
+      { encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 5000 });
+    const guard = piped(path.join(HOOKS, 'guard-bash.js'));
+    assert.equal(guard.status, 0, guard.stderr);
+    assert.equal(JSON.parse(guard.stdout).hookSpecificOutput.permissionDecision, 'deny');
+    const context = piped('-e', 'process.stdout.write(String(require(process.argv[1]).readEvent().tool_input?.command.length))',
+      path.join(HOOKS, 'lib.js'));
+    assert.equal(context.stdout, String(event.tool_input.command.length), context.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('guard-bash T5 destructive rules stay within the hook time budget', () => {
   const cases = [
     ['late recursive rm', 'rm '.repeat(40000) + '-rf /', 'ask'],
