@@ -59,3 +59,14 @@ test('callModel never holds request text in a file that still has a name', (t) =
   assert.ok(fs.writeFileSync.mock.callCount() + fs.writeSync.mock.callCount() > 0, 'the write was observed');
   assert.deepEqual(named, []);
 });
+
+test('callModel finishes a request the disk takes in pieces, and closes its file', (t) => {
+  const { env } = world(t);
+  const write = fs.writeSync;
+  const spy = t.mock.method(fs, 'writeSync', (fd, bytes, at, length, position) => write(fd, bytes, at, Math.min(length, 7777), position));
+  const close = t.mock.method(fs, 'closeSync');
+  const reply = M.callModel({ mode: 'extract', text: 'x'.repeat(200000) }, { env });
+  assert.equal(reply.value && reply.value[0].size, 200000, reply.why);
+  const fd = spy.mock.calls[0].arguments[0];
+  assert.ok(close.mock.calls.some((call) => call.arguments[0] === fd), 'the request file is closed');
+});
