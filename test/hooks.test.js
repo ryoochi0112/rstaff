@@ -11,7 +11,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
-const { spawnWithStdin } = require('./fixtures/spawn-stdin.js');
 
 const HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff', 'hooks');
 const USAGE_HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff-usage', 'hooks');
@@ -21,6 +20,7 @@ const hookPath = script => path.join(['guard-context.js', 'guard-skill.js', 'usa
 const lib = require(path.join(HOOKS, 'lib.js'));
 const payloads = require(path.join(__dirname, '..', 'maintainer', 'lib-guard-payloads.js'));
 const { rowEvent, fillDirs, makeGuardDirs } = require(path.join(__dirname, '..', 'maintainer', 'lib-guard-selftest.js'));
+const { spawnSyncFileStdin } = require(path.join(__dirname, 'fixtures', 'spawn-file-stdin.js'));
 const guardDirs = makeGuardDirs();
 after(() => guardDirs.cleanup());
 
@@ -28,7 +28,7 @@ function runHook(script, args, event, env, timeout) {
   return runHookRaw(script, args, JSON.stringify(event || {}), env, undefined, timeout);
 }
 function runHookRaw(script, args, input, env, cwd, timeout) {
-  const r = spawnWithStdin(process.execPath, [hookPath(script), ...(args || [])], {
+  const r = spawnSync(process.execPath, [hookPath(script), ...(args || [])], {
     input,
     encoding: 'utf8',
     env: { PATH: process.env.PATH, ...(env || {}) },
@@ -40,7 +40,7 @@ function runHookRaw(script, args, input, env, cwd, timeout) {
   return { status: r.status, signal: r.signal, stdout: r.stdout, stderr: r.stderr, out };
 }
 function runReadEventRaw(input) {
-  return spawnWithStdin(process.execPath, [
+  return spawnSync(process.execPath, [
     '-e',
     'const { readEvent } = require(process.argv[1]); process.stdout.write(JSON.stringify(readEvent()));',
     path.join(HOOKS, 'lib.js'),
@@ -69,7 +69,7 @@ const GUARD_CPU_BUDGET_MS = 500;
 const HOOK_CPU_KILL_S = 5;
 const HOOK_WALL_KILL_MS = 120000;
 function runHookCpu(hookFile, args, event) {
-  const r = spawnWithStdin('/bin/sh', ['-c', `ulimit -t ${HOOK_CPU_KILL_S}; exec "$@"`, 'sh',
+  const r = spawnSyncFileStdin('/bin/sh', ['-c', `ulimit -t ${HOOK_CPU_KILL_S}; exec "$@"`, 'sh',
     process.execPath, '--require', CPU_PRELOAD, hookFile, ...args], {
     input: JSON.stringify(event),
     encoding: 'utf8',
@@ -97,6 +97,20 @@ const mkctrl = (tag) => {
   fs.writeFileSync(path.join(dir, 'rstaff.json'), '{"rstaff":"control-repo"}');
   return dir;
 };
+
+// See fixtures/spawn-file-stdin.js: large input through a spawnSync pipe can hang.
+test('the CPU-budget runner hands the hook its whole event as a file, not a pipe', () => {
+  const probe = path.join(guardDirs.plain, 'stdin-probe.js');
+  fs.writeFileSync(probe, `const fs = require('node:fs');
+    const isFile = fs.fstatSync(0).isFile();
+    process.stdout.write(JSON.stringify({ isFile, event: JSON.parse(fs.readFileSync(0, 'utf8')) }));`);
+  const event = bash('é'.repeat(70 * 1024));
+  const r = runHookCpu(probe, [], event);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.out.isFile, true, 'stdin must be a regular file');
+  assert.deepEqual(r.out.event, event);
+  assert.ok(Number.isFinite(r.cpuMs), 'fd 3 must still carry the CPU figure');
+});
 
 test('guard payload corpus is populated and rot-pinned', () => {
   const corpora = [
@@ -497,7 +511,7 @@ test('guard-bash scan stays inside the hooks.json timeout on 200 KB push lines',
   ];
   for (const [label, command] of cases) {
     const started = performance.now();
-    const r = spawnWithStdin(process.execPath, [path.join(HOOKS, 'guard-bash.js')], {
+    const r = spawnSyncFileStdin(process.execPath, [path.join(HOOKS, 'guard-bash.js')], {
       input: JSON.stringify(bash(command)), encoding: 'utf8',
       env: { PATH: process.env.PATH }, timeout: budgetMs,
     });
@@ -510,9 +524,9 @@ test('guard-bash scan stays inside the hooks.json timeout on 200 KB push lines',
   }
 });
 
-// spawnWithStdin hands over a whole event in one read. Claude Code does not: a large
+// spawnSyncFileStdin hands over a whole event in one read. Claude Code does not: a large
 // event arrives in chunks, so both readers must keep reading until end-of-input. `cat`
-// closes the pipe when it exits, so the hang spawnWithStdin avoids cannot occur here.
+// closes the pipe when it exits, so the hang spawnSyncFileStdin avoids cannot occur here.
 test('hooks read a large event that arrives in chunks through a pipe', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-piped-event-'));
   try {
