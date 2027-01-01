@@ -128,7 +128,9 @@ test('both arms are complete, shuffled together and repeatable by seed, with mod
       cwd: f.sample, env: { ...f.env, RSTAFF_SAMPLE_MODEL: 'test-pinned-model', RSTAFF_SAMPLE_CONCURRENCY: '2', SHIM_BARRIER: '2' },
       encoding: 'utf8', timeout: 15000,
     });
-    assert.equal(result.status, 0, result.stderr);
+    // run.js keeps a failed call's stderr in its reply row, not on its own stderr.
+    const failed = result.status === 1 ? JSON.stringify(rows(f.out).filter(row => row.reply === null)) : '';
+    assert.equal(result.status, 0, result.stderr + failed);
     const events = rows(f.log);
     const calls = events.filter(event => event.event === 'start');
     assert.equal(calls.length, 24);
