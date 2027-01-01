@@ -5,7 +5,7 @@ Grok runs the Outer Loop, Linear holds the record, Claude Code runs the Inner Lo
 | Part | Status on 2027-01-02 |
 |---|---|
 | Claude Code reads and writes Linear | See [What has been tried](#what-has-been-tried) |
-| Grok creates Linear issues | Announced by xAI ([connectors](https://x.ai/news/grok-connectors)). Not tried here |
+| Grok creates Linear issues | Works, but check the format. See [What has been tried](#what-has-been-tried) |
 | Grok reads Linear comments | Not tried here |
 | Claude Code starts by itself | Not part of this setup |
 
@@ -60,4 +60,5 @@ Replace `<path to rstaff>` with the folder on your computer.
 | The owner approves an issue, Claude Code does it and posts the result | Worked, 2027-01-01. The owner approved through a permission prompt, not by moving it in Linear |
 | The owner accepts the result | Worked, 2027-01-02. The owner accepted in Claude Code, which moved the issue to Done |
 | Grok is set up | Done, as reported by the owner, 2027-01-02 |
-| Grok creates an issue or reads a result | Not confirmed yet |
+| Grok creates an issue in Backlog | Worked, 2027-01-01 (ROY-14), as confirmed by the owner. It did not use the agreed format: no "Done when", "Limits" or source link |
+| Grok reads a result back | Not yet |
