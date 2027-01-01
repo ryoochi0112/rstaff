@@ -121,6 +121,8 @@ For a fresh-context review, run:
 /rstaff-ds:review <notebook>
 ```
 
+To test whether a feature or a model improves a prediction, just ask. The `model-experiment` skill fixes the pass rule first and keeps a checked log of every try, failures included. See [Model experiments](docs/USAGE.md#model-experiments).
+
 To try, copy `~/.claude/plugins/marketplaces/rstaff/plugins/rstaff-ds/samples/analysis` to a new directory, run `git init`, then `/rstaff:setup <that-dir>`.
 
 ## AI engineer quick start

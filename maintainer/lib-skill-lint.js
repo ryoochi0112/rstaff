@@ -17,6 +17,7 @@ const SKILL_ROSTER = [
   'experiment-design',
   'grilling',
   'harness-validation',
+  'model-experiment',
   'report',
   'staffing',
 ];
