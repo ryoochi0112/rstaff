@@ -934,6 +934,16 @@
    "from": null,
    "to": "plugins/rstaff/scripts/plugin-dir.js",
    "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/commands/prep.md",
+   "dest": "rstaff"
+  },
+  {
+   "from": null,
+   "to": "plugins/rstaff/scripts/prep.js",
+   "dest": "rstaff"
   }
  ],
  "public_tests": []

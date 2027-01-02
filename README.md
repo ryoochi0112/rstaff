@@ -9,7 +9,9 @@ It has two parts:
 
 ## Start with the workflows
 
-Pick the setup closest to yours and follow it:
+**In Claude Code:** install the plugin below, open your project and type `/rstaff:prep`. It sets the project up in one step. [How that works](workflows/setups/claude-code.md).
+
+With other tools, pick the setup closest to yours and follow it:
 
 - [Grok + Linear + Claude Code](workflows/setups/grok-linear-claude-code.md)
 - [Claude + Linear + Claude Code](workflows/setups/claude-linear-claude-code.md)
@@ -39,6 +41,7 @@ claude plugin marketplace add cursor/plugins && claude plugin install pstack@cur
 | `guard-bash` hook | Denies known ways to skip git checks, such as `--no-verify`. Asks before clearly destructive commands |
 | `secret-scan` hook | Stops known secret formats from being written, run or sent |
 | `guard-context` hook | Warns when a session gets very long. It never blocks |
+| `/rstaff:prep` | Sets up a project: asks what it cannot find, shows you the text, and writes one short section on how work runs there |
 | `/rstaff:review` | Runs your check command, has a fresh session try to break the change, and records the result |
 | `/rstaff:land` | Merges a reviewed pull request after you say yes, then checks production |
 | `/rstaff:health` | Shows whether all of this is running |
@@ -51,6 +54,7 @@ The hooks catch honest mistakes. They are not a security boundary, and they do n
 
 - [docs/index.md](docs/index.md) - The plain-words explainer (home page of the Pages site)
 - [USAGE.md](docs/USAGE.md) - Profiles, reviews and reports
+- [naming.md](docs/naming.md) - When to add a command or skill, and how it gets its name
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) - How the plugin works
 - [SECURITY.md](SECURITY.md) - Security policy and threat model
 - [CONTRIBUTING.md](CONTRIBUTING.md) - Guidelines for contributing

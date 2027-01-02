@@ -390,6 +390,27 @@ test('health sees that the hooks ran when the shell and settings.json name diffe
   }
 });
 
+test('health says whether this project has the prep section, and when it is from an older rstaff', t => {
+  const local = cloudSession(t, { env: { CLAUDE_CODE_REMOTE: '' } });
+  const file = path.join(local.home, 'project', 'CLAUDE.md');
+  const row = text => { if (text) fs.writeFileSync(file, text); return local.rows()['project section (cwd)']; };
+  const none = row();
+  assert.equal(none.status, 'INFO');
+  assert.match(none.note, /\/rstaff:prep/);
+  const section = v => `# Mine\n<!-- rstaff:prep start v${v} -->\nx\n<!-- rstaff:prep end -->\n`;
+  assert.equal(row(section(1)).status, 'PASS');
+  const old = row(section(0));
+  assert.equal(old.status, 'WARN');
+  assert.match(old.note, /CLAUDE\.md.*v0.*\/rstaff:prep/);
+  assert.equal(row(section(99)).status, 'INFO', 'a newer rstaff wrote it: nothing to fix here');
+  assert.equal(row('# Mine\n<!-- rstaff:prep start v1 -->\n<!-- rstaff:prep end -->\n').status, 'INFO', 'an emptied section is none');
+  fs.writeFileSync(file, Buffer.from([0x52, 0xe9, 0x0a]));
+  assert.equal(row().status, 'WARN', 'a file it cannot read never stops health');
+  const damaged = row('<!-- rstaff:prep start v1 -->\n');
+  assert.equal(damaged.status, 'WARN');
+  assert.match(damaged.note, /damaged/);
+});
+
 test('a local control repo found only from this folder is a WARN, because other folders miss it', t => {
   const local = cloudSession(t, { env: { CLAUDE_CODE_REMOTE: '' } });
   fs.writeFileSync(path.join(local.home, 'project', 'rstaff.json'), '{}\n');
