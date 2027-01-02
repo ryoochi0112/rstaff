@@ -243,7 +243,9 @@ if (!STATIC) {
         const { checkGuardPayloads } = require(selfTest);
         const spawn = (script, args, input) => spawnSync(process.execPath, [script, ...args],
           { input, encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 5000 });
-        const r = checkGuardPayloads({ pluginRoot: inPlace['rstaff@rstaff'] || (installed && installed.path), payloads, spawn });
+        const folder = inPlace['rstaff@rstaff'];
+        const r = checkGuardPayloads({ pluginRoot: folder || (installed && installed.path), payloads, spawn,
+          ...(folder && { fix: 'the hooks run from this folder, so correct or restore them there, then start a new session' }) });
         add('guard self-test (installed copy)', r.status, r.note);
       } catch (error) {
         const code = error && error.code ? error.code : 'unknown';

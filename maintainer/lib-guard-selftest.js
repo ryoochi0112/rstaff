@@ -66,7 +66,9 @@ function actualDecision(result) {
   return `exit ${result.status}`;
 }
 
-function checkGuardPayloads({ pluginRoot, payloads, spawn, dirs }) {
+const RELEASE_FIX = `run make release (it bumps the version in ${VERSION_LOCATIONS_TEXT} through a PR; run it again after the merge to reinstall)`;
+
+function checkGuardPayloads({ pluginRoot, payloads, spawn, dirs, fix = RELEASE_FIX }) {
   const mismatches = [];
   if (!pluginRoot) {
     return {
@@ -106,7 +108,7 @@ function checkGuardPayloads({ pluginRoot, payloads, spawn, dirs }) {
   const first = mismatches[0];
   return {
     status: 'FAIL',
-    note: `${mismatches.length} of ${total} rows answer differently in the installed copy (${pluginRoot}) — first: ${first.id} expected ${first.expected} got ${first.actual}; fix: run make release (it bumps the version in ${VERSION_LOCATIONS_TEXT} through a PR; run it again after the merge to reinstall)`,
+    note: `${mismatches.length} of ${total} rows answer differently in the installed copy (${pluginRoot}) — first: ${first.id} expected ${first.expected} got ${first.actual}; fix: ${fix}`,
     mismatches,
   };
 }

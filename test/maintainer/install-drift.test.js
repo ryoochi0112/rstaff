@@ -536,7 +536,10 @@ console.log(JSON.stringify(process.argv[3] === 'marketplace' ? [{ name: 'rstaff'
   assert.match(good['installed copy current'].note, /loads in place from .*clone\/plugins\/rstaff/);
   assert.equal(good['guard self-test (installed copy)'].status, 'PASS');
   fs.writeFileSync(path.join(folder, 'hooks', 'guard-bash.js'), 'process.exit(0);\n');
-  assert.equal(health(folder)['guard self-test (installed copy)'].status, 'FAIL', 'the running guard is broken');
+  const broken = health(folder)['guard self-test (installed copy)'];
+  assert.equal(broken.status, 'FAIL', 'the running guard is broken');
+  assert.match(broken.note, /fix: the hooks run from this folder, so correct or restore them there/);
+  assert.doesNotMatch(broken.note, /make release/);
   // A copy that does load from the cache keeps the version check.
   const cached = health(undefined);
   assert.equal(cached['installed copy current'].status, 'FAIL');
