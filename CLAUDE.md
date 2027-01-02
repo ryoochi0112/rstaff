@@ -12,7 +12,7 @@ Keep context lean: no hook adds text to an ordinary session.
 ## Where things are
 - `workflows/` — the Outer Loop, the Inner Loop, the work record, and setups for
   particular tools. Keep tool names out of everything except `setups/`.
-- `plugins/rstaff` — the plugin: safety hooks, `/rstaff:review`, `/rstaff:land`,
+- `plugins/rstaff` — the plugin: safety hooks, `/rstaff:prep`, `/rstaff:review`, `/rstaff:land`,
   `/rstaff:health`, and the `grilling` and `report` skills.
 
 Generic engineering skills (TDD, debugging, brainstorming) come from the
@@ -29,7 +29,7 @@ Generic engineering skills (TDD, debugging, brainstorming) come from the
   need an explicit human go. Only the human approves a work record.
 - **Surgical changes.** Touch only what the task needs; no drive-by refactors.
 - **No new skill by default.** Add one only when real use shows that a workflow or
-  an existing tool is not enough.
+  an existing tool is not enough. Name it by `docs/naming.md`.
 
 ## Conventions
 Read the relevant file in `plugins/rstaff/rules/` before changing behavior:

@@ -13,9 +13,9 @@ rstaff/
   .claude-plugin/marketplace.json      # marketplace manifest → ./plugins/rstaff
   plugins/rstaff/                      # the plugin
     hooks/hooks.json + *.js            # guard-bash, secret-scan, guard-context
-    commands/                          # review, land, health
+    commands/                          # prep, review, land, health
     skills/                            # grilling, report
-    scripts/                           # health, review rounds, hook bridge
+    scripts/                           # prep, health, review rounds, hook bridge
     rules/                             # security, review-severity
     templates/                         # Makefile.sample, profile.sample.md
     evals/                             # skill behavior eval suites
@@ -72,6 +72,9 @@ There `/rstaff:health` asks for neither, reads the hook marker from
 `~/.rstaff/var/sessions/`, and names fixes for the cloud environment's settings
 instead of a shell profile (`scripts/cloud.js`). A control repo is optional there.
 
+## Setting up a project
+`/rstaff:prep` writes one section into a project's instruction file, between `rstaff:prep` markers that carry a version. Claude finds the facts and drafts the text; `scripts/prep.js` picks the file and does the write. The script refuses when the markers are damaged or the file changed since it was shown, and it never changes a byte outside the markers.
+
 ## Review and merge
 `/rstaff:review` runs the repo's check command, then pstack's `interrogate` in a fresh context, graded by `rules/review-severity.md`. `scripts/lib-review-rounds.js` records each round with a hash of the reviewed tree. `/rstaff:land` refuses to merge unless the last round passed on the tree being merged. Two blocks in a row trip a breaker that asks for a step back.
 
@@ -96,6 +99,6 @@ Trigger cases run beside the competitor set a real install has: every plugin in 
 manifest lists in `dependencies`, and every peer a case names in a `sibling:` tag, which today is `superpowers`. A peer missing from the plugin cache fails the run before any agent starts.
 `make evals-changed` runs the suites of the skills the branch touches.
 
-## Status (v0.22.0)
+## Status (v0.23.0)
 - **Workflows:** first version, with a Grok + Linear + Claude Code setup in use and a Claude setup not yet tried. Each setup page lists what has been tried.
 - **Plugin:** reduced from eight plugins to three in 0.21.0 and to one in 0.22.0. [v0.8-retirement.md](v0.8-retirement.md) says what left and why.

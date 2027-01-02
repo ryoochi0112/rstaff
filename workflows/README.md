@@ -16,4 +16,12 @@ Each role is open:
 | Inner Loop | Claude Code, Codex, a person |
 | Tracker | Linear, Notion, GitHub issues, a Markdown file |
 
-These are examples, not tested integrations. What has been tried is listed under [setups](setups/). For any other combination, copy the work record by hand.
+These are examples, not tested integrations. For any other combination, copy the work record by hand.
+
+## Set it up
+
+- [Claude Code alone](setups/claude-code.md): the shortest way to start
+- [Claude + Linear + Claude Code](setups/claude-linear-claude-code.md)
+- [Grok + Linear + Claude Code](setups/grok-linear-claude-code.md)
+
+Each page lists what has been tried.

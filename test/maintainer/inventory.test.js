@@ -14,8 +14,8 @@ const BUILD_ONLY_PREFIX = 'maintainer/public-overlay/';
 const CORE_ALLOWED = new Set([
   '.claude-plugin/plugin.json', 'hooks/hooks.json',
   ...['lib', 'guard-bash', 'guard-context', 'secret-scan', 'secret-patterns'].map(n => `hooks/${n}.js`),
-  ...['lib-review-rounds', 'health', 'locate', 'hook-bridge', 'source-root', 'cloud', 'plugin-dir'].map(n => `scripts/${n}.js`),
-  ...['health', 'review', 'land'].map(n => `commands/${n}.md`),
+  ...['lib-review-rounds', 'health', 'prep', 'locate', 'hook-bridge', 'source-root', 'cloud', 'plugin-dir'].map(n => `scripts/${n}.js`),
+  ...['health', 'prep', 'review', 'land'].map(n => `commands/${n}.md`),
   ...['security', 'review-severity'].map(n => `rules/${n}.md`),
   'skills/report/SKILL.md', 'skills/grilling/SKILL.md',
   ...['01', '02', '03', '04', '05', '06', '07', '08', '09'].map(n => `evals/report-trigger/${n}/case.yaml`),
