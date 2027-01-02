@@ -25,4 +25,8 @@ Separate sessions keep the deciding and the doing apart, and each starts with a 
 
 ## What has been tried
 
-Nothing in a real project yet.
+| Check | Result |
+|---|---|
+| `prep` on copies of three real projects, run by a fresh Claude session | It wrote only its own section, 2027-01-02. Two rounds led to changes in the text it writes |
+| A fresh Claude session reads the section and says how it would handle 11 messages | It refused a ticket that was not approved, stopped at one that had changed, and kept to a stricter rule of the project, 2027-01-02. The text has been edited since |
+| A real project, from idea to accepted result | Not yet |

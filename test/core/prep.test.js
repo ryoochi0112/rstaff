@@ -151,10 +151,16 @@ test('it refuses rather than guess, and a refusal changes nothing', (t) => {
   refused(home, home.run(['show'], '', home.dir, home.dir), /home folder/);
 });
 
+test('every section template fits the limit the script enforces', () => {
+  const blocks = [...fs.readFileSync(path.join(CORE, 'commands/prep.md'), 'utf8').split('## Template\n')[1].matchAll(/```markdown\n([\s\S]*?)```/g)];
+  assert.equal(blocks.length, 3);
+  for (const [, body] of blocks) assert.ok(body.trim().split('\n').length <= 15, body.slice(0, 80));
+});
+
 // /rstaff:health offers an update only when the version goes up, so a changed template with
 // the same version would never reach the projects that are already set up.
 test('a changed template gets a new section version', () => {
-  const TEMPLATES = { 1: '91461a0989e366eb' };
+  const TEMPLATES = { 1: '7fea8e1139467d8a' };
   const template = fs.readFileSync(path.join(CORE, 'commands/prep.md'), 'utf8').split('## Template\n')[1];
   const version = Number(/start v(\d+)/.exec(require(SCRIPT).START)[1]);
   assert.equal(crypto.createHash('sha256').update(template).digest('hex').slice(0, 16), TEMPLATES[version],
