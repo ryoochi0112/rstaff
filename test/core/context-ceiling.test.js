@@ -44,7 +44,7 @@ function run(event, home, envExtra) {
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify(event || {}),
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, ...LEGACY, ...(home ? { RSTAFF_HOME: home } : {}), ...(envExtra || {}) },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir(), ...LEGACY, ...(home ? { RSTAFF_HOME: home } : {}), ...(envExtra || {}) },
   });
   let out = {};
   try { out = JSON.parse(r.stdout); } catch (_) {}
@@ -148,11 +148,12 @@ test('a corrupt transcript is silent, never fatal', () => {
 
 // The ceiling is useful even where memory is off, so it must not depend on a
 // control repo — it falls back to the system temp dir for its tier state.
-test('the ceiling still fires with no control repo', () => {
+test('the ceiling still fires with no control repo, and its files stay out of the real home', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-ceiling-nohome-'));
   const file = mkTranscript(dir, [{ cache_read_input_tokens: 250000 }]);
-  const r = run({ cwd: dir, transcript_path: file, session_id: `${RUN}nohome${++seq}` });
+  const r = run({ cwd: dir, transcript_path: file, session_id: `${RUN}nohome${++seq}` }, undefined, { HOME: dir });
   assert.equal(r.status, 0);
+  assert.deepEqual(fs.readdirSync(path.join(dir, '.rstaff', 'var', 'sessions')), ['.last-prompt.json']);
   assert.match(ctxOf(r), /context ceiling/i);
 });
 
@@ -208,7 +209,7 @@ test('env thresholds override the defaults and insist never sits below warn', ()
 test('every prompt leaves the liveness marker health reads, even with the ceiling off', () => {
   const ctrl = mkctrl('ceiling-marker');
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ cwd: ctrl }), encoding: 'utf8',
-    env: { PATH: process.env.PATH, RSTAFF_HOME: ctrl, RSTAFF_CONTEXT_CEILING: 'off' } });
+    env: { PATH: process.env.PATH, HOME: ctrl, RSTAFF_HOME: ctrl, RSTAFF_CONTEXT_CEILING: 'off' } });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '');
   assert.ok(Date.parse(JSON.parse(fs.readFileSync(path.join(ctrl, 'var/sessions/.last-prompt.json'), 'utf8')).ts));

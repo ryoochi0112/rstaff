@@ -521,7 +521,7 @@ test('CLI rejects missing and empty roots with an error', () => {
 
 test('health --static leaves skill lint to maintainer verify', () => {
   const result = spawnSync(process.execPath, [HEALTH, '--static'], {
-    cwd: ROOT, encoding: 'utf8', env: { PATH: process.env.PATH, RSTAFF_HOME: ROOT },
+    cwd: ROOT, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: os.tmpdir(), RSTAFF_HOME: ROOT },
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout, /skill-lint/);

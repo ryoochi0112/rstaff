@@ -91,3 +91,11 @@ test('plugins have no static maintainer require and dynamic loads are existence 
   }
 });
 
+// Without HOME, node falls back to the account's real home folder, so a hook under test
+// writes into the developer's own ~/.rstaff and /rstaff:health then sees live hooks.
+test('a test that builds its own environment for a child process sets HOME', () => {
+  const bare = walk(path.join(ROOT, 'test')).filter(file => file.endsWith('.js')).flatMap(file =>
+    fs.readFileSync(file, 'utf8').split('\n').flatMap((line, i) =>
+      /env: \{ PATH:/.test(line) && !/(?<![_A-Z])HOME:/.test(line) ? [`${path.relative(ROOT, file)}:${i + 1}`] : []));
+  assert.deepEqual(bare, []);
+});

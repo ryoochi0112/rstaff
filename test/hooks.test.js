@@ -28,7 +28,7 @@ function runHookRaw(script, args, input, env, cwd, timeout) {
   const r = spawnSync(process.execPath, [hookPath(script), ...(args || [])], {
     input,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, ...(env || {}) },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir(), ...(env || {}) },
     cwd,
     timeout,
   });
@@ -70,7 +70,7 @@ function runHookCpu(hookFile, args, event) {
     process.execPath, '--require', CPU_PRELOAD, hookFile, ...args], {
     input: JSON.stringify(event),
     encoding: 'utf8',
-    env: { PATH: process.env.PATH },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir() },
     timeout: HOOK_WALL_KILL_MS,
     stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
   });
@@ -472,7 +472,7 @@ test('guard-bash scan stays inside the hooks.json timeout on 200 KB push lines',
     const started = performance.now();
     const r = spawnSyncFileStdin(process.execPath, [path.join(HOOKS, 'guard-bash.js')], {
       input: JSON.stringify(bash(command)), encoding: 'utf8',
-      env: { PATH: process.env.PATH }, timeout: budgetMs,
+      env: { PATH: process.env.PATH, HOME: os.tmpdir() }, timeout: budgetMs,
     });
     const elapsed = performance.now() - started;
     assert.equal(r.status, 0,
@@ -493,7 +493,7 @@ test('hooks read a large event that arrives in chunks through a pipe', () => {
     const event = bash(`git push --no-verify #${'x'.repeat(200000)}`);
     fs.writeFileSync(file, JSON.stringify(event));
     const piped = (...args) => spawnSync('/bin/sh', ['-c', 'file=$1; shift; cat "$file" | "$@"', 'sh', file, process.execPath, ...args],
-      { encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 5000 });
+      { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: os.tmpdir() }, timeout: 5000 });
     const guard = piped(path.join(HOOKS, 'guard-bash.js'));
     assert.equal(guard.status, 0, guard.stderr);
     assert.equal(JSON.parse(guard.stdout).hookSpecificOutput.permissionDecision, 'deny');

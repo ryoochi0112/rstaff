@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const { test } = require('node:test');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 
@@ -146,7 +147,7 @@ test('guard self-test passes the real working-tree hooks', () => {
     const { cwd } = JSON.parse(input);
     if (cwd) cwds.add(cwd);
     return spawnSync(process.execPath, [script, ...args], {
-      input, encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 5000,
+      input, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: os.tmpdir() }, timeout: 5000,
     });
   };
   const result = checkGuardPayloads({ pluginRoot, payloads, spawn });

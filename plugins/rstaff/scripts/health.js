@@ -223,10 +223,12 @@ if (!STATIC) {
   //     pick it up). Only meaningful with a source checkout, which owns plugin/.
   const SOURCE = require('./source-root.js').sourceRoot(HOME);
   const installCheck = path.join(SOURCE, 'maintainer', 'lib-install.js');
-  // A plugin from a local-folder marketplace runs from that folder, not from the cache.
+  const bridge = require('./hook-bridge.js').bridgeState(path.dirname(settingsPath));
+  // A plugin from a local-folder marketplace runs from that folder, not from the cache. Under a
+  // policy that blocks plugin hooks, hook-bridge.js runs the core hooks, and it uses the cache.
   const inPlace = {};
   try {
-    for (const p of pluginList(sh('claude', ['plugin', 'list', '--json']).stdout)) if (p.readFromFolder) inPlace[p.id] = p.readFromFolder;
+    for (const p of pluginList(sh('claude', ['plugin', 'list', '--json']).stdout)) if (p.readFromFolder && !(bridge.policy && p.id === 'rstaff@rstaff')) inPlace[p.id] = p.readFromFolder;
   } catch (_) {}
   if (exists(installCheck)) {
     const v = require(installCheck).checkInstall(SOURCE, undefined, { inPlace });
@@ -272,7 +274,7 @@ if (!STATIC) {
       const modules = new Set(commands.map((c) => (c.match(/\/hooks\/([\w.-]+\.js)/) || [])[1]).filter(Boolean));
       add('guard delivery: plugin', 'PASS',
         `${modules.size} module(s) / ${commands.length} invocation(s) via hooks.json`
-        + " — whether the newest ones run: 'installed copy current'");
+        + (exists(installCheck) ? " — whether the newest ones run: 'installed copy current'" : ''));
     } catch (_) {
       add('guard delivery: plugin', 'FAIL', 'hooks.json unreadable — no plugin-delivered guard is running');
     }
@@ -280,7 +282,6 @@ if (!STATIC) {
   }
 
   // 7d. a managed policy that blocks every plugin hook ----------------------------
-  const bridge = require('./hook-bridge.js').bridgeState(path.dirname(settingsPath));
   const bridgeFix = `run: node "${path.join(__dirname, 'hook-bridge.js')}" check`;
   if (bridge.policy && !bridge.installed) {
     add('hook policy', 'FAIL', `${bridge.policy} sets allowManagedHooksOnly: no plugin hook runs, guards included, and the installed rstaff has no hook-bridge.js — update the rstaff plugin, then ${bridgeFix}`);

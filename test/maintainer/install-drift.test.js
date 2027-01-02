@@ -44,7 +44,7 @@ test('e2e step C accepts the default installs and rejects one missing marketplac
   `;
   const { spawnSync } = require('node:child_process');
   const run = plugins => spawnSync('/bin/bash', ['-c', harness + step], {
-    encoding: 'utf8', env: { PATH: '/usr/bin:/bin', TEST_PLUGINS: plugins.join(' ') },
+    encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: os.tmpdir(), TEST_PLUGINS: plugins.join(' ') },
   });
   const all = run([...names, ...peers]);
   assert.equal(all.status, 0, all.stdout + all.stderr);
@@ -458,7 +458,7 @@ test('health never reports "all green" while a WARN is present', () => {
   fs.writeFileSync(path.join(dir, 'rstaff.json'), '{"rstaff":"control-repo"}');
   const out = execFileSync(process.execPath, [HEALTH, '--static', '--json'], {
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, RSTAFF_HOME: dir, RSTAFF_GEMINI_PROJECT: 'fixture-project' },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir(), RSTAFF_HOME: dir, RSTAFF_GEMINI_PROJECT: 'fixture-project' },
   });
   const report = JSON.parse(out);
   const warns = report.results.filter((r) => r.status === 'WARN');
@@ -478,7 +478,7 @@ test('health still says all green when everything passes', () => {
   fs.mkdirSync(path.join(dir, 'profiles'));
   const out = execFileSync(process.execPath, [HEALTH, '--static', '--json'], {
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, RSTAFF_HOME: dir, RSTAFF_GEMINI_PROJECT: 'fixture-project' },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir(), RSTAFF_HOME: dir, RSTAFF_GEMINI_PROJECT: 'fixture-project' },
   });
   const report = JSON.parse(out);
   assert.deepEqual(report.results.filter((r) => r.status !== 'PASS'), [], 'fixture must be all-PASS');
@@ -521,13 +521,13 @@ test('health checks the folder a local install loads from, not the cached copy',
   fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'rstaff@rstaff': [{ version: '0.0.1', installPath: cache }] } }));
   const bin = path.join(home, 'bin');
   fs.mkdirSync(bin);
-  const health = readFromFolder => {
+  const health = (readFromFolder, extra = {}) => {
     fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}
 console.log(JSON.stringify(process.argv[3] === 'marketplace' ? [{ name: 'rstaff' }]
   : [{ id: 'rstaff@rstaff', enabled: true, installPath: ${JSON.stringify(cache)}, readFromFolder: ${JSON.stringify(readFromFolder)} }]));
 `, { mode: 0o755 });
     const r = execFileSync('/bin/bash', ['-c', '"$0" "$1" --json || true', process.execPath, path.join(folder, 'scripts', 'health.js')],
-      { cwd: home, encoding: 'utf8', env: { HOME: home, CLAUDE_CONFIG_DIR: config, PATH: `${bin}:/usr/bin:/bin` } });
+      { cwd: home, encoding: 'utf8', env: { HOME: home, CLAUDE_CONFIG_DIR: config, PATH: `${bin}:/usr/bin:/bin`, ...extra } });
     return Object.fromEntries(JSON.parse(r).results.map(row => [row.check, row]));
   };
   const good = health(folder);
@@ -540,6 +540,13 @@ console.log(JSON.stringify(process.argv[3] === 'marketplace' ? [{ name: 'rstaff'
   assert.equal(broken.status, 'FAIL', 'the running guard is broken');
   assert.match(broken.note, /fix: the hooks run from this folder, so correct or restore them there/);
   assert.doesNotMatch(broken.note, /make release/);
+  // Under a policy that blocks plugin hooks, the hook bridge runs the cached copy instead.
+  const policy = path.join(home, 'managed.json');
+  fs.writeFileSync(policy, '{"allowManagedHooksOnly":true}');
+  const bridged = health(folder, { RSTAFF_MANAGED_SETTINGS: policy });
+  assert.equal(bridged['installed copy current'].status, 'FAIL', bridged['installed copy current'].note);
+  assert.match(bridged['installed copy current'].note, /claude plugin update rstaff@rstaff/);
+  assert.ok(bridged['guard self-test (installed copy)'].note.includes(cache));
   // A copy that does load from the cache keeps the version check.
   const cached = health(undefined);
   assert.equal(cached['installed copy current'].status, 'FAIL');

@@ -42,9 +42,9 @@ No hook adds text to an ordinary session or chooses a skill for you.
 It depends on how the marketplace was added:
 
 - **From GitHub:** from the plugin cache, `~/.claude/plugins/cache/rstaff/rstaff/<version>/`. The cache is keyed by **version**, so a change goes live only after a version bump and an update.
-- **From a local folder:** from that folder. A pull or an edit there goes live in the next session, with no update and no version bump. Switching that folder to another branch switches the hooks too.
+- **From a local folder:** from that folder. A pull or an edit there goes live in the next session, with no update and no version bump. Switching that folder to another branch switches the hooks too. Hooks that run through the bridge below are the exception: they come from the cache and need the update.
 
-`/rstaff:health` shows which one applies as `installed copy current`, and replays the guard tests against the copy that runs when a source checkout is at hand.
+With a source checkout at hand, `/rstaff:health` shows which one applies as `installed copy current`, and replays the guard tests against the copy that runs.
 
 A plugin that left rstaff stays installed after an update, but Claude Code stops loading it once the marketplace is refreshed or the local folder no longer has it. `/rstaff:health` lists it as `retired rstaff plugins`, with the commands that remove it and keep the core.
 

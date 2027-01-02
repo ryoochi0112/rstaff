@@ -92,9 +92,12 @@ function mkCloneWithPluginManifest(tag) {
 }
 
 test('health reports plugin guard delivery with freshness and invocation counts', () => {
-  const dir = mkClone('deliver-plugin');
-  const { find } = healthFull(dir);
+  const without = healthFull(mkClone('deliver-plugin')).find;
+  assert.equal(without('installed copy current'), undefined);
+  assert.doesNotMatch(without('guard delivery: plugin').note, /installed copy current/, 'no pointer to a row that is not printed');
+  const { find } = healthFull(mkCloneWithPluginManifest('deliver-plugin-source'));
   const plugin = find('guard delivery: plugin');
+  assert.ok(find('installed copy current'));
   assert.match(plugin.note, /installed copy current/, 'the row must point at the check that knows which copy runs');
   assert.match(plugin.note, /module\(s\).*invocation\(s\)/, 'modules and invocations must be distinguished');
 });
