@@ -45,7 +45,7 @@ function checkPluginLoads(spawn = spawnSync) {
     const failed = list.filter(p => p.loaded === false || p.status === 'failed to load'
       || p.status === 'not loaded' || (Array.isArray(p.errors) && p.errors.length > 0));
     if (failed.some(p => p.id.endsWith('@synced'))) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: correct it in your claude.ai plugins (add a missing dependency there), then start a new session` };
-    if (failed.length) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: claude plugin marketplace update rstaff${failed.map(p => ` && claude plugin update ${p.id}`).join('')}` };
+    if (failed.length) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: ${failed.map(p => (p.readFromFolder ? `correct or restore the files in ${p.readFromFolder}, then start a new session` : `claude plugin uninstall ${p.id} && claude plugin install ${p.id}`)).join('; ')}` };
     return { status: 'PASS', note: `${list.length} installed rstaff plugin(s); no load failures reported` };
   } catch (_) {
     return { status: 'INFO', note: 'plugin list unavailable or unrecognized — skipping plugin load checks' };

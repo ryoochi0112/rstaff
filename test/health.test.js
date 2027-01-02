@@ -28,7 +28,7 @@ test('health plugin loads PASS for loaded plugins and ignore other marketplaces'
   assert.match(result.note, /3 installed rstaff plugin/);
 });
 
-test('health plugin loads WARN with the failed plugin and marketplace fix', () => {
+test('health plugin loads WARN with the failed plugin, its error and a fix that replaces the copy that runs', () => {
   for (const failure of [{ errors: ['Dependency not installed'] }, { loaded: false },
     { status: 'failed to load' }, { status: 'not loaded' }]) {
     for (const wrapped of [false, true]) {
@@ -37,9 +37,13 @@ test('health plugin loads WARN with the failed plugin and marketplace fix', () =
       const result = checkPluginLoads(() => ({ status: 0,
         stdout: JSON.stringify(wrapped ? { plugins } : plugins) }));
       assert.equal(result.status, 'WARN', JSON.stringify(failure));
-      assert.equal(result.note, `rstaff-extra@rstaff failed to load (${failure.errors ? 'Dependency not installed' : 'no error given'}) — FIX: claude plugin marketplace update rstaff && claude plugin update rstaff-extra@rstaff`);
+      assert.equal(result.note, `rstaff-extra@rstaff failed to load (${failure.errors ? 'Dependency not installed' : 'no error given'}) — FIX: claude plugin uninstall rstaff-extra@rstaff && claude plugin install rstaff-extra@rstaff`);
     }
   }
+  // An update does nothing at the same version, and a local folder is not replaced by an install.
+  const folder = checkPluginLoads(() => ({ status: 0, stdout: JSON.stringify([
+    { id: 'rstaff@rstaff', enabled: true, readFromFolder: '/src/rstaff', errors: ['bad hooks.json'] }]) }));
+  assert.equal(folder.note, 'rstaff@rstaff failed to load (bad hooks.json) — FIX: correct or restore the files in /src/rstaff, then start a new session');
 });
 
 test('a retired plugin that fails to load is left to the retired check, which has the right fix', () => {

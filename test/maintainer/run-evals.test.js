@@ -412,6 +412,23 @@ test('trigger cases run beside the competitor set from the manifests, listed bef
   assert.deepEqual(rest.competitors, []);
 });
 
+test('a peer that a case names as its sibling is a competitor, though no manifest depends on it', () => {
+  assert.deepEqual(comp.competitorSet(path.resolve(__dirname, '../..'), 'rstaff').map((c) => c.id), ['superpowers@superpowers-marketplace']);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-siblings-'));
+  try {
+    const write = (file, value) => {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), JSON.stringify(value));
+    };
+    write('.claude-plugin/marketplace.json', { name: 'mk', plugins: [{ name: 'a', source: './plugins/a' }] });
+    const tagged = (...tags) => write('plugins/a/evals/x-trigger/01/case.yaml', { name: 'x-trigger-01', tags: ['trigger', ...tags] });
+    tagged('sibling:y', 'sibling:a:z');
+    assert.deepEqual(comp.competitorSet(root, 'a'), [], 'a skill of this tree needs no peer');
+    tagged('sibling:nobody:z');
+    assert.throws(() => comp.competitorSet(root, 'a'), /sibling:nobody:z.*PEER_MARKETPLACES/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('the competitor set follows the manifests: drop a declared peer and it leaves the list', () => {
   const f = fixture();
   const manifest = path.join(f.repo, 'plugins/b/.claude-plugin/plugin.json');

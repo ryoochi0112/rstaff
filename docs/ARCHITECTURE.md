@@ -92,8 +92,8 @@ edit the pinned list in `lib-skill-lint.js`. Never loosen a check to make a viol
 Skill evals live in `plugins/<owner>/evals/<name>-{trigger,compliance}/<case>/case.yaml`. They are paid model runs, outside `make verify`.
 `make evals` runs them on a dependency-free copy of each plugin, and results land in `var/evals/<plugin>/<ts>/`. The knobs are
 `SKILL=<name>`, `CASE=<glob>` (needs `SKILL`), `RUNS=<n>`, `KEEP_TEMP=<any non-empty value>` and `COMPETITORS=off`.
-Trigger cases run beside the competitor set a real install has: every plugin in the marketplace plus every peer a
-manifest lists in `dependencies`. A peer missing from the plugin cache fails the run before any agent starts.
+Trigger cases run beside the competitor set a real install has: every plugin in the marketplace, every peer a
+manifest lists in `dependencies`, and every peer a case names in a `sibling:` tag, which today is `superpowers`. A peer missing from the plugin cache fails the run before any agent starts.
 `make evals-changed` runs the suites of the skills the branch touches.
 
 ## Status (v0.22.0)
