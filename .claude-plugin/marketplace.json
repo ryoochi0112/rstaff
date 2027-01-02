@@ -4,17 +4,13 @@
   "owner": {
     "name": "ryo.ochi"
   },
-  "description": "rstaff connects deciding what is worth doing with getting it done: two workflows, one shared work record, and one small Claude Code plugin with safety hooks and a fresh-context review, plus optional plugins for data science and AI work. See SECURITY.md for what each hook does and does not enforce.",
-  "allowCrossMarketplaceDependenciesOn": [
-    "superpowers-marketplace",
-    "cursor-plugins"
-  ],
+  "description": "rstaff connects deciding what is worth doing with getting it done: two workflows, one shared work record, and one small Claude Code plugin with safety hooks and a fresh-context review. See SECURITY.md for what each hook does and does not enforce.",
   "plugins": [
     {
       "name": "rstaff",
       "source": "./plugins/rstaff",
       "description": "Safety hooks, a fresh-context review, a human-gated merge, and the grilling and report skills.",
-      "version": "0.21.0",
+      "version": "0.22.0",
       "author": {
         "name": "ryo.ochi"
       },
@@ -26,29 +22,6 @@
         "quality-gates",
         "work-os",
         "agents"
-      ],
-      "category": "workflow"
-    },
-    {
-      "name": "rstaff-ds",
-      "source": "./plugins/rstaff-ds",
-      "version": "0.21.0",
-      "description": "Data-science toolkit: notebook conventions and a fresh-context analysis reviewer; the notebook re-run gate lives in core.",
-      "category": "workflow"
-    },
-    {
-      "name": "rstaff-ai",
-      "source": "./plugins/rstaff-ai",
-      "version": "0.21.0",
-      "description": "Optional AI evaluation and controlled experimentation tools for agent-generated output.",
-      "author": {
-        "name": "ryo.ochi"
-      },
-      "license": "MIT",
-      "keywords": [
-        "ai",
-        "evaluation",
-        "experimentation"
       ],
       "category": "workflow"
     }

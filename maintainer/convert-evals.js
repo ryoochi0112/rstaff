@@ -5,10 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const OWNERS = {
-  'agent-evaluation': 'rstaff-ai',
-  'experiment-design': 'rstaff-ai',
   grilling: 'rstaff',
-  'harness-validation': 'rstaff-ai',
 };
 
 function convertSuite(skill, triggerJson, complianceJson) {

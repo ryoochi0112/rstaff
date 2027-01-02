@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0] - 2027-01-02
+
+rstaff is now the workflows and one plugin.
+
+### Added
+- `/rstaff:health` names `rstaff-ds` and `rstaff-ai` as retired when they are still installed, and prints the error when a plugin fails to load
+
+### Removed
+- Plugins `rstaff-ds` and `rstaff-ai`, with their skills, commands and samples
+- The notebook check `nbgate.js` and the `rstaff:nbgate` verify command. A profile that names it needs another command
+- The installer's `--core-only` option, because there is only one plugin to install
+
+**To update:**
+
+1. If you added rstaff from a local folder, run `git pull` in that folder first. Claude Code runs the plugin straight from it, so the change is live in your next session.
+2. Run `claude plugin marketplace update rstaff && claude plugin update rstaff@rstaff`. The first half matters: without it, Claude Code may say the old version is the latest.
+3. Before you uninstall anything, run `claude plugin install rstaff@rstaff`, and the same for `pstack@cursor-plugins` and `superpowers@superpowers-marketplace` if you use them. This marks them as yours. Otherwise Claude Code may offer to remove them together with the old plugins, and the safety hooks would go too.
+4. Uninstall `rstaff-ds` and `rstaff-ai`. By now they no longer load. Coming from 0.20 or older, uninstall the five plugins listed under 0.21.0 too. `/rstaff:health` prints each command.
+
+Past experiment records in your control repo are not touched, and a project that copied `experiments.py` keeps working, because the script does not need rstaff. The last version with both plugins is commit `ef53341`.
+
 ## [0.21.0] - 2027-01-02
 
 rstaff is now workflows first: tool-neutral documents that connect deciding what is worth doing with getting it done. The Claude Code plugins shrink from eight to three.

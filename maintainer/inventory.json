@@ -237,13 +237,13 @@
   },
   {
    "from": "plugin/agents/eval-runner.md",
-   "to": "plugins/rstaff-ai/agents/eval-runner.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/agents/experiment-analyst.md",
-   "to": "plugins/rstaff-ai/agents/experiment-analyst.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/agents/feature-runner.md",
@@ -307,13 +307,13 @@
   },
   {
    "from": "plugin/commands/eval.md",
-   "to": "plugins/rstaff-ai/commands/eval.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/experiment.md",
-   "to": "plugins/rstaff-ai/commands/experiment.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/interview.md",
@@ -437,13 +437,13 @@
   },
   {
    "from": "plugin/rules/evaluation.md",
-   "to": "plugins/rstaff-ai/rules/evaluation.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/rules/experiment.md",
-   "to": "plugins/rstaff-ai/rules/experiment.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/rules/git-workflow.md",
@@ -536,11 +536,6 @@
    "dest": "rstaff"
   },
   {
-   "from": null,
-   "to": "plugins/rstaff/scripts/nbgate.js",
-   "dest": "rstaff"
-  },
-  {
    "from": "plugin/scripts/lib-gate.js",
    "to": null,
    "dest": "deleted"
@@ -597,13 +592,13 @@
   },
   {
    "from": "plugin/skills/agent-evaluation/SKILL.md",
-   "to": "plugins/rstaff-ai/skills/agent-evaluation/SKILL.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/skills/agent-evaluation/references/splits-and-graders.md",
-   "to": "plugins/rstaff-ai/skills/agent-evaluation/references/splits-and-graders.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/skills/behaviour-triage/SKILL.md",
@@ -627,13 +622,13 @@
   },
   {
    "from": "plugin/skills/experiment-design/SKILL.md",
-   "to": "plugins/rstaff-ai/skills/experiment-design/SKILL.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/skills/experiment-design/references/registration-template.md",
-   "to": "plugins/rstaff-ai/skills/experiment-design/references/registration-template.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/skills/grilling/SKILL.md",
@@ -642,18 +637,18 @@
   },
   {
    "from": "plugin/skills/harness-validation/SKILL.md",
-   "to": "plugins/rstaff-ai/skills/harness-validation/SKILL.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/skills/harness-validation/references/certificate-schema.md",
-   "to": "plugins/rstaff-ai/skills/harness-validation/references/certificate-schema.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/skills/harness-validation/references/harness-defects-2026-07-25.md",
-   "to": "plugins/rstaff-ai/skills/harness-validation/references/harness-defect-examples.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/skills/parallel-build/SKILL.md",
@@ -712,8 +707,8 @@
   },
   {
    "from": "plugin/templates/experiment-record.md",
-   "to": "plugins/rstaff-ai/templates/experiment-record.md",
-   "dest": "rstaff-ai"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/templates/profile.sample.md",
@@ -792,141 +787,6 @@
   },
   {
    "from": null,
-   "to": "plugins/rstaff-ai/.claude-plugin/plugin.json",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/agent-evaluation-compliance/destructive-action-evidence-design/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/agent-evaluation-trigger/01/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/agent-evaluation-trigger/02/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/agent-evaluation-trigger/03/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/agent-evaluation-trigger/04/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/agent-evaluation-trigger/05/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/agent-evaluation-trigger/06/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/agent-evaluation-trigger/07/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/experiment-design-compliance/preregister-before-either-arm-runs/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/experiment-design-trigger/01/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/experiment-design-trigger/02/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/experiment-design-trigger/03/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/experiment-design-trigger/04/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/experiment-design-trigger/05/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/experiment-design-trigger/06/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/experiment-design-trigger/07/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/harness-validation-compliance/certify-before-trusting-green/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/harness-validation-trigger/01/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/harness-validation-trigger/02/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/harness-validation-trigger/03/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/harness-validation-trigger/04/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/harness-validation-trigger/05/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/harness-validation-trigger/06/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/evals/harness-validation-trigger/07/case.yaml",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/scripts/locate.js",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/scripts/adapter.js",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
    "to": "plugins/rstaff/commands/review.md",
    "dest": "rstaff"
   },
@@ -982,76 +842,6 @@
   },
   {
    "from": null,
-   "to": "plugins/rstaff-ds/.claude-plugin/plugin.json",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/scripts/locate.js",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/skills/data-science/SKILL.md",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/data-science-trigger/01/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/data-science-trigger/02/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/data-science-trigger/03/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/data-science-compliance/states-validation-before-conclusion/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/data-science-trigger/04/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/data-science-trigger/05/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/data-science-trigger/06/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/samples/analysis/analysis.ipynb",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/samples/analysis/data/raw/sales.csv",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/agents/analysis-reviewer.md",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/commands/review.md",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
    "to": "maintainer/lib-eval-copy.js",
    "dest": "maintainer"
   },
@@ -1067,121 +857,6 @@
   },
   {
    "from": null,
-   "to": "maintainer/ablate/adapters.js",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "maintainer/ablate/lib-adjudicate.js",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "maintainer/ablate/rule.md",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/cases.jsonl",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/grade.js",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/prompts/candidate.md",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/prompts/control.md",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/certify.js",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/fixtures/known-pass.jsonl",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/fixtures/known-fail.jsonl",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/fixtures/replies-offline.jsonl",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/package.json",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/run.js",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/rstaff-adapter.json",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ai/samples/label-task/ticket.md",
-   "dest": "rstaff-ai"
-  },
-  {
-   "from": null,
-   "to": "maintainer/ablate/arms.js",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "maintainer/ablate/ablate.js",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "maintainer/ablate/sequence.js",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "maintainer/ablate/smoke.js",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/ablation/grilling/known-fail.md",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/ablation/grilling/ablation.json",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "maintainer/ablate/analyst.js",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "maintainer/ablate/ticket.js",
-   "dest": "maintainer"
-  },
-  {
-   "from": null,
    "to": "maintainer/release.js",
    "dest": "maintainer"
   },
@@ -1189,61 +864,6 @@
    "from": null,
    "to": "maintainer/community-content.js",
    "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-compliance/broken-test-stays-open/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-compliance/rule-before-run/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/01/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/02/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/03/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/04/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/05/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/06/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/evals/model-experiment-trigger/07/case.yaml",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/skills/model-experiment/SKILL.md",
-   "dest": "rstaff-ds"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-ds/skills/model-experiment/references/experiments.py",
-   "dest": "rstaff-ds"
   },
   {
    "from": null,
@@ -1316,47 +936,5 @@
    "dest": "rstaff"
   }
  ],
- "public_tests": [
-  "test/maintainer/ablate-analyst.test.js",
-  "test/fixtures/ablate/scenarios/analyst-agree.json",
-  "test/fixtures/ablate/scenarios/analyst-disagree.json",
-  "test/fixtures/ablate/scenarios/analyst-no-verdict.json",
-  "test/fixtures/ablate/scenarios/analyst-arm-mutation.json",
-  "test/maintainer/ablate-replay.test.js",
-  "test/fixtures/ablate/legacy-raw/01-known-fail.json",
-  "test/fixtures/ablate/legacy-raw/01-known-fail.stderr",
-  "test/fixtures/ablate/legacy-raw/02-null.json",
-  "test/fixtures/ablate/legacy-raw/02-null.stderr",
-  "test/fixtures/ablate/legacy-raw/03-full.json",
-  "test/fixtures/ablate/legacy-raw/03-full.stderr",
-  "test/fixtures/ablate/legacy-raw/04-full.json",
-  "test/fixtures/ablate/legacy-raw/04-full.stderr",
-  "test/fixtures/ablate/legacy-raw/05-null.json",
-  "test/fixtures/ablate/legacy-raw/05-null.stderr",
-  "test/fixtures/ablate/legacy-raw/06-null.json",
-  "test/fixtures/ablate/legacy-raw/06-null.stderr",
-  "test/fixtures/ablate/legacy-raw/07-full.json",
-  "test/fixtures/ablate/legacy-raw/07-full.stderr",
-  "test/fixtures/ablate/legacy-raw/08-full.json",
-  "test/fixtures/ablate/legacy-raw/08-full.stderr",
-  "test/fixtures/ablate/legacy-raw/09-null.json",
-  "test/fixtures/ablate/legacy-raw/09-null.stderr",
-  "test/fixtures/ablate/legacy-raw/10-placebo.json",
-  "test/fixtures/ablate/legacy-raw/10-placebo.stderr",
-  "test/fixtures/ablate/legacy-raw/11-full.json",
-  "test/fixtures/ablate/legacy-raw/11-full.stderr",
-  "test/fixtures/ablate/legacy-raw/12-placebo.json",
-  "test/fixtures/ablate/legacy-raw/12-placebo.stderr",
-  "test/fixtures/ablate/legacy-raw/13-placebo.json",
-  "test/fixtures/ablate/legacy-raw/13-placebo.stderr",
-  "test/fixtures/ablate/legacy-raw/14-full.json",
-  "test/fixtures/ablate/legacy-raw/14-full.stderr",
-  "test/fixtures/ablate/legacy-raw/15-placebo.json",
-  "test/fixtures/ablate/legacy-raw/15-placebo.stderr",
-  "test/fixtures/ablate/legacy-raw/probe-post-full.jsonl",
-  "test/fixtures/ablate/legacy-raw/probe-pre-full.jsonl",
-  "test/fixtures/ablate/legacy-raw/probe-pre-known-fail.jsonl",
-  "test/fixtures/ablate/legacy-raw/probe-pre-null.jsonl",
-  "test/fixtures/ablate/legacy-raw/probe-pre-placebo.jsonl"
- ]
+ "public_tests": []
 }

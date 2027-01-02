@@ -474,7 +474,6 @@ test('the live plugin tree is clean for structural convention codes', () => {
   const result = lintTree(path.join(ROOT, 'plugins'));
   assert.ok(result.counts.skills > 0, 'live tree must discover skills');
   assert.ok(result.counts.commands > 0, 'live tree must discover commands');
-  assert.ok(result.counts.agents > 0, 'live tree must discover agents');
   const violations = result.violations
     .filter((item) => STRUCTURAL_CODES.has(item.code));
   assert.deepEqual(violations, []);

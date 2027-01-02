@@ -2,24 +2,23 @@
 
 rstaff is two things in one repo:
 
-1. **Workflows** (`workflows/`): tool-neutral documents. Nothing executes them; people and AI tools read and follow them. They do not need the plugins.
-2. **Plugins** (`plugins/`): Claude Code plugins. `rstaff` is the core; `rstaff-ds` and `rstaff-ai` are optional and depend on it.
+1. **Workflows** (`workflows/`): tool-neutral documents. Nothing executes them; people and AI tools read and follow them. They do not need the plugin.
+2. **The plugin** (`plugins/rstaff/`): safety hooks, a fresh review and a few small skills for Claude Code.
 
 Operator state lives in neither. It is in the **control repo**, the folder `RSTAFF_HOME` names, marked by `rstaff.json`.
 
 ```
 rstaff/
   workflows/                           # Outer Loop, Inner Loop, work record, setups
-  .claude-plugin/marketplace.json      # marketplace manifest → ./plugins/<name>
-  plugins/rstaff/                      # the core
+  .claude-plugin/marketplace.json      # marketplace manifest → ./plugins/rstaff
+  plugins/rstaff/                      # the plugin
     hooks/hooks.json + *.js            # guard-bash, secret-scan, guard-context
     commands/                          # review, land, health
     skills/                            # grilling, report
-    scripts/                           # health, review rounds, notebook gate, hook bridge
+    scripts/                           # health, review rounds, hook bridge
     rules/                             # security, review-severity
     templates/                         # Makefile.sample, profile.sample.md
-  plugins/rstaff-ds/  plugins/rstaff-ai/
-  plugins/<name>/evals/                # skill behavior eval suites
+    evals/                             # skill behavior eval suites
   install/  maintainer/  test/  docs/
 
 <control repo>/
@@ -27,7 +26,6 @@ rstaff/
   profiles/<repo>.md                   # optional: check command and facts per repo
   var/review-rounds/                   # recorded review rounds
   var/sessions/                        # the hook marker and long-session state
-  var/experiments/  var/evals/         # written by rstaff-ai
 ```
 
 ## The hooks
@@ -46,7 +44,7 @@ It depends on how the marketplace was added:
 
 With a source checkout at hand, `/rstaff:health` shows which one applies as `installed copy current`, and replays the guard tests against the copy that runs.
 
-A plugin that left rstaff stays installed after an update, but Claude Code stops loading it once the marketplace is refreshed or the local folder no longer has it. `/rstaff:health` lists it as `retired rstaff plugins`, with the commands that remove it and keep the core.
+A plugin that left rstaff stays installed after an update, but Claude Code stops loading it once the marketplace is refreshed or the local folder no longer has it. `/rstaff:health` lists it as `retired rstaff plugins`, with the commands that remove it and keep `rstaff`.
 
 **When a policy blocks plugin hooks.** A managed `allowManagedHooksOnly` stops every
 plugin hook, so no rstaff guard runs. Some organizations' managed hooks run the hooks in
@@ -84,11 +82,6 @@ A repo that uses `/rstaff:review` has one command that runs its type checks, lin
 tests. It is the only signal that a code change is done. `make verify` is the
 default; a profile can name another. A starter `Makefile` is at `plugins/rstaff/templates/Makefile.sample`. No hook enforces it.
 
-The notebook gate, `plugins/rstaff/scripts/nbgate.js`, is in core: `rstaff-ds` relies on it as the done signal. A profile names it `rstaff:nbgate`.
-
-## Evaluating agent output
-`/rstaff-ai:eval` scores a product's agent output in a fresh `eval-runner` subagent, using that repo's own harness. `/rstaff-ai:experiment` compares a change with a control: it fixes the claim first, checks the harness, and gets a decision from a fresh `experiment-analyst`. Both read the `experiment.adapters` section of the repo's profile; `adapter.js declare` writes it from the repo's `rstaff-adapter.json`. Rules: `plugins/rstaff-ai/rules/`.
-
 ## Maintaining the skills
 
 `test/maintainer/skill-conventions.test.js` pins `maintainer/lib-skill-lint.js`:
@@ -99,10 +92,10 @@ edit the pinned list in `lib-skill-lint.js`. Never loosen a check to make a viol
 Skill evals live in `plugins/<owner>/evals/<name>-{trigger,compliance}/<case>/case.yaml`. They are paid model runs, outside `make verify`.
 `make evals` runs them on a dependency-free copy of each plugin, and results land in `var/evals/<plugin>/<ts>/`. The knobs are
 `SKILL=<name>`, `CASE=<glob>` (needs `SKILL`), `RUNS=<n>`, `KEEP_TEMP=<any non-empty value>` and `COMPETITORS=off`.
-Trigger cases run beside the competitor set a real install has: every plugin in the marketplace plus every peer any
+Trigger cases run beside the competitor set a real install has: every plugin in the marketplace plus every peer a
 manifest lists in `dependencies`. A peer missing from the plugin cache fails the run before any agent starts.
 `make evals-changed` runs the suites of the skills the branch touches.
 
-## Status (v0.21.0)
+## Status (v0.22.0)
 - **Workflows:** first version, with a Grok + Linear + Claude Code setup in use and a Claude setup not yet tried. Each setup page lists what has been tried.
-- **Plugins:** reduced from eight to three in 0.21.0. [v0.8-retirement.md](v0.8-retirement.md) says what left and why.
+- **Plugin:** reduced from eight plugins to three in 0.21.0 and to one in 0.22.0. [v0.8-retirement.md](v0.8-retirement.md) says what left and why.

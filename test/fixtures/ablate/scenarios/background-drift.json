@@ -1,1 +1,0 @@
-{"probes": {"full#2": {"addBackground": [{"name": "rstaff-extra", "path": "/opt/operator/rstaff/plugins/rstaff-extra", "source": "rstaff-extra@rstaff", "version": "0.13.1"}]}}, "analyst": {"text": "## Experiment verdict: INVALID-HARNESS"}}

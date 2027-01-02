@@ -1,20 +1,19 @@
 # rstaff — contributor guide for Claude Code
 
 rstaff connects deciding what is worth doing with getting it done. It is a set of
-tool-neutral workflows plus three Claude Code plugins. This file tells Claude how
+tool-neutral workflows plus one Claude Code plugin. This file tells Claude how
 to work in this repository.
 
 ## Operating thesis
 The workflows are the product. They are plain documents that work with any AI tool,
-person or tracker. The plugins add safety hooks and a fresh review for Claude Code.
+person or tracker. The plugin adds safety hooks and a fresh review for Claude Code.
 Keep context lean: no hook adds text to an ordinary session.
 
 ## Where things are
 - `workflows/` — the Outer Loop, the Inner Loop, the work record, and setups for
   particular tools. Keep tool names out of everything except `setups/`.
-- `plugins/rstaff` — the core: safety hooks, `/rstaff:review`, `/rstaff:land`,
+- `plugins/rstaff` — the plugin: safety hooks, `/rstaff:review`, `/rstaff:land`,
   `/rstaff:health`, and the `grilling` and `report` skills.
-- `plugins/rstaff-ds`, `plugins/rstaff-ai` — optional data-science and AI tools.
 
 Generic engineering skills (TDD, debugging, brainstorming) come from the
 `superpowers` peer plugin. `/rstaff:review` uses `pstack:interrogate` from the
@@ -33,8 +32,8 @@ Generic engineering skills (TDD, debugging, brainstorming) come from the
   an existing tool is not enough.
 
 ## Conventions
-Read the relevant file in `plugins/*/rules/` before changing behavior:
-`security.md`, `review-severity.md`, `evaluation.md`, `experiment.md`.
+Read the relevant file in `plugins/rstaff/rules/` before changing behavior:
+`security.md`, `review-severity.md`.
 
 Work test-first: write a failing test at a stable seam, watch it fail, then
 write the code. After a new test passes, delete the guarded line once and

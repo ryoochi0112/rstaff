@@ -11,12 +11,7 @@ const MAX_LINES = 500;
 // Edits must be conscious convention decisions; keep this in sync with the
 // all skill directories under plugins/*/skills/.
 const SKILL_ROSTER = [
-  'agent-evaluation',
-  'data-science',
-  'experiment-design',
   'grilling',
-  'harness-validation',
-  'model-experiment',
   'report',
 ];
 

@@ -16,7 +16,7 @@ function walk(dir) {
 }
 
 test('every vendored lib.js / locate.js is byte-identical to the core copy', () => {
-  assert.ok(plugins.includes('rstaff') && plugins.length >= 3);
+  assert.ok(plugins.includes('rstaff'));
   for (const rel of VENDORED) {
     const core = fs.readFileSync(path.join(CORE, rel));
     for (const p of plugins) {

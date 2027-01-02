@@ -4,18 +4,15 @@
 #   ./install/install-apply.sh            # validate + report + print steps
 #   ./install/install-apply.sh --set-home # also export RSTAFF_HOME in your shell profile
 #   ./install/install-apply.sh --install  # actually activate: register marketplace,
-#                                         # install all three plugins (user scope; adds the
-#                                         # superpowers marketplace the ai layer needs), set
+#                                         # install the plugin (user scope), set
 #                                         # RSTAFF_HOME (settings.json + shell),
 #                                         # mkdir working dirs. Idempotent check-then-act.
-#   ./install/install-apply.sh --install --core-only  # same, but only the core plugin
 set -euo pipefail
 
-INSTALL=0; CORE_ONLY=0
+INSTALL=0
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL=1 ;;
-    --core-only) CORE_ONLY=1 ;;
   esac
 done
 
@@ -32,7 +29,7 @@ command -v node >/dev/null 2>&1 || fail "node not found (hooks require Node)"
 [ "$ERR" = 0 ] && ok "node $(node --version)"
 
 echo "Validating JSON manifests…"
-for f in ".claude-plugin/marketplace.json" "plugins/rstaff/.claude-plugin/plugin.json" "plugins/rstaff-ds/.claude-plugin/plugin.json" "plugins/rstaff/hooks/hooks.json" "plugins/rstaff-ai/.claude-plugin/plugin.json"; do
+for f in ".claude-plugin/marketplace.json" "plugins/rstaff/.claude-plugin/plugin.json" "plugins/rstaff/hooks/hooks.json"; do
   if node -e "JSON.parse(require('fs').readFileSync('$ROOT/$f','utf8'))" 2>/dev/null; then ok "$f"; else fail "$f is not valid JSON"; fi
 done
 
@@ -104,26 +101,15 @@ set_home_profile() {
 
 [ "${1:-}" = "--set-home" ] && set_home_profile
 
-[ "$CORE_ONLY" = 1 ] && [ "$INSTALL" = 0 ] && warn "--core-only only applies together with --install; ignored"
-
-# Plugin ids to install, read from the marketplace manifest (never hardcoded):
-# all entries, or just core under --core-only.
+# Plugin ids to install: every entry in the marketplace manifest.
 MARKETPLACE_NAME="rstaff"
 PLUGIN_IDS="rstaff@rstaff"
-if [ "$CORE_ONLY" = 0 ]; then
-  if ids="$(node -e '
-    const m = JSON.parse(require("fs").readFileSync(process.argv[1] + "/.claude-plugin/marketplace.json", "utf8"));
-    process.stdout.write(m.plugins.map(p => p.name + "@" + m.name).join(" "));
-  ' "$ROOT" 2>/dev/null)" && [ -n "$ids" ]; then PLUGIN_IDS="$ids"; fi
-fi
-# ai depends on superpowers (another marketplace); install must add it first.
-NEEDS_SUPERPOWERS=0
-case " $PLUGIN_IDS " in
-  *" rstaff-ai@"*) NEEDS_SUPERPOWERS=1 ;;
-esac
+if ids="$(node -e '
+  const m = JSON.parse(require("fs").readFileSync(process.argv[1] + "/.claude-plugin/marketplace.json", "utf8"));
+  process.stdout.write(m.plugins.map(p => p.name + "@" + m.name).join(" "));
+' "$ROOT" 2>/dev/null)" && [ -n "$ids" ]; then PLUGIN_IDS="$ids"; fi
 manual_install_lines() {
   echo "    /plugin marketplace add $ROOT"
-  if [ "$NEEDS_SUPERPOWERS" = 1 ]; then echo "    /plugin marketplace add obra/superpowers-marketplace"; fi
   for id in $PLUGIN_IDS; do echo "    /plugin install $id"; done
 }
 manual_steps() {
@@ -153,16 +139,6 @@ if [ "$INSTALL" = 1 ]; then
     claude plugin marketplace add "$ROOT" && ok "registered marketplace: $ROOT" || { fail "marketplace add failed"; manual_steps; exit 1; }
   fi
   claude plugin marketplace update "$MARKETPLACE_NAME" >/dev/null 2>&1 || true
-
-  # 1b) The ai layer depends on superpowers@superpowers-marketplace, a
-  #     cross-marketplace dependency that only resolves once that marketplace exists.
-  if [ "$NEEDS_SUPERPOWERS" = 1 ]; then
-    if grep -qF "superpowers-marketplace" <<<"$MARKETPLACES"; then
-      echo "  = marketplace superpowers-marketplace already registered"
-    else
-      claude plugin marketplace add obra/superpowers-marketplace && ok "registered marketplace: obra/superpowers-marketplace" || { fail "superpowers marketplace add failed (rstaff-ai depends on it)"; manual_steps; exit 1; }
-    fi
-  fi
 
   # 2) Plugin install/enable, user scope (covers every repo; opt-down per-project
   #    with 'claude plugin disable rstaff@rstaff'). Per plugin, distinguish absent
@@ -252,8 +228,8 @@ if [ "$INSTALL" = 1 ]; then
 
   # 4) Runtime working dirs (gitignored volatile state) + profiles/.
   if [ -n "$CONTROL_HOME" ]; then
-    mkdir -p "$CONTROL_HOME/var/sessions" "$CONTROL_HOME/var/experiments" "$CONTROL_HOME/profiles"
-    ok "working dirs present in $CONTROL_HOME (var/sessions, var/experiments, profiles)"
+    mkdir -p "$CONTROL_HOME/var/sessions" "$CONTROL_HOME/profiles"
+    ok "working dirs present in $CONTROL_HOME (var/sessions, profiles)"
   fi
 
   # 5) A managed policy can block every plugin hook. Only the human edits the hooks in
@@ -273,8 +249,7 @@ fi
 echo
 if [ "$ERR" = 0 ]; then
   echo "All checks passed. To activate on this machine:"
-  echo "    ./install/install-apply.sh --install              # all three plugins"
-  echo "    ./install/install-apply.sh --install --core-only  # core plugin only"
+  echo "    ./install/install-apply.sh --install"
   echo "or manually:"
   manual_install_lines
   if [ -n "$CONTROL_HOME" ]; then

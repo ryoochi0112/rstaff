@@ -11,18 +11,16 @@ const { convertSuite } = require('../../maintainer/convert-evals.js');
 const ROOT = path.resolve(__dirname, '../..');
 // Frozen legacy trigger entries, compliance evals, and assertion totals.
 const COUNTS = {
-  'agent-evaluation': [7, 1, 4],
-  'data-science': [6, 1, 3],
-  'experiment-design': [7, 1, 6],
   grilling: [8, 1, 3],
-  'harness-validation': [7, 1, 6],
-  'model-experiment': [7, 2, 6],
   report: [9, 2, 11],
 };
 const PINNED_SKILL_ROSTER = Object.keys(COUNTS).sort();
 // Per-case spare turns; every compliance case stays at 2 unless listed here.
 const COMPLIANCE_MAX_TURNS = {};
 const ALLOWED_SIBLING_TARGETS = new Set([...PINNED_SKILL_ROSTER, 'superpowers:brainstorming']);
+
+// No other skill here is close enough to `report` to need a case that tells them apart.
+const NO_SIBLING = new Set(['report']);
 
 function cases() {
   return fs.globSync('plugins/*/evals/**/case.yaml', { cwd: ROOT }).sort().map((file) => ({
@@ -131,7 +129,7 @@ test('trigger and compliance semantics preserve budgets and sibling negatives', 
         siblings++;
       }
     }
-    assert.ok(positives >= 3 && negatives >= 3 && siblings >= 1, skill);
+    assert.ok(positives >= 3 && negatives >= 3 && (siblings >= 1 || NO_SIBLING.has(skill)), skill);
     for (const { file, value } of all.filter(({ file }) => file.split('/')[3] === `${skill}-compliance`)) {
       assert.equal(value.runs, 5);
       const maxTurns = COMPLIANCE_MAX_TURNS[file.split('/')[4]] ?? 2;

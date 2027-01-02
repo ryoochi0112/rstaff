@@ -618,9 +618,9 @@ test('make release CLI: after the merge, offline, it fast-forwards main and inst
   const f = releaseFixture(t);
   assert.equal(f.cli().status, 0);
   f.mergeRelease(9, '1.2.4');
-  // Every plugin is installed at 1.2.3; one is disabled.
+  // The plugin is installed at 1.2.3, and disabled.
   f.installed(Object.fromEntries(NAMES.map(name => [name, '1.2.3'])));
-  fs.writeFileSync(path.join(f.ctl, 'disabled'), 'rstaff-ds@rstaff\n');
+  fs.writeFileSync(path.join(f.ctl, 'disabled'), 'rstaff@rstaff\n');
   // origin/main is fetched, then the network goes away: git and gh both fail.
   gitIn(f.repo, 'fetch', '-q', 'origin');
   gitIn(f.repo, 'remote', 'set-url', 'origin', path.join(f.root, 'gone.git'));
@@ -635,7 +635,7 @@ test('make release CLI: after the merge, offline, it fast-forwards main and inst
   assert.match(r.stdout, /^v1\.2\.4 installed\. Restart Claude Code to load it\.$/m);
   assert.equal(gitIn(f.repo, 'rev-parse', 'HEAD'), gitIn(f.repo, 'rev-parse', 'origin/main'));
   const calls = f.calls();
-  assert.match(calls, /^claude plugin enable rstaff-ds@rstaff\nclaude plugin update rstaff-ds@rstaff$/m);
+  assert.match(calls, /^claude plugin enable rstaff@rstaff\nclaude plugin update rstaff@rstaff$/m);
   for (const name of NAMES) assert.match(calls, new RegExp(`^claude plugin update ${name}@rstaff$`, 'm'));
   assert.doesNotMatch(calls, /^gh /m);
 
@@ -652,22 +652,6 @@ test('make release CLI: an install that leaves a stale copy fails and names the 
   const r = f.cli();
   assert.equal(r.status, 1, out(r));
   assert.match(r.stderr, /^release: the install did not converge: rstaff: installed v1\.2\.3, this repo declares v1\.2\.4/m);
-});
-
-test('make release CLI: an install that leaves a bump due exits 0 and names it; the next run bumps', t => {
-  const f = releaseFixture(t);
-  // rstaff-ds is a version behind (install); rstaff's content moved at its version (bump).
-  f.installed({ rstaff: '1.2.3', 'rstaff-ds': '1.2.2' });
-  const first = f.cli();
-  assert.equal(first.status, 0, out(first));
-  assert.match(first.stdout, /^release: install: this repo is ahead of the installed copy of rstaff-ds$/m);
-  assert.match(first.stdout, /^v1\.2\.3 installed\. Restart Claude Code to load it\.$/m);
-  assert.match(first.stdout, /^next: [\w-]+: rstaff changed since the installed version: run make release again to bump$/m);
-  assert.doesNotMatch(f.calls(), /^gh /m);
-  const second = f.cli();
-  assert.equal(second.status, 0, out(second));
-  assert.match(second.stdout, /^release: bump: rstaff changed since the installed version$/m);
-  assert.ok(second.stdout.includes(`opened ${PR}`));
 });
 
 test('make release CLI: the CHANGELOG lists a PR merged while the release PR was open', t => {

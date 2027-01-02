@@ -5,7 +5,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const ROOT = path.resolve(__dirname, '../..');
 const inv = JSON.parse(fs.readFileSync(path.join(ROOT, 'maintainer/inventory.json'), 'utf8'));
-const PLUGIN_NAMES = ['rstaff', 'rstaff-ds', 'rstaff-ai'];
+const PLUGIN_NAMES = ['rstaff'];
 const DESTS = new Set([...PLUGIN_NAMES, 'maintainer', 'installer', 'deleted']);
 // Build-only overlays replace public files; their source directory is never shipped.
 const BUILD_ONLY_PREFIX = 'maintainer/public-overlay/';
@@ -14,7 +14,7 @@ const BUILD_ONLY_PREFIX = 'maintainer/public-overlay/';
 const CORE_ALLOWED = new Set([
   '.claude-plugin/plugin.json', 'hooks/hooks.json',
   ...['lib', 'guard-bash', 'guard-context', 'secret-scan', 'secret-patterns'].map(n => `hooks/${n}.js`),
-  ...['lib-review-rounds', 'health', 'locate', 'nbgate', 'hook-bridge', 'source-root', 'cloud', 'plugin-dir'].map(n => `scripts/${n}.js`),
+  ...['lib-review-rounds', 'health', 'locate', 'hook-bridge', 'source-root', 'cloud', 'plugin-dir'].map(n => `scripts/${n}.js`),
   ...['health', 'review', 'land'].map(n => `commands/${n}.md`),
   ...['security', 'review-severity'].map(n => `rules/${n}.md`),
   'skills/report/SKILL.md', 'skills/grilling/SKILL.md',
@@ -22,7 +22,6 @@ const CORE_ALLOWED = new Set([
   ...['one-screen-answer-first', 'no-chart-when-one-number'].map(n => `evals/report-compliance/${n}/case.yaml`),
   ...['01', '02', '03', '04', '05', '06', '07', 'loss-probe'].map(n => `evals/grilling-trigger/${n}/case.yaml`),
   'evals/grilling-compliance/one-question-before-design/case.yaml',
-  'ablation/grilling/ablation.json', 'ablation/grilling/known-fail.md',
   'templates/Makefile.sample', 'templates/profile.sample.md',
 ]);
 
@@ -76,7 +75,7 @@ test('inventory covers every pre-split and current file exactly once', () => {
   assert.deepEqual(problems(inv, current, exists), []);
 });
 
-test('the inventory lists itself and the marketplace names exactly three plugins that exist (AC1)', () => {
+test('the inventory lists itself and the marketplace names exactly one plugin, which exists (AC1)', () => {
   assert.ok(inv.entries.some(e => e.to === 'maintainer/inventory.json'));
   const market = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin/marketplace.json'), 'utf8'));
   assert.deepEqual(market.plugins.map(p => p.name).sort(), [...PLUGIN_NAMES].sort());
@@ -98,7 +97,7 @@ test('checker fixtures: each rule fires on a broken inventory', () => {
   b = clone(); b.entries.push({ from: 'old/a.js', to: null, dest: 'deleted' });
   assert.match(problems(b, files, ex).join('|'), /old\/a\.js appears 2x/);
   assert.match(problems(base, [...files, 'plugins/rstaff/hooks/new.js'], ex).join('|'), /new\.js appears 0x as to/);
-  b = clone(); b.entries[0].dest = 'rstaff-ai';
+  b = clone(); b.entries[0].dest = 'maintainer';
   assert.match(problems(b, files, ex).join('|'), /disagrees with its path/);
   b = clone(); b.entries[0].to = 'plugins/rstaff/hooks/ghost.js';
   assert.match(problems(b, files, ex).join('|'), /does not exist/);

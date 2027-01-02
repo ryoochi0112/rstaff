@@ -77,16 +77,6 @@ test('no live skill is exempt from the standalone lint', () => {
   assert.equal(result.stdout, '');
 });
 
-test('the live data-science skill fails once its with-rstaff markers are gone', t => {
-  const file = path.join(temp(t), 'data-science/SKILL.md');
-  fs.mkdirSync(path.dirname(file));
-  const live = fs.readFileSync(path.join(ROOT, 'plugins/rstaff-ds/skills/data-science/SKILL.md'), 'utf8');
-  fs.writeFileSync(file, live.replace(/<!-- \/?with-rstaff -->/g, ''));
-  const result = run('--standalone', file);
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stdout, /standalone .*\/data-science\/SKILL\.md:/);
-});
-
 test('outside with-rstaff blocks, no live skill body or reference needs an rstaff unit or plugin file', () => {
   assert.ok(liveSkills.length > 0);
   const files = liveSkills.flatMap((skill) => {

@@ -2,7 +2,7 @@
 # (Product repos get their own Makefile from plugins/rstaff/templates/Makefile.sample.)
 # Company strategy + its doc-check gate live in a separate repository.
 
-.PHONY: verify check install health test evals evals-changed ablate core-only e2e-install public-tree release
+.PHONY: verify check install health test evals evals-changed core-only e2e-install public-tree release
 
 # Machine load. Several sessions and reviewers share one machine, and each used
 # to start its own full suite with one test process per core. Two limits keep it cool:
@@ -32,9 +32,9 @@ verify:
 	@node plugins/rstaff/scripts/health.js --static
 	@node maintainer/verify-slot.js --release $$PPID || true
 
-# AC6': the core test subset must pass with ONLY plugins/rstaff present. Copy core and
-# test/core/ into a fresh temp tree (no sibling plugins, no maintainer/) and run it there with
-# RSTAFF_CORE_ROOT pointing at the copy; a core test that reaches a sibling or maintainer/
+# AC6': the core test subset must pass with ONLY plugins/rstaff present. Copy it and
+# test/core/ into a fresh temp tree (no maintainer/) and run it there with
+# RSTAFF_CORE_ROOT pointing at the copy; a core test that reaches maintainer/
 # fails to resolve it. CLAUDE_CONFIG_DIR and HOME point at empty dirs so locate() cannot
 # see the operator's installed plugins registry. The temp tree is removed on any exit.
 core-only:
@@ -93,10 +93,6 @@ evals:
 # and for each eval case the diff touches directly or through the command its prompt invokes.
 evals-changed:
 	@bash "$(dir $(lastword $(MAKEFILE_LIST)))maintainer/skill-diff-evals.sh"
-
-# Online body ablation; deliberately outside verify.
-ablate:
-	@node "$(dir $(lastword $(MAKEFILE_LIST)))maintainer/ablate/ablate.js" --skill $(call shellquote,$(value SKILL))
 
 # Online install check (network + claude CLI); deliberately outside verify.
 e2e-install:

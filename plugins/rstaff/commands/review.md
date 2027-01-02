@@ -39,8 +39,7 @@ variables do not carry over between calls.
    - the control repo `$CTRL`: `$RSTAFF_HOME`, or the walk-up to
      `rstaff.json`, or `~/.rstaff`;
    - the profile `$CTRL/profiles/<repo>.md` and its verify command
-     (`make verify` when it names none; `rstaff:nbgate` means
-     `node "${CLAUDE_PLUGIN_ROOT}/scripts/nbgate.js"`).
+     (`make verify` when it names none).
 
 2. **Run verify on this head.** Run the profile's verify command once in the
    product repo. A non-zero exit is a P0 finding, and the verdict is block.
