@@ -36,8 +36,9 @@ change.
    nothing left to ask, ask nothing.
 
 4. **Draft the section** from the template below, in the language of the file it
-   goes into. Fill in real names, drop each line that does not apply, and stay
-   within 15 lines if you can; 25 is the limit.
+   goes into. Replace every `<...>`, brackets included, with the real name. Drop
+   each line that does not apply, and add no rule of your own: this section is the
+   person's. Stay within 15 lines if you can; 25 is the limit.
 
 5. **Show it and wait.** Show the exact text, the file it goes into, the files that
    would be created, and for an update what changes and why. Ask for a yes. Any
@@ -68,7 +69,7 @@ change.
 - **"Do <ABC-12>":** check that it is approved and unchanged since. Move it to <In Progress>, do only what it says, prove it, and comment **Result:** with the evidence and what was not checked.
 - **My decisions:** when I approve or accept in chat, first comment **Decision:** with my exact words. Move a ticket to <Done> only after I accept the result.
 - **Check:** `<command>` passes before you call code done.
-- **Tools:** for an unclear request, <grilling>. For a large task, suggest that I type </pstack:poteto-mode>. Before a pull request, suggest </rstaff:review>.
+- **Tools:** for an unclear request, use `rstaff:grilling`. For a large task, suggest that I type `/pstack:poteto-mode`. Before a pull request, suggest `/rstaff:review`.
 - Merging, publishing, deleting and spending need my yes each time.
 ```
 
