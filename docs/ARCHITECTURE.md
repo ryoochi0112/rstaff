@@ -39,9 +39,14 @@ rstaff/
 No hook adds text to an ordinary session or chooses a skill for you.
 
 ### Where the hooks run from
-Claude Code runs hooks from its plugin cache, `~/.claude/plugins/cache/rstaff/rstaff/<version>/`, not from this checkout. The cache is keyed by **version**, so an edit goes live only after a version bump and an update. `/rstaff:health` reports a stale copy as `installed copy current`, and replays the guard tests against the installed copy.
+It depends on how the marketplace was added:
 
-A plugin that left rstaff stays installed after an update, but Claude Code stops loading it once the marketplace is refreshed. `/rstaff:health` lists it as `retired rstaff plugins`, with the commands that remove it and keep the core.
+- **From GitHub:** from the plugin cache, `~/.claude/plugins/cache/rstaff/rstaff/<version>/`. The cache is keyed by **version**, so a change goes live only after a version bump and an update.
+- **From a local folder:** from that folder. A pull or an edit there goes live in the next session, with no update and no version bump. Switching that folder to another branch switches the hooks too.
+
+`/rstaff:health` shows which one applies as `installed copy current`, and replays the guard tests against the copy that runs when a source checkout is at hand.
+
+A plugin that left rstaff stays installed after an update, but Claude Code stops loading it once the marketplace is refreshed or the local folder no longer has it. `/rstaff:health` lists it as `retired rstaff plugins`, with the commands that remove it and keep the core.
 
 **When a policy blocks plugin hooks.** A managed `allowManagedHooksOnly` stops every
 plugin hook, so no rstaff guard runs. Some organizations' managed hooks run the hooks in

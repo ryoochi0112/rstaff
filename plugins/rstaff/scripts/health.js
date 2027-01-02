@@ -85,7 +85,6 @@ function runHealth() {
 const STATIC = process.argv.includes('--static');
 const JSON_OUT = process.argv.includes('--json');
 const PLUGIN = path.resolve(__dirname, '..');            // works installed or in-repo
-const HOME = lib.resolveHome(process.cwd());              // control repo (rstaff.json)
 const DAY = 24 * 60 * 60 * 1000;
 
 const results = [];
@@ -98,6 +97,24 @@ function sh(cmd, args) {
   try { return spawnSync(cmd, args, { encoding: 'utf8', timeout: 10000 }); }
   catch (e) { return { status: 127, stdout: '', stderr: String(e) }; }
 }
+
+// Read ~/.claude/settings.json once — it's the structured fallback signal.
+// A parse FAILURE on an existing file is itself worth surfacing (a broken
+// settings.json means the plugin/env won't load), so track it explicitly.
+const settingsPath = path.join(os.homedir(), '.claude', 'settings.json');
+let settings = null; let settingsBroken = false;
+if (!STATIC && !offline() && exists(settingsPath)) {
+  try { settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); }
+  catch (_) { settingsBroken = true; }
+}
+
+// The control repo. A session gets the shell's RSTAFF_HOME, or the settings.json one when
+// the shell has none, so a run from a terminal has to look there too.
+const envHome = (process.env.RSTAFF_HOME || '').trim();
+const settingsHome = String((settings && settings.env && settings.env.RSTAFF_HOME) || '').trim();
+const envOk = Boolean(envHome) && exists(path.join(envHome, 'rstaff.json'));
+const settingsOk = Boolean(settingsHome) && exists(path.join(settingsHome, 'rstaff.json'));
+const HOME = !envHome && settingsOk && !isCloud() ? settingsHome : lib.resolveHome(process.cwd());
 
 // 1. node version -----------------------------------------------------------
 { const node = checkNode(); add('node >= 22.5', node.status, node.note); }
@@ -141,26 +158,15 @@ function sh(cmd, args) {
 {
   const markerOk = exists(path.join(HOME, 'rstaff.json'));
   const profilesOk = exists(path.join(HOME, 'profiles'));
-  const configured = (process.env.RSTAFF_HOME || '').trim();
   // Without one, review rounds and the hook marker go to ~/.rstaff.
-  const optional = !configured;
+  const optional = !envHome;
   add('control repo layout', markerOk ? (profilesOk ? 'PASS' : 'WARN') : (STATIC || optional ? 'INFO' : 'FAIL'),
     !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : optional ? (isCloud() ? CLOUD_NO_HOME : `none, which is fine: review results go to ${HOME}. For profiles or rstaff-ai, create one: ${CREATE_HOME}`)
-      : `RSTAFF_HOME=${configured} has no rstaff.json — ${isCloud() ? cloudHomeFix(configured) : `point it at your control repo, or create one: ${CREATE_HOME}`}`)
+      : `RSTAFF_HOME=${envHome} has no rstaff.json — ${isCloud() ? cloudHomeFix(envHome) : `point it at your control repo, or create one: ${CREATE_HOME}`}`)
       : (profilesOk ? 'rstaff.json + profiles/' : 'no profiles/ dir yet — add profiles/<repo>.md to manage a repo'));
 }
 
 if (!STATIC) {
-  // Read ~/.claude/settings.json once — it's the structured fallback signal.
-  // A parse FAILURE on an existing file is itself worth surfacing (a broken
-  // settings.json means the plugin/env won't load), so track it explicitly.
-  const settingsPath = path.join(os.homedir(), '.claude', 'settings.json');
-  let settings = null; let settingsBroken = false;
-  if (!offline() && exists(settingsPath)) {
-    try { settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); }
-    catch (_) { settingsBroken = true; }
-  }
-
   // A plugin synced from the claude.ai account needs neither a marketplace nor an install.
   const synced = offline() ? null : syncedDir();
 
@@ -209,7 +215,7 @@ if (!STATIC) {
   }
 
   // 7b. installed copy is CURRENT ------------------------------------------------
-  //     "installed + enabled" is not "up to date": the plugin cache is keyed by
+  //     "installed + enabled" is not "up to date": for a fetched marketplace the cache is keyed by
   //     version, so a stale copy is never re-copied and every session keeps
   //     running the hooks from whenever it was last installed. Two failure modes
   //     — versions differ (fixable with `claude plugin update`), or versions
@@ -217,8 +223,13 @@ if (!STATIC) {
   //     pick it up). Only meaningful with a source checkout, which owns plugin/.
   const SOURCE = require('./source-root.js').sourceRoot(HOME);
   const installCheck = path.join(SOURCE, 'maintainer', 'lib-install.js');
+  // A plugin from a local-folder marketplace runs from that folder, not from the cache.
+  const inPlace = {};
+  try {
+    for (const p of pluginList(sh('claude', ['plugin', 'list', '--json']).stdout)) if (p.readFromFolder) inPlace[p.id] = p.readFromFolder;
+  } catch (_) {}
   if (exists(installCheck)) {
-    const v = require(installCheck).checkInstall(SOURCE);
+    const v = require(installCheck).checkInstall(SOURCE, undefined, { inPlace });
     add('installed copy current', v.status, v.note);
 
     // 7d. replay the source corpus through the INSTALLED hooks. A FAIL means the
@@ -232,7 +243,7 @@ if (!STATIC) {
         const { checkGuardPayloads } = require(selfTest);
         const spawn = (script, args, input) => spawnSync(process.execPath, [script, ...args],
           { input, encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 5000 });
-        const r = checkGuardPayloads({ pluginRoot: installed && installed.path, payloads, spawn });
+        const r = checkGuardPayloads({ pluginRoot: inPlace['rstaff@rstaff'] || (installed && installed.path), payloads, spawn });
         add('guard self-test (installed copy)', r.status, r.note);
       } catch (error) {
         const code = error && error.code ? error.code : 'unknown';
@@ -259,7 +270,7 @@ if (!STATIC) {
       const modules = new Set(commands.map((c) => (c.match(/\/hooks\/([\w.-]+\.js)/) || [])[1]).filter(Boolean));
       add('guard delivery: plugin', 'PASS',
         `${modules.size} module(s) / ${commands.length} invocation(s) via hooks.json`
-        + " — version-keyed, currency is 'installed copy current' above");
+        + " — whether the newest ones run: 'installed copy current'");
     } catch (_) {
       add('guard delivery: plugin', 'FAIL', 'hooks.json unreadable — no plugin-delivered guard is running');
     }
@@ -282,16 +293,13 @@ if (!STATIC) {
   // 8. RSTAFF_HOME resolution ---------------------------------------------------
   {
     if (settingsBroken) add('settings.json parses', 'FAIL', `${settingsPath} is not valid JSON — Claude Code will ignore it (fix it by hand)`);
-    const envHome = (process.env.RSTAFF_HOME || '').trim();
-    const envOk = envHome && exists(path.join(envHome, 'rstaff.json'));
-    const settingsHome = (settings && settings.env && settings.env.RSTAFF_HOME) || '';
     const setBoth = 'export RSTAFF_HOME=<control repo path> in your shell profile and set env.RSTAFF_HOME in ~/.claude/settings.json';
-    const settingsOk = settingsHome && exists(path.join(settingsHome, 'rstaff.json'));
     // One environment variable reaches every process of a cloud session, hooks included.
     if (isCloud() && envOk) add('RSTAFF_HOME', 'PASS', envHome);
     else if (isCloud() && exists(path.join(HOME, 'rstaff.json'))) add('RSTAFF_HOME', 'WARN', `unset/invalid; ${HOME} was found from this folder only — set RSTAFF_HOME=${HOME} as an environment variable in the cloud environment's settings, then start a new session`);
     else if (isCloud()) add('RSTAFF_HOME', envHome ? 'FAIL' : 'INFO', envHome ? cloudHomeFix(envHome) : 'unset — optional in a cloud session');
     else if (envOk && settingsOk && envHome !== settingsHome) add('RSTAFF_HOME', 'WARN', `shell (${envHome}) and settings.json (${settingsHome}) disagree`);
+    else if (envOk !== settingsOk && envHome && settingsHome) add('RSTAFF_HOME', 'WARN', `${envOk ? 'settings.json' : 'the shell'} names ${envOk ? settingsHome : envHome}, which has no rstaff.json — ${setBoth}`);
     else if (envOk || settingsOk) add('RSTAFF_HOME', envOk && settingsOk ? 'PASS' : 'WARN', envOk && settingsOk ? envHome : `only ${envOk ? 'shell env' : 'settings.json'} sets it — ${setBoth}`);
     else if (envHome || settingsHome) add('RSTAFF_HOME', 'FAIL', `${envHome || settingsHome} has no rstaff.json — ${setBoth}, or unset it`);
     else if (exists(path.join(HOME, 'rstaff.json')) && HOME !== defaultHome()) add('RSTAFF_HOME', 'WARN', `unset; ${HOME} was found from this folder only — ${setBoth}`);
@@ -301,7 +309,11 @@ if (!STATIC) {
   // 9. hooks live: the marker guard-context.js writes on every prompt --------------
   {
     // A cloud session starts on a fresh disk, so there a marker of any age is its own.
-    const marker = path.join(isCloud() ? defaultHome() : HOME, 'var', 'sessions', '.last-prompt.json');
+    // Elsewhere a session may have resolved another control repo than this run did, so the
+    // newest marker in any of those places is the proof.
+    const marker = [...new Set(isCloud() ? [defaultHome()] : [HOME, envHome, settingsHome, defaultHome()])].filter(Boolean)
+      .map((dir) => path.join(dir, 'var', 'sessions', '.last-prompt.json'))
+      .sort((a, b) => mtime(b) - mtime(a))[0];
     const age = Date.now() - mtime(marker);
     const fresh = isCloud() || age < DAY;
     if (!exists(marker)) add('hooks fired', 'FAIL', 'no liveness marker yet — open a fresh Claude session, send one prompt, then re-run /rstaff:health');

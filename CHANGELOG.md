@@ -26,9 +26,10 @@ rstaff is now workflows first: tool-neutral documents that connect deciding what
 
 **To update:**
 
-1. Run `claude plugin marketplace update rstaff && claude plugin update rstaff@rstaff`. The first half matters: without it, Claude Code may say the old version is the latest. Update `rstaff-ds@rstaff` and `rstaff-ai@rstaff` the same way if you have them.
-2. Before you uninstall anything, run `claude plugin install rstaff@rstaff`, and `claude plugin install pstack@cursor-plugins` if you use `/rstaff:review`. This marks them as yours. Otherwise Claude Code may offer to remove them together with the old plugins, and the safety hooks would go too. Do the same for any other plugin you want to keep, such as `superpowers`.
-3. Uninstall the five removed plugins. After step 1 they no longer load, so their commands and hooks have stopped, and Claude Code reports them as failed to load until they are gone. `/rstaff:health` prints each command.
+1. If you added rstaff from a local folder, run `git pull` in that folder first. Claude Code runs the plugins straight from it, so the change is live in your next session.
+2. Run `claude plugin marketplace update rstaff && claude plugin update rstaff@rstaff`. The first half matters: without it, Claude Code may say the old version is the latest. Update `rstaff-ds@rstaff` and `rstaff-ai@rstaff` the same way if you have them.
+3. Before you uninstall anything, run `claude plugin install rstaff@rstaff`, and `claude plugin install pstack@cursor-plugins` if you use `/rstaff:review`. This marks them as yours. Otherwise Claude Code may offer to remove them together with the old plugins, and the safety hooks would go too. Do the same for any other plugin you want to keep, such as `superpowers`.
+4. Uninstall the five removed plugins. By now they no longer load, so their commands and hooks have stopped, and Claude Code reports them as failed to load until they are gone. `/rstaff:health` prints each command.
 
 Your control repo is not touched: old backlog and notes files stay where they are. The last version with all eight plugins is commit `b2307a1`.
 

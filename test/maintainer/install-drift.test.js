@@ -506,3 +506,39 @@ test('drift notes name plugins/<id>/, never the bare plugin/ directory', () => {
   }
 });
 
+test('health checks the folder a local install loads from, not the cached copy', t => {
+  const root = path.join(__dirname, '..', '..');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-in-place-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const clone = path.join(home, 'clone');
+  for (const dir of ['plugins', 'maintainer', '.claude-plugin']) fs.cpSync(path.join(root, dir), path.join(clone, dir), { recursive: true });
+  const folder = path.join(clone, 'plugins', 'rstaff');
+  const cache = path.join(home, 'cache', 'rstaff');
+  fs.cpSync(folder, cache, { recursive: true });
+  const config = path.join(home, '.claude');
+  fs.mkdirSync(path.join(config, 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(config, 'plugins', 'known_marketplaces.json'), JSON.stringify({ rstaff: { source: { source: 'directory', path: clone } } }));
+  fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'rstaff@rstaff': [{ version: '0.0.1', installPath: cache }] } }));
+  const bin = path.join(home, 'bin');
+  fs.mkdirSync(bin);
+  const health = readFromFolder => {
+    fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}
+console.log(JSON.stringify(process.argv[3] === 'marketplace' ? [{ name: 'rstaff' }]
+  : [{ id: 'rstaff@rstaff', enabled: true, installPath: ${JSON.stringify(cache)}, readFromFolder: ${JSON.stringify(readFromFolder)} }]));
+`, { mode: 0o755 });
+    const r = execFileSync('/bin/bash', ['-c', '"$0" "$1" --json || true', process.execPath, path.join(folder, 'scripts', 'health.js')],
+      { cwd: home, encoding: 'utf8', env: { HOME: home, CLAUDE_CONFIG_DIR: config, PATH: `${bin}:/usr/bin:/bin` } });
+    return Object.fromEntries(JSON.parse(r).results.map(row => [row.check, row]));
+  };
+  const good = health(folder);
+  // The registry still says 0.0.1, but that copy does not run.
+  assert.equal(good['installed copy current'].status, 'PASS', good['installed copy current'].note);
+  assert.match(good['installed copy current'].note, /loads in place from .*clone\/plugins\/rstaff/);
+  assert.equal(good['guard self-test (installed copy)'].status, 'PASS');
+  fs.writeFileSync(path.join(folder, 'hooks', 'guard-bash.js'), 'process.exit(0);\n');
+  assert.equal(health(folder)['guard self-test (installed copy)'].status, 'FAIL', 'the running guard is broken');
+  // A copy that does load from the cache keeps the version check.
+  const cached = health(undefined);
+  assert.equal(cached['installed copy current'].status, 'FAIL');
+  assert.equal(cached['guard self-test (installed copy)'].status, 'PASS');
+});

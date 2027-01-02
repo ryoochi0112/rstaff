@@ -325,6 +325,52 @@ test('a local machine still fails on an RSTAFF_HOME that names no control repo, 
   for (const check of ['control repo layout', 'RSTAFF_HOME', 'hooks fired']) assert.equal(rows[check].status, 'FAIL', check);
 });
 
+// A session gets the shell's RSTAFF_HOME, or the settings.json one when the shell has none
+// (Claude Code 2.1.358). The desktop app does not start from the shell, so both can occur.
+const settingsHome = (local, value) => fs.writeFileSync(path.join(local.home, '.claude', 'settings.json'),
+  JSON.stringify({ env: { RSTAFF_HOME: value } }));
+const controlRepo = (local, name) => {
+  const dir = path.join(local.home, name);
+  fs.mkdirSync(path.join(dir, 'profiles'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'rstaff.json'), '{}\n');
+  return dir;
+};
+
+test('health from a terminal uses the control repo that only settings.json names', t => {
+  const local = cloudSession(t, { env: { CLAUDE_CODE_REMOTE: '' } });
+  const ctrl = controlRepo(local, 'control');
+  settingsHome(local, ctrl);
+  local.env.RSTAFF_HOME = ctrl; // what the session's hooks get
+  local.start();
+  local.env.RSTAFF_HOME = '';
+  const rows = local.rows();
+  assert.equal(rows['control repo layout'].status, 'PASS', rows['control repo layout'].note);
+  assert.equal(rows['hooks fired'].status, 'PASS', rows['hooks fired'].note);
+  assert.equal(rows.RSTAFF_HOME.status, 'WARN');
+  assert.match(rows.RSTAFF_HOME.note, /only settings\.json sets it/);
+  // A wrong shell value wins over a good settings.json one, so it stays a failure.
+  local.env.RSTAFF_HOME = '/nonexistent-xyz';
+  const wrong = local.rows();
+  assert.equal(wrong['control repo layout'].status, 'FAIL');
+  assert.match(wrong.RSTAFF_HOME.note, /the shell names \/nonexistent-xyz, which has no rstaff\.json/);
+});
+
+test('health sees that the hooks ran when the shell and settings.json name different places', t => {
+  for (const other of ['/nonexistent-xyz', 'second']) {
+    const local = cloudSession(t, { env: { CLAUDE_CODE_REMOTE: '' } });
+    const ctrl = controlRepo(local, 'control');
+    const inSettings = other === 'second' ? controlRepo(local, other) : other;
+    settingsHome(local, inSettings);
+    local.env.RSTAFF_HOME = inSettings;
+    local.start();
+    local.env.RSTAFF_HOME = ctrl;
+    const rows = local.rows();
+    assert.equal(rows['hooks fired'].status, 'PASS', rows['hooks fired'].note);
+    assert.equal(rows.RSTAFF_HOME.status, 'WARN');
+    assert.match(rows.RSTAFF_HOME.note, other === 'second' ? /disagree/ : /settings\.json names \/nonexistent-xyz, which has no rstaff\.json/);
+  }
+});
+
 test('a local control repo found only from this folder is a WARN, because other folders miss it', t => {
   const local = cloudSession(t, { env: { CLAUDE_CODE_REMOTE: '' } });
   fs.writeFileSync(path.join(local.home, 'project', 'rstaff.json'), '{}\n');

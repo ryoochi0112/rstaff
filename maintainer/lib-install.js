@@ -206,6 +206,8 @@ function driftVerdict({ sourceVersion, installedVersion, notInstalled, sha, drif
 // One call for callers that just want the answer for this machine. The byte
 // comparison is tried first (authoritative, no subprocess — safe inside the
 // SessionStart time budget); the git heuristic only runs as its fallback.
+// `options.inPlace` maps a plugin id to the folder Claude Code loads it from, as
+// `claude plugin list --json` reports it. Then the cached copy and its version say nothing.
 function checkInstall(home, homedir, opts) {
   const options = opts || {};
   const versionLocationsText = versionLocations(home, options.timeoutMs).text;
@@ -218,6 +220,11 @@ function checkInstall(home, homedir, opts) {
   const plugins = marketplace.plugins.map(({ name, source }) => {
     const pluginId = `${name}@${marketplace.name}`;
     const sourceVersion = readSourceVersion(home, source);
+    const folder = (options.inPlace || {})[pluginId];
+    if (folder) {
+      return { name, sourceVersion, installedVersion: sourceVersion, version: sourceVersion, sha: null, drift: null, copy: null, status: 'PASS', action: null,
+        note: `v${sourceVersion} loads in place from ${folder}, so a pull or an edit there takes effect in the next session` };
+    }
     const rec = readInstalledState(homedir || require('os').homedir(), pluginId, options.configDir);
     const installed = rec.entry;
     const notInstalled = rec.state === 'absent';

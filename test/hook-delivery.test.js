@@ -95,7 +95,7 @@ test('health reports plugin guard delivery with freshness and invocation counts'
   const dir = mkClone('deliver-plugin');
   const { find } = healthFull(dir);
   const plugin = find('guard delivery: plugin');
-  assert.match(plugin.note, /version-keyed/, 'the plugin path must be labelled version-keyed');
+  assert.match(plugin.note, /installed copy current/, 'the row must point at the check that knows which copy runs');
   assert.match(plugin.note, /module\(s\).*invocation\(s\)/, 'modules and invocations must be distinguished');
 });
 
