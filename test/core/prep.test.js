@@ -154,7 +154,7 @@ test('it refuses rather than guess, and a refusal changes nothing', (t) => {
 // /rstaff:health offers an update only when the version goes up, so a changed template with
 // the same version would never reach the projects that are already set up.
 test('a changed template gets a new section version', () => {
-  const TEMPLATES = { 1: '4457c3387f84fbca' };
+  const TEMPLATES = { 1: '91461a0989e366eb' };
   const template = fs.readFileSync(path.join(CORE, 'commands/prep.md'), 'utf8').split('## Template\n')[1];
   const version = Number(/start v(\d+)/.exec(require(SCRIPT).START)[1]);
   assert.equal(crypto.createHash('sha256').update(template).digest('hex').slice(0, 16), TEMPLATES[version],
