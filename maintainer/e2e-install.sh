@@ -47,7 +47,7 @@ fresh_env() {
   export HOME="$tmp/home-$1" USERPROFILE="$tmp/home-$1" CLAUDE_CONFIG_DIR="$tmp/claude-config-$1"
 }
 
-echo "== step C: install-apply.sh --install installs the default plugins =="
+echo "== step C: install-apply.sh --install installs the plugin =="
 fresh_env C
 outC=$(bash "$root/install/install-apply.sh" --install 2>&1) || { echo "$outC" >&2; fail "C1 install-apply --install" "installer exited non-zero"; }
 listC=$(list_installed)

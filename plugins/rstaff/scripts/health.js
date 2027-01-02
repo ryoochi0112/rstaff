@@ -37,6 +37,17 @@ function pluginList(text) {
 const RETIRED = ['rstaff-engineer', 'rstaff-pm', 'rstaff-backlog', 'rstaff-delegation', 'rstaff-usage', 'rstaff-ds', 'rstaff-ai'];
 const isRetired = (id) => RETIRED.some((name) => id === `${name}@rstaff` || id === `${name}@synced`);
 
+// An update does nothing at the same version, so a damaged copy has to be replaced. The refresh
+// comes first because it fails when the marketplace cannot be read, which stops the chain
+// before it removes a plugin that could not be installed again.
+function loadFix(p) {
+  if ((p.errors || []).some(e => /^Marketplace .* failed to load/.test(e))) {
+    return 'restore the folder rstaff was added from, or add it again: claude plugin marketplace add ryoochi0112/rstaff (or the folder\'s new path), then start a new session';
+  }
+  if (p.readFromFolder) return `correct or restore the files in ${p.readFromFolder}, then start a new session`;
+  return `claude plugin marketplace update rstaff && claude plugin uninstall ${p.id} && claude plugin install ${p.id}`;
+}
+
 function checkPluginLoads(spawn = spawnSync) {
   try {
     const result = spawn('claude', ['plugin', 'list', '--json'], { encoding: 'utf8', timeout: 10000 });
@@ -45,7 +56,7 @@ function checkPluginLoads(spawn = spawnSync) {
     const failed = list.filter(p => p.loaded === false || p.status === 'failed to load'
       || p.status === 'not loaded' || (Array.isArray(p.errors) && p.errors.length > 0));
     if (failed.some(p => p.id.endsWith('@synced'))) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: correct it in your claude.ai plugins (add a missing dependency there), then start a new session` };
-    if (failed.length) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: ${failed.map(p => (p.readFromFolder ? `correct or restore the files in ${p.readFromFolder}, then start a new session` : `claude plugin uninstall ${p.id} && claude plugin install ${p.id}`)).join('; ')}` };
+    if (failed.length) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: ${[...new Set(failed.map(loadFix))].join('; ')}` };
     return { status: 'PASS', note: `${list.length} installed rstaff plugin(s); no load failures reported` };
   } catch (_) {
     return { status: 'INFO', note: 'plugin list unavailable or unrecognized — skipping plugin load checks' };
