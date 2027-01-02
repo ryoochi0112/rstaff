@@ -2,6 +2,7 @@
 // part that must never touch the person's own text, so it is pinned here.
 'use strict';
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -42,6 +43,23 @@ test('the section goes into the file the project really uses', (t) => {
   assert.deepEqual(at({}), ['AGENTS.md', ['AGENTS.md', 'CLAUDE.md']]);
   // A pointer to a file that is not there is not a layout to follow.
   assert.deepEqual(at({ 'CLAUDE.md': '@AGENTS.md\n' }), ['AGENTS.md', ['AGENTS.md']]);
+});
+
+test('a section that is already there keeps its file, and is never written twice', (t) => {
+  const section = [START, 'old', END, ''].join('\n');
+  // CLAUDE.md pointed to AGENTS.md when the section was written, and has rules of its own now.
+  const moved = project(t, { 'CLAUDE.md': ['# Rules', '@AGENTS.md', ''].join('\n'), 'AGENTS.md': section });
+  assert.equal(moved.show().file, 'AGENTS.md');
+  assert.equal(moved.write().status, 0);
+  assert.doesNotMatch(moved.read('CLAUDE.md'), /rstaff:prep/);
+  for (const [files, message] of [
+    [{ 'CLAUDE.md': '# Rules\n', 'AGENTS.md': section }, /AGENTS\.md.*CLAUDE\.md does not import/],
+    [{ 'CLAUDE.md': ['@AGENTS.md', section].join('\n'), 'AGENTS.md': section }, /more than one file: CLAUDE\.md, AGENTS\.md/],
+  ]) {
+    const r = project(t, files).run(['show'], '');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, message);
+  }
 });
 
 test('from a subfolder it finds the project, and outside git it uses the folder itself', (t) => {
@@ -131,4 +149,14 @@ test('it refuses rather than guess, and a refusal changes nothing', (t) => {
   refused(folder, folder.run(['show'], ''), /cannot read AGENTS\.md/);
   const home = project(t, {}, { git: false });
   refused(home, home.run(['show'], '', home.dir, home.dir), /home folder/);
+});
+
+// /rstaff:health offers an update only when the version goes up, so a changed template with
+// the same version would never reach the projects that are already set up.
+test('a changed template gets a new section version', () => {
+  const TEMPLATES = { 1: '4457c3387f84fbca' };
+  const template = fs.readFileSync(path.join(CORE, 'commands/prep.md'), 'utf8').split('## Template\n')[1];
+  const version = Number(/start v(\d+)/.exec(require(SCRIPT).START)[1]);
+  assert.equal(crypto.createHash('sha256').update(template).digest('hex').slice(0, 16), TEMPLATES[version],
+    'released already? Raise VERSION in scripts/prep.js and add the new hash here');
 });

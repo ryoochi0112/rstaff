@@ -10,10 +10,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-// The version lets a later release tell its own older section apart. Any version is replaced.
-const START = '<!-- rstaff:prep start v1 -->';
+// Raise the version when the template in commands/prep.md changes: /rstaff:health then tells
+// people with an older section to run prep again. Any version is replaced.
+const VERSION = 1;
+const START = `<!-- rstaff:prep start v${VERSION} -->`;
 const END = '<!-- rstaff:prep end -->';
-const ANY_START = /<!-- rstaff:prep start\b[^\n]*?-->/g;
+const ANY_START = /<!-- rstaff:prep start\b(?: v(\d+))?[^\n]*?-->/g;
 const ANY_MARKER = /<!-- rstaff:prep\b/;
 const MAX_LINES = 25; // every session reads the section, so it stays short
 
@@ -40,6 +42,18 @@ function projectRoot(cwd) {
 // Claude Code reads CLAUDE.md and other tools read AGENTS.md. Keep the layout that is there;
 // with neither file, put the text in AGENTS.md and let CLAUDE.md point to it.
 function layout(root) {
+  const held = ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md'].filter((name) => ANY_MARKER.test(read(root, name) || ''));
+  if (held.length > 1) throw new Refusal(`the rstaff:prep section is in more than one file: ${held.join(', ')}. Remove all but one, then run it again`);
+  const fresh = freshLayout(root);
+  if (!held.length || held[0] === fresh.file) return fresh;
+  // The section is somewhere else than a new one would go. It stays, if Claude Code reads it.
+  if (held[0] === 'AGENTS.md' && !/(^|\s)@(?:\.\.?\/)?AGENTS\.md\b/.test(read(root, fresh.file))) {
+    throw new Refusal(`the rstaff:prep section is in AGENTS.md, but ${fresh.file} does not import that file, so Claude Code does not read it. Remove the section, then run it again`);
+  }
+  return { file: held[0], creates: [] };
+}
+
+function freshLayout(root) {
   const claude = ['CLAUDE.md', '.claude/CLAUDE.md'].find((name) => read(root, name) !== null);
   const hasAgents = read(root, 'AGENTS.md') !== null;
   const pointer = claude === 'CLAUDE.md' && /^\uFEFF?\s*@(?:\.\/)?AGENTS\.md\s*$/.test(read(root, claude));
@@ -58,7 +72,7 @@ function locateSection(text, file) {
     throw new Refusal(`the rstaff:prep markers in ${file} are damaged or doubled: fix or remove them by hand, then run it again`);
   }
   const body = text.slice(from + starts[0][0].length, end).replace(/^\r?\n/, '').replace(/\r\n/g, '\n');
-  return { from, to: end + END.length, body };
+  return { from, to: end + END.length, body, version: Number(starts[0][1] || 0) };
 }
 
 function state(cwd) {
@@ -67,6 +81,12 @@ function state(cwd) {
   const text = read(root, file) || '';
   const found = locateSection(text, file);
   return { root, file, creates, text, found, hash: crypto.createHash('sha256').update(`${file}\0${text}`).digest('hex').slice(0, 16) };
+}
+
+// For /rstaff:health: { file, version, current }, with version null when there is no section.
+function status(cwd) {
+  const { file, found } = state(cwd);
+  return { file, version: found ? found.version : null, current: VERSION };
 }
 
 function write(cwd, body, expect) {
@@ -109,4 +129,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { START, END, MAX_LINES };
+module.exports = { START, END, MAX_LINES, Refusal, status };

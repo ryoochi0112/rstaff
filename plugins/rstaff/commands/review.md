@@ -39,9 +39,10 @@ variables do not carry over between calls.
    - the control repo `$CTRL`: `$RSTAFF_HOME`, or the walk-up to
      `rstaff.json`, or `~/.rstaff`;
    - the profile `$CTRL/profiles/<repo>.md` and its verify command
-     (`make verify` when it names none).
+     (when it names none, the check command in the project's own
+     instruction file, and `make verify` when there is none either).
 
-2. **Run verify on this head.** Run the profile's verify command once in the
+2. **Run verify on this head.** Run the verify command from step 1 once in the
    product repo. A non-zero exit is a P0 finding, and the verdict is block.
 
 3. **Spawn one fresh reviewer.** Start one `general-purpose` subagent. Do not

@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ### Added
 - `/rstaff:prep` sets up or updates a project in one step. It writes one short, marked section into the project's instruction file, after you agree to the text
 - A setup for Claude Code alone, which needs only the plugin and `/rstaff:prep`
+- `/rstaff:health` says whether the project you are in has that section, and when to run `prep` again
+- `/rstaff:review` uses the check command in the project's instructions when its profile names none
 - `docs/naming.md`: when to add a command or skill, and how it gets its name, with one theme for each job
 
 ## [0.22.0] - 2027-01-02

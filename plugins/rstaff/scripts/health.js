@@ -340,7 +340,24 @@ if (!STATIC) {
     const how = exists(path.join(HOME, 'rstaff.json'))
       ? `; to name another command, copy ${path.join(PLUGIN, 'templates', 'profile.sample.md')} to ${profile}` : '';
     add('product profile (cwd)', exists(profile) ? 'PASS' : 'INFO', exists(profile) ? profile
-      : `none for this folder, so /rstaff:review runs \`make verify\`${how}`);
+      : `none for this folder, so /rstaff:review uses the check command in the project's instructions, or \`make verify\`${how}`);
+  }
+
+  // 11b. the section /rstaff:prep writes into a project ----------------------------
+  {
+    const prep = require('./prep.js');
+    let row;
+    try {
+      const { file, version, current } = prep.status(process.cwd());
+      if (version === null) row = ['INFO', 'none — type /rstaff:prep in a project to write down how work runs there'];
+      else if (version < current) row = ['WARN', `${file} has v${version}, and this rstaff writes v${current} — type /rstaff:prep to update it; your own text stays`];
+      else if (version > current) row = ['INFO', `${file} has v${version}, written by a newer rstaff than this one (v${current})`];
+      else row = ['PASS', `${file}, v${version}`];
+    } catch (e) {
+      if (!(e instanceof prep.Refusal)) throw e;
+      row = [process.cwd() === os.homedir() ? 'INFO' : 'WARN', e.message];
+    }
+    add('project section (cwd)', ...row);
   }
 
   // 12. /rstaff:review needs pstack, /rstaff:land needs gh -----------------------
