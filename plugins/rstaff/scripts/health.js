@@ -42,7 +42,8 @@ const isRetired = (id) => RETIRED.some((name) => id === `${name}@rstaff` || id =
 // before it removes a plugin that could not be installed again.
 function loadFix(p) {
   if ((p.errors || []).some(e => /^Marketplace .* failed to load/.test(e))) {
-    return 'restore the folder rstaff was added from, or add it again: claude plugin marketplace add ryoochi0112/rstaff (or the folder\'s new path), then start a new session';
+    // An install fetches a damaged GitHub copy of the marketplace again, and removes nothing.
+    return `claude plugin install ${p.id}. If that fails, restore the folder rstaff was added from, or run claude plugin marketplace add <its new path>. Then start a new session`;
   }
   if (p.readFromFolder) return `correct or restore the files in ${p.readFromFolder}, then start a new session`;
   return `claude plugin marketplace update rstaff && claude plugin uninstall ${p.id} && claude plugin install ${p.id}`;

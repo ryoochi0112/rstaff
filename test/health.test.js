@@ -47,7 +47,7 @@ test('health plugin loads WARN with the failed plugin, its error and a fix that 
   // With its marketplace unreadable, an uninstalled plugin cannot be installed again.
   const source = checkPluginLoads(() => ({ status: 0, stdout: JSON.stringify([
     { id: 'rstaff@rstaff', enabled: true, errors: ['Marketplace rstaff failed to load: cache-miss'] }]) }));
-  assert.match(source.note, /restore the folder .*claude plugin marketplace add ryoochi0112\/rstaff/);
+  assert.match(source.note, /FIX: claude plugin install rstaff@rstaff\. If that fails, restore the folder .*claude plugin marketplace add <its new path>/);
   assert.doesNotMatch(source.note, /uninstall/);
 });
 
