@@ -29,7 +29,7 @@ Generic engineering skills (TDD, debugging, brainstorming) come from the
   need an explicit human go. Only the human approves a work record.
 - **Surgical changes.** Touch only what the task needs; no drive-by refactors.
 - **No new skill by default.** Add one only when real use shows that a workflow or
-  an existing tool is not enough. Name it by `docs/naming.md`.
+  an existing tool is not enough. See `docs/naming.md`.
 
 ## Conventions
 Read the relevant file in `plugins/rstaff/rules/` before changing behavior:

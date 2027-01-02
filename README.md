@@ -54,7 +54,7 @@ The hooks catch honest mistakes. They are not a security boundary, and they do n
 
 - [docs/index.md](docs/index.md) - The plain-words explainer (home page of the Pages site)
 - [USAGE.md](docs/USAGE.md) - Profiles, reviews and reports
-- [naming.md](docs/naming.md) - How commands and skills get their names
+- [naming.md](docs/naming.md) - When to add a command or skill, and how it gets its name
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) - How the plugin works
 - [SECURITY.md](SECURITY.md) - Security policy and threat model
 - [CONTRIBUTING.md](CONTRIBUTING.md) - Guidelines for contributing

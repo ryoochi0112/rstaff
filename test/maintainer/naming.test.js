@@ -20,16 +20,34 @@ const names = (heading) => {
 };
 
 test('a command or skill name is one short word', () => {
-  for (const name of [...shipped, ...names('Reserved')]) {
+  for (const name of [...shipped, ...names('Ideas')]) {
     if (!OLDER_THAN_THE_RULES.has(name)) assert.match(name, /^[a-z]{2,6}$/, name);
   }
 });
 
-test('the naming page lists every shipped name, and reserves none that is shipped or built in', () => {
+test('the naming page lists every shipped name, and keeps no idea that is shipped or built in', () => {
   assert.deepEqual(names('In use'), shipped);
   const builtin = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'maintainer/builtin-names.json'), 'utf8')).names);
-  for (const name of names('Reserved')) {
+  for (const name of names('Ideas')) {
     assert.ok(!shipped.includes(name), `${name} is shipped: move its row to "In use"`);
     assert.ok(!builtin.has(name), `${name} is a built-in name`);
+  }
+});
+
+test('every plugin is one job with a theme of its own', () => {
+  const rows = page.split('## One job, one theme\n')[1].split('\n## ')[0].split('\n')
+    .filter((line) => line.startsWith('| `')).map((line) => line.split('|').slice(1, 4).map((cell) => cell.trim()));
+  const plugins = fs.readdirSync(path.join(ROOT, 'plugins')).filter((d) => !d.startsWith('.')).sort();
+  assert.deepEqual(rows.map(([plugin]) => plugin.replace(/`/g, '')).sort(), plugins);
+  const themes = rows.map(([, , theme]) => theme.toLowerCase());
+  assert.ok(themes.every(Boolean));
+  assert.equal(new Set(themes).size, themes.length, 'two jobs share a theme');
+});
+
+test('no plugin has more than eight commands and skills', () => {
+  for (const plugin of fs.readdirSync(path.join(ROOT, 'plugins')).filter((d) => !d.startsWith('.'))) {
+    const count = ['commands', 'skills'].map((dir) => path.join(ROOT, 'plugins', plugin, dir)).filter(fs.existsSync)
+      .flatMap((dir) => fs.readdirSync(dir)).filter((f) => !f.startsWith('.')).length;
+    assert.ok(count <= 8, `${plugin} has ${count}: remove or merge one first`);
   }
 });
