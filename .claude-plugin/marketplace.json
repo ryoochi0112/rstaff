@@ -4,7 +4,7 @@
   "owner": {
     "name": "ryo.ochi"
   },
-  "description": "rstaff connects deciding what is worth doing with getting it done: two workflows, one shared work record, and one small Claude Code plugin with safety hooks and a fresh-context review. See SECURITY.md for what each hook does and does not enforce.",
+  "description": "rstaff connects deciding what is worth doing with getting it done: two workflows, one shared work record, and one small Claude Code plugin with safety hooks and a fresh-context review, plus optional plugins for data science and AI work. See SECURITY.md for what each hook does and does not enforce.",
   "allowCrossMarketplaceDependenciesOn": [
     "superpowers-marketplace",
     "cursor-plugins"

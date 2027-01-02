@@ -575,11 +575,6 @@ test('guard-bash shell-body extraction stays linear on pathological input', () =
   }
 });
 
-// A shelled Codex writer is the one dispatch path a PreToolUse hook can see, so
-// it is where "route.js is not optional" gets teeth. The label carries the ledger
-// coordinates; the hook resolves the ledger from $RSTAFF_HOME and reads the row.
-const dispatch = (label) => `node "$P/scripts/delegate.js" codex execute --cwd /w`
-  + ` --prompt-file /tmp/b.md --model gpt-5.6-sol --label "${label}"`;
 // --- secret-scan ---------------------------------------------------------
 test('secret-scan file mode is wired for Bash in hooks.json', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(HOOKS, 'hooks.json'), 'utf8'));

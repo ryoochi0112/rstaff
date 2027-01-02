@@ -107,14 +107,18 @@ test('sample npm verify uses --check and writes no certificate', t => {
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')), {
     name: 'label-task', private: true, scripts: { verify: 'node certify.js --check' },
   });
+  // npm writes its logs under HOME.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-npm-home-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: home };
   const before = fs.readdirSync(dir).sort();
-  const result = spawnSync('npm', ['run', 'verify'], { cwd: dir, encoding: 'utf8' });
+  const result = spawnSync('npm', ['run', 'verify'], { cwd: dir, encoding: 'utf8', env });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(result.stdout.includes(golden));
   assert.deepEqual(fs.readdirSync(dir).sort(), before);
   const grader = path.join(dir, 'grade.js');
   fs.writeFileSync(grader, fs.readFileSync(grader, 'utf8').replace('return reply === label ? 1 : 0;', 'return 1;'));
-  const invalid = spawnSync('npm', ['run', 'verify'], { cwd: dir, encoding: 'utf8' });
+  const invalid = spawnSync('npm', ['run', 'verify'], { cwd: dir, encoding: 'utf8', env });
   assert.equal(invalid.status, 1, invalid.stderr);
   assert.match(invalid.stdout, /known-fail caught 0\/12/);
   assert.deepEqual(fs.readdirSync(dir).sort(), before);
