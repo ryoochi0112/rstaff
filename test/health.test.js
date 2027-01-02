@@ -28,27 +28,37 @@ test('health plugin loads PASS for loaded plugins and ignore other marketplaces'
   assert.match(result.note, /3 installed rstaff plugin/);
 });
 
-test('health plugin loads WARN with the failed plugin, its error and a fix that replaces the copy that runs', () => {
+test('health plugin loads WARN with the failed plugin, its error and where the copy is', () => {
   for (const failure of [{ errors: ['Dependency not installed'] }, { loaded: false },
     { status: 'failed to load' }, { status: 'not loaded' }]) {
     for (const wrapped of [false, true]) {
       const plugins = [{ id: 'rstaff@rstaff', enabled: true },
-        { id: 'rstaff-extra@rstaff', enabled: true, ...failure }];
+        { id: 'rstaff-extra@rstaff', enabled: true, installPath: '/cache/extra', ...failure }];
       const result = checkPluginLoads(() => ({ status: 0,
         stdout: JSON.stringify(wrapped ? { plugins } : plugins) }));
       assert.equal(result.status, 'WARN', JSON.stringify(failure));
-      assert.equal(result.note, `rstaff-extra@rstaff failed to load (${failure.errors ? 'Dependency not installed' : 'no error given'}) — FIX: claude plugin marketplace update rstaff && claude plugin uninstall rstaff-extra@rstaff && claude plugin install rstaff-extra@rstaff`);
+      assert.equal(result.note, `rstaff-extra@rstaff failed to load (${failure.errors ? 'Dependency not installed' : 'no error given'}) — FIX: repair it by hand, because health cannot tell whether a reinstall would work. The error names the problem, and the installed copy is in /cache/extra`);
     }
   }
-  // An update does nothing at the same version, and a local folder is not replaced by an install.
   const folder = checkPluginLoads(() => ({ status: 0, stdout: JSON.stringify([
     { id: 'rstaff@rstaff', enabled: true, readFromFolder: '/src/rstaff', errors: ['bad hooks.json'] }]) }));
   assert.equal(folder.note, 'rstaff@rstaff failed to load (bad hooks.json) — FIX: correct or restore the files in /src/rstaff, then start a new session');
-  // With its marketplace unreadable, an uninstalled plugin cannot be installed again.
   const source = checkPluginLoads(() => ({ status: 0, stdout: JSON.stringify([
     { id: 'rstaff@rstaff', enabled: true, errors: ['Marketplace rstaff failed to load: cache-miss'] }]) }));
   assert.match(source.note, /FIX: claude plugin install rstaff@rstaff\. If that fails, restore the folder .*claude plugin marketplace add <its new path>/);
-  assert.doesNotMatch(source.note, /uninstall/);
+});
+
+test('no load failure is ever answered with an uninstall, which a broken source could not undo', () => {
+  for (const error of ['Hook load failed: JSON Parse error', 'Marketplace rstaff failed to load: cache-miss',
+    'Plugin directory not found at path: /clone/plugins/rstaff', 'Dependency not installed', 'something new']) {
+    for (const readFromFolder of [undefined, '/src/rstaff']) {
+      const { status, note } = checkPluginLoads(() => ({ status: 0, stdout: JSON.stringify([
+        { id: 'rstaff@rstaff', enabled: true, installPath: '/cache/rstaff', readFromFolder, errors: [error] }]) }));
+      assert.equal(status, 'WARN');
+      assert.ok(note.includes(error), note);
+      assert.doesNotMatch(note, /uninstall|remove|rm /, note);
+    }
+  }
 });
 
 test('a retired plugin that fails to load is left to the retired check, which has the right fix', () => {

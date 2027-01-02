@@ -37,16 +37,15 @@ function pluginList(text) {
 const RETIRED = ['rstaff-engineer', 'rstaff-pm', 'rstaff-backlog', 'rstaff-delegation', 'rstaff-usage', 'rstaff-ds', 'rstaff-ai'];
 const isRetired = (id) => RETIRED.some((name) => id === `${name}@rstaff` || id === `${name}@synced`);
 
-// An update does nothing at the same version, so a damaged copy has to be replaced. The refresh
-// comes first because it fails when the marketplace cannot be read, which stops the chain
-// before it removes a plugin that could not be installed again.
+// Never advise an uninstall here. Health cannot tell whether a reinstall would work, and a
+// person who follows the advice while it does not is left without the safety hooks.
 function loadFix(p) {
   if ((p.errors || []).some(e => /^Marketplace .* failed to load/.test(e))) {
     // An install fetches a damaged GitHub copy of the marketplace again, and removes nothing.
     return `claude plugin install ${p.id}. If that fails, restore the folder rstaff was added from, or run claude plugin marketplace add <its new path>. Then start a new session`;
   }
   if (p.readFromFolder) return `correct or restore the files in ${p.readFromFolder}, then start a new session`;
-  return `claude plugin marketplace update rstaff && claude plugin uninstall ${p.id} && claude plugin install ${p.id}`;
+  return `repair it by hand, because health cannot tell whether a reinstall would work. The error names the problem, and the installed copy is in ${p.installPath || '~/.claude/plugins/cache/rstaff'}`;
 }
 
 function checkPluginLoads(spawn = spawnSync) {
