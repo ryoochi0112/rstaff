@@ -32,10 +32,21 @@ function pluginList(text) {
   return list;
 }
 
-// Plugins that left rstaff in 0.21.0. Claude Code stops loading an installed copy once the
+// Plugins that left rstaff, in 0.21.0 and 0.22.0. Claude Code stops loading an installed copy once the
 // marketplace is refreshed, and lists it as failed to load until it is uninstalled.
-const RETIRED = ['rstaff-engineer', 'rstaff-pm', 'rstaff-backlog', 'rstaff-delegation', 'rstaff-usage'];
+const RETIRED = ['rstaff-engineer', 'rstaff-pm', 'rstaff-backlog', 'rstaff-delegation', 'rstaff-usage', 'rstaff-ds', 'rstaff-ai'];
 const isRetired = (id) => RETIRED.some((name) => id === `${name}@rstaff` || id === `${name}@synced`);
+
+// Never advise an uninstall here. Health cannot tell whether a reinstall would work, and a
+// person who follows the advice while it does not is left without the safety hooks.
+function loadFix(p) {
+  if ((p.errors || []).some(e => /^Marketplace .* failed to load/.test(e))) {
+    // An install fetches a damaged GitHub copy of the marketplace again, and removes nothing.
+    return `claude plugin install ${p.id}. If that fails, restore the folder rstaff was added from, or run claude plugin marketplace add <its new path>. Then start a new session`;
+  }
+  if (p.readFromFolder) return `correct or restore the files in ${p.readFromFolder}, then start a new session`;
+  return `repair it by hand, because health cannot tell whether a reinstall would work. The error names the problem, and the installed copy is in ${p.installPath || '~/.claude/plugins/cache/rstaff'}`;
+}
 
 function checkPluginLoads(spawn = spawnSync) {
   try {
@@ -45,7 +56,7 @@ function checkPluginLoads(spawn = spawnSync) {
     const failed = list.filter(p => p.loaded === false || p.status === 'failed to load'
       || p.status === 'not loaded' || (Array.isArray(p.errors) && p.errors.length > 0));
     if (failed.some(p => p.id.endsWith('@synced'))) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: correct it in your claude.ai plugins (add a missing dependency there), then start a new session` };
-    if (failed.length) return { status: 'WARN', note: `${failed.map(p => p.id).join(', ')} failed to load — FIX: claude plugin marketplace add obra/superpowers-marketplace` };
+    if (failed.length) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: ${[...new Set(failed.map(loadFix))].join('; ')}` };
     return { status: 'PASS', note: `${list.length} installed rstaff plugin(s); no load failures reported` };
   } catch (_) {
     return { status: 'INFO', note: 'plugin list unavailable or unrecognized — skipping plugin load checks' };
@@ -54,7 +65,7 @@ function checkPluginLoads(spawn = spawnSync) {
 
 // What a retired plugin may have pulled in. Installing it again marks it as wanted, so the
 // `claude plugin prune` that the CLI suggests after an uninstall does not remove it.
-const KEEP = ['rstaff@rstaff', 'pstack@cursor-plugins'];
+const KEEP = ['rstaff@rstaff', 'pstack@cursor-plugins', 'superpowers@superpowers-marketplace'];
 function checkRetired(spawn = spawnSync) {
   try {
     const result = spawn('claude', ['plugin', 'list', '--json'], { encoding: 'utf8', timeout: 10000 });
@@ -68,7 +79,7 @@ function checkRetired(spawn = spawnSync) {
       ...RETIRED.filter((name) => local.includes(`${name}@rstaff`)).map((name) => `claude plugin uninstall ${name}@rstaff`),
       ...(ids.length > local.length ? ['remove the @synced ones in your claude.ai plugins'] : []),
     ].join('; ');
-    return { status: 'WARN', note: `${ids.join(', ')} left rstaff in 0.21.0 but are still installed — FIX: ${fix}` };
+    return { status: 'WARN', note: `${ids.join(', ')} left rstaff but are still installed — FIX: ${fix}` };
   } catch (_) {
     return { status: 'INFO', note: 'plugin list unavailable or unrecognized — skipped' };
   }
@@ -78,7 +89,7 @@ function checkNode(version = process.version) {
   const [major, minor] = String(version).replace(/^v/, '').split('.').map(Number);
   const ok = major > 22 || (major === 22 && minor >= 5);
   return ok ? { status: 'PASS', note: version }
-    : { status: 'FAIL', note: `found ${version} — upgrade node (nbgate's .rstaff-nbignore matcher needs 22.5)` };
+    : { status: 'FAIL', note: `found ${version} — upgrade node to 22.5 or newer` };
 }
 
 function runHealth() {
@@ -161,7 +172,7 @@ const HOME = !envHome && settingsOk && !isCloud() ? settingsHome : lib.resolveHo
   // Without one, review rounds and the hook marker go to ~/.rstaff.
   const optional = !envHome;
   add('control repo layout', markerOk ? (profilesOk ? 'PASS' : 'WARN') : (STATIC || optional ? 'INFO' : 'FAIL'),
-    !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : optional ? (isCloud() ? CLOUD_NO_HOME : `none, which is fine: review results go to ${HOME}. For profiles or rstaff-ai, create one: ${CREATE_HOME}`)
+    !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : optional ? (isCloud() ? CLOUD_NO_HOME : `none, which is fine: review results go to ${HOME}. For profiles, create one: ${CREATE_HOME}`)
       : `RSTAFF_HOME=${envHome} has no rstaff.json — ${isCloud() ? cloudHomeFix(envHome) : `point it at your control repo, or create one: ${CREATE_HOME}`}`)
       : (profilesOk ? 'rstaff.json + profiles/' : 'no profiles/ dir yet — add profiles/<repo>.md to manage a repo'));
 }
@@ -343,7 +354,7 @@ if (!STATIC) {
     add('gh auth', r.status === 0 ? 'PASS' : 'WARN', r.status === 0 ? 'authenticated' : 'gh unavailable/unauthenticated — /rstaff:land cannot merge (gh auth login)');
   }
 
-  // Installed role plugins can be disabled by a missing dependency marketplace.
+  // A plugin that is installed and enabled can still fail to load.
   const loads = checkPluginLoads(sh);
   add('rstaff plugin loads', loads.status, loads.note);
   const retired = checkRetired(sh);

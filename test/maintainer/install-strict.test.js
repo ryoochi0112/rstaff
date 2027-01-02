@@ -53,7 +53,7 @@ test('no claude on PATH: one clear WARN that validation was skipped, not a failu
   assert.match(warns[0], /WARN/);
 });
 
-test('--install sees registered marketplaces in a list longer than the pipe buffer', t => {
+test('--install sees its registered marketplace in a list longer than the pipe buffer', t => {
   // `claude plugin marketplace list | grep -q` under pipefail fails here every
   // time: grep exits on the first match and the writer takes SIGPIPE, so the
   // installer re-adds a registered marketplace, the add fails, and it exits 1.
@@ -61,7 +61,7 @@ test('--install sees registered marketplaces in a list longer than the pipe buff
   const s = sandbox(t, [
     'echo "$@" >> "$CALL_LOG"',
     'case "$*" in',
-    `  "plugin marketplace list"*) echo "  rstaff (${ROOT})"; echo "  superpowers-marketplace (x)"; ${filler} ;;`,
+    `  "plugin marketplace list"*) echo "  rstaff (${ROOT})"; ${filler} ;;`,
     '  "plugin marketplace add"*) echo "already registered" >&2; exit 1 ;;',
     'esac',
   ].join('\n'));
@@ -71,8 +71,6 @@ test('--install sees registered marketplaces in a list longer than the pipe buff
     env: { PATH: `${bin}:/usr/bin:/bin`, HOME: path.dirname(s.log), CALL_LOG: s.log },
   });
   assert.equal(r.status, 0, (r.stdout + r.stderr).slice(-2000));
-  for (const name of [ROOT, 'superpowers-marketplace']) {
-    assert.ok(r.stdout.includes(`= marketplace ${name === ROOT ? 'for ' + ROOT : name} already registered`), `${name} not seen as registered`);
-  }
+  assert.ok(r.stdout.includes(`= marketplace for ${ROOT} already registered`), 'not seen as registered');
   assert.doesNotMatch(fs.readFileSync(s.log, 'utf8'), /marketplace add/);
 });

@@ -45,8 +45,8 @@ function fixtureBumpNote(root) {
 
 function assertKept(v) {
   assert.ok(v.json.includes('rstaff.json'));
-  assert.equal(v.count, 6);
-  assert.match(v.text, /SIX/);
+  assert.equal(v.count, 4);
+  assert.match(v.text, /FOUR/);
   assert.match(v.text, /rstaff\.json/);
 }
 
@@ -91,10 +91,10 @@ test('a git error keeps rstaff.json in the checked locations', t => {
 test('an untracked rstaff.json is still dropped when git succeeds', t => {
   const root = mkVersionFixture(t);
   const v = I.versionLocations(root);
-  assert.equal(v.count, 5);
-  assert.match(v.text, /all FIVE declared/);
+  assert.equal(v.count, 3);
+  assert.match(v.text, /all THREE declared/);
   assert.doesNotMatch(v.text, /rstaff\.json/);
-  assert.match(fixtureBumpNote(root), /all FIVE declared/);
+  assert.match(fixtureBumpNote(root), /all THREE declared/);
 });
 
 test('the count word follows the list length through the locations parameter', t => {
@@ -118,7 +118,7 @@ test('a copy of the default list counts the same as the default', t => {
   assert.equal(byDefault.text, I.VERSION_LOCATIONS_TEXT);
 });
 
-test('a tracked rstaff.json gives six locations', t => {
+test('a tracked rstaff.json gives four locations', t => {
   const root = mkVersionFixture(t);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '1.2.3' }));
   execFileSync('git', ['add', 'rstaff.json'], { cwd: root });

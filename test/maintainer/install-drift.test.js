@@ -65,8 +65,6 @@ function assertVersionsAgree(root) {
   const locations = I.versionLocations(root);
   const checkedLocations = new Map([
     ['plugins/rstaff/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-ds/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-ai/.claude-plugin/plugin.json', (json) => json.version],
     ['rstaff.json', (json) => json.version],
     ['.claude-plugin/marketplace.json', (json) => json.plugins[0].version],
   ]);
@@ -103,9 +101,8 @@ function assertVersionsAgree(root) {
     'exported JSON version locations must equal checked version locations');
   assert.equal(I.VERSION_LOCATIONS.heading.file, 'docs/ARCHITECTURE.md');
   for (const text of [
-    locations.count === 6 ? 'SIX' : 'FIVE',
+    locations.count === 4 ? 'FOUR' : 'THREE',
     'plugins/rstaff/.claude-plugin/plugin.json',
-    'plugins/rstaff-ai/.claude-plugin/plugin.json',
     '.claude-plugin/marketplace.json',
     ...locations.json.filter(file => file === 'rstaff.json'),
     'docs/ARCHITECTURE.md',
@@ -171,29 +168,29 @@ function fixtureBumpNote(root) {
   return verdict.note;
 }
 
-test('version agreement passes without a tracked control manifest and checks five locations', t => {
+test('version agreement passes without a tracked control manifest and checks three locations', t => {
   const root = mkVersionFixture(t);
   assertVersionsAgree(root);
-  assert.equal(I.versionLocations(root).count, 5);
+  assert.equal(I.versionLocations(root).count, 3);
   const note = fixtureBumpNote(root);
-  assert.match(note, /all FIVE declared locations/);
+  assert.match(note, /all THREE declared locations/);
   assert.doesNotMatch(note, /rstaff\.json/);
   assert.doesNotMatch(I.versionLocations(root).text, /rstaff\.json/);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '9.9.9' }));
   assertVersionsAgree(root);
-  assert.equal(I.versionLocations(root).count, 5);
+  assert.equal(I.versionLocations(root).count, 3);
 });
 
-test('version agreement rejects a mismatched tracked control manifest and checks six locations', t => {
+test('version agreement rejects a mismatched tracked control manifest and checks four locations', t => {
   const root = mkVersionFixture(t);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '9.9.9' }));
   execFileSync('git', ['add', 'rstaff.json'], { cwd: root });
-  assert.equal(I.versionLocations(root).count, 6);
-  assert.match(I.versionLocations(root).text, /SIX.*rstaff\.json/);
+  assert.equal(I.versionLocations(root).count, 4);
+  assert.match(I.versionLocations(root).text, /FOUR.*rstaff\.json/);
   assert.throws(() => assertVersionsAgree(root), /version mismatch:.*rstaff\.json=9\.9\.9/);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '1.2.3' }));
   assertVersionsAgree(root);
-  assert.match(fixtureBumpNote(root), /all SIX declared locations.*rstaff\.json/);
+  assert.match(fixtureBumpNote(root), /all FOUR declared locations.*rstaff\.json/);
 });
 
 test('driftVerdict: differing versions are a FAIL an update can fix', () => {
@@ -213,7 +210,7 @@ test('driftVerdict: same version + moved plugins/rstaff/ is the silent case — 
   assert.match(v.note, /differs from the installed copy \(ae8b513\) across 24 commit\(s\)/);
   assert.match(v.note, /version is bumped/);
   assert.match(v.note, /Run: make release/);
-  assert.match(v.note, /SIX/);
+  assert.match(v.note, /FOUR/);
   assert.match(v.note, /docs\/ARCHITECTURE\.md/);
 });
 

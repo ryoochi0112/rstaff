@@ -18,26 +18,45 @@ test('health plugin loads PASS for loaded plugins and ignore other marketplaces'
     assert.deepEqual(args, ['plugin', 'list', '--json']);
     return { status: 0, stdout: JSON.stringify([
       { id: 'rstaff@rstaff', enabled: true },
-      { id: 'rstaff-ds@rstaff', loaded: true },
-      { id: 'rstaff-ai@other', errors: ['broken'] },
+      { id: 'rstaff-extra@rstaff', loaded: true },
+      { id: 'rstaff-extra@other', errors: ['broken'] },
       { id: 'other@rstaff', loaded: false },
-      { id: 'rstaff-ai@rstaff', enabled: false },
+      { id: 'rstaff-more@rstaff', enabled: false },
     ]) };
   });
   assert.equal(result.status, 'PASS');
   assert.match(result.note, /3 installed rstaff plugin/);
 });
 
-test('health plugin loads WARN with the failed plugin and marketplace fix', () => {
+test('health plugin loads WARN with the failed plugin, its error and where the copy is', () => {
   for (const failure of [{ errors: ['Dependency not installed'] }, { loaded: false },
     { status: 'failed to load' }, { status: 'not loaded' }]) {
     for (const wrapped of [false, true]) {
       const plugins = [{ id: 'rstaff@rstaff', enabled: true },
-        { id: 'rstaff-ai@rstaff', enabled: true, ...failure }];
+        { id: 'rstaff-extra@rstaff', enabled: true, installPath: '/cache/extra', ...failure }];
       const result = checkPluginLoads(() => ({ status: 0,
         stdout: JSON.stringify(wrapped ? { plugins } : plugins) }));
       assert.equal(result.status, 'WARN', JSON.stringify(failure));
-      assert.equal(result.note, 'rstaff-ai@rstaff failed to load — FIX: claude plugin marketplace add obra/superpowers-marketplace');
+      assert.equal(result.note, `rstaff-extra@rstaff failed to load (${failure.errors ? 'Dependency not installed' : 'no error given'}) — FIX: repair it by hand, because health cannot tell whether a reinstall would work. The error names the problem, and the installed copy is in /cache/extra`);
+    }
+  }
+  const folder = checkPluginLoads(() => ({ status: 0, stdout: JSON.stringify([
+    { id: 'rstaff@rstaff', enabled: true, readFromFolder: '/src/rstaff', errors: ['bad hooks.json'] }]) }));
+  assert.equal(folder.note, 'rstaff@rstaff failed to load (bad hooks.json) — FIX: correct or restore the files in /src/rstaff, then start a new session');
+  const source = checkPluginLoads(() => ({ status: 0, stdout: JSON.stringify([
+    { id: 'rstaff@rstaff', enabled: true, errors: ['Marketplace rstaff failed to load: cache-miss'] }]) }));
+  assert.match(source.note, /FIX: claude plugin install rstaff@rstaff\. If that fails, restore the folder .*claude plugin marketplace add <its new path>/);
+});
+
+test('no load failure is ever answered with an uninstall, which a broken source could not undo', () => {
+  for (const error of ['Hook load failed: JSON Parse error', 'Marketplace rstaff failed to load: cache-miss',
+    'Plugin directory not found at path: /clone/plugins/rstaff', 'Dependency not installed', 'something new']) {
+    for (const readFromFolder of [undefined, '/src/rstaff']) {
+      const { status, note } = checkPluginLoads(() => ({ status: 0, stdout: JSON.stringify([
+        { id: 'rstaff@rstaff', enabled: true, installPath: '/cache/rstaff', readFromFolder, errors: [error] }]) }));
+      assert.equal(status, 'WARN');
+      assert.ok(note.includes(error), note);
+      assert.doesNotMatch(note, /uninstall|remove|rm /, note);
     }
   }
 });
@@ -48,8 +67,8 @@ test('a retired plugin that fails to load is left to the retired check, which ha
   const only = checkPluginLoads(list([{ id: 'rstaff@rstaff', enabled: true }, gone]));
   assert.equal(only.status, 'PASS', only.note);
   assert.match(only.note, /^1 installed/);
-  const both = checkPluginLoads(list([gone, { id: 'rstaff-ai@rstaff', errors: ['Dependency not installed'] }]));
-  assert.match(both.note, /^rstaff-ai@rstaff failed to load/);
+  const both = checkPluginLoads(list([gone, { id: 'rstaff-extra@rstaff', errors: ['Dependency not installed'] }]));
+  assert.match(both.note, /^rstaff-extra@rstaff failed to load/);
 });
 
 test('health plugin loads INFO skip when claude is absent or output is unknown', () => {
@@ -136,7 +155,7 @@ test('health static checks the repo marketplace without a control repo and retai
   assert.match(manifests(installed).note, /^3 manifests, /);
 });
 
-test('health full reports plugin load failures and omits the superpowers presence check', t => {
+test('health full reports plugin load failures and has no superpowers check', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-full-'));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const core = path.join(temp, 'plugins', 'rstaff');
@@ -146,7 +165,7 @@ test('health full reports plugin load failures and omits the superpowers presenc
   const cli = path.join(bin, 'claude');
   fs.writeFileSync(cli, `#!${process.execPath}
 console.log(JSON.stringify([{ id: 'rstaff@rstaff', enabled: true },
-  { id: 'rstaff-ai@rstaff', enabled: true, errors: ['Dependency not installed'] }]));
+  { id: 'rstaff-extra@rstaff', enabled: true, errors: ['Dependency not installed'] }]));
 `);
   fs.chmodSync(cli, 0o755);
   const result = spawnSync(process.execPath, [path.join(core, 'scripts', 'health.js'), '--json'], {
@@ -157,18 +176,18 @@ console.log(JSON.stringify([{ id: 'rstaff@rstaff', enabled: true },
   const report = JSON.parse(result.stdout);
   const loads = report.results.find(row => row.check === 'rstaff plugin loads');
   assert.equal(loads?.status, 'WARN');
-  assert.match(loads.note, /rstaff-ai@rstaff.*claude plugin marketplace add obra\/superpowers-marketplace/);
+  assert.match(loads.note, /rstaff-extra@rstaff failed to load \(Dependency not installed\)/);
   assert.ok(report.results.every(row => !row.check.includes('superpowers')));
   assert.ok(report.results.every(row => row.check !== 'codex CLI'));
 });
 
-test('node check: floor is 22.5 (nbgate .rstaff-nbignore matcher)', () => {
+test('node check: floor is 22.5', () => {
   assert.equal(checkNode('v22.4.0').status, 'FAIL');
   assert.equal(checkNode('v22.5.0').status, 'PASS');
   assert.equal(checkNode('v18.20.0').status, 'FAIL');
   assert.equal(checkNode('v26.7.0').status, 'PASS');
   assert.equal(checkNode('v23.0.0').status, 'PASS');
-  assert.equal(checkNode('v22.4.0').note, "found v22.4.0 — upgrade node (nbgate's .rstaff-nbignore matcher needs 22.5)");
+  assert.equal(checkNode('v22.4.0').note, 'found v22.4.0 — upgrade node to 22.5 or newer');
 });
 
 test('health full accepts a marketplace install and never names the source-checkout installer', t => {
@@ -289,9 +308,9 @@ test('health in a cloud session still fails on a hook that never ran and on a di
 
 test('health in a cloud session reports a synced plugin that failed to load, with its error', t => {
   const rows = cloudSession(t, { list: [{ id: 'rstaff@synced', enabled: true },
-    { id: 'rstaff-ai@synced', enabled: true, errors: ['Dependency "superpowers" is not installed'] }] }).rows();
+    { id: 'rstaff-extra@synced', enabled: true, errors: ['Dependency "superpowers" is not installed'] }] }).rows();
   assert.equal(rows['rstaff plugin loads'].status, 'WARN');
-  assert.match(rows['rstaff plugin loads'].note, /rstaff-ai@synced.*Dependency "superpowers" is not installed/);
+  assert.match(rows['rstaff plugin loads'].note, /rstaff-extra@synced.*Dependency "superpowers" is not installed/);
   assert.doesNotMatch(rows['rstaff plugin loads'].note, /marketplace add/);
 });
 
@@ -402,7 +421,7 @@ test('an enabled registry install outranks a synced copy', t => {
 
 test('health names each retired rstaff plugin that is still installed, with the command that removes it', () => {
   const spawn = plugins => () => ({ status: 0, stdout: JSON.stringify(plugins) });
-  assert.equal(checkRetired(spawn([{ id: 'rstaff@rstaff' }, { id: 'rstaff-ds@rstaff' }, { id: 'rstaff-pm@other' }])).status, 'PASS');
+  assert.equal(checkRetired(spawn([{ id: 'rstaff@rstaff' }, { id: 'rstaff-pm@other' }])).status, 'PASS');
   const found = checkRetired(spawn([{ id: 'rstaff-pm@rstaff' }, { id: 'rstaff-engineer@rstaff', enabled: false }]));
   assert.equal(found.status, 'WARN');
   // engineer depends on pm, so it has to go first.
@@ -411,6 +430,9 @@ test('health names each retired rstaff plugin that is still installed, with the 
   // again marks them as wanted, so `claude plugin prune` does not take the safety hooks away.
   const kept = checkRetired(spawn([{ id: 'rstaff@rstaff' }, { id: 'pstack@cursor-plugins' }, { id: 'rstaff-pm@rstaff' }]));
   assert.match(kept.note, /FIX: claude plugin install rstaff@rstaff; claude plugin install pstack@cursor-plugins; claude plugin uninstall rstaff-pm@rstaff$/);
+  // superpowers arrived with rstaff-ai, and the grilling skill names it.
+  const later = checkRetired(spawn([{ id: 'superpowers@superpowers-marketplace' }, { id: 'rstaff-ai@rstaff' }, { id: 'rstaff-ds@rstaff' }, { id: 'rstaff@rstaff' }]));
+  assert.match(later.note, /FIX: claude plugin install rstaff@rstaff; claude plugin install superpowers@superpowers-marketplace; claude plugin uninstall rstaff-ds@rstaff; claude plugin uninstall rstaff-ai@rstaff$/);
   assert.match(checkRetired(spawn([{ id: 'rstaff-usage@synced' }])).note, /claude\.ai plugins$/);
   assert.equal(checkRetired(() => ({ status: 127, stdout: '' })).status, 'INFO');
   for (const name of RETIRED) assert.equal(fs.existsSync(path.join(ROOT, 'plugins', name)), false, name);

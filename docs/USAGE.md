@@ -1,6 +1,6 @@
-# How to use the plugins
+# How to use the plugin
 
-This page covers the Claude Code plugins. To decide what to work on and hand it over, start with the [workflows](../workflows/README.md).
+This page covers the Claude Code plugin. To decide what to work on and hand it over, start with the [workflows](../workflows/README.md).
 
 ## Review and merge a change
 
@@ -32,19 +32,3 @@ Reports are in English by default. For one report, ask ("in Japanese") or type
 
 A domain skill, such as one for a sport or a market, still decides the facts. `report`
 sets the shape.
-
-## Model experiments
-
-The `model-experiment` skill, in `rstaff-ds`, loads when you test whether a feature, a model or
-a setting improves a prediction. It fixes the pass rule before the run, changes one thing,
-saves the predictions, and records what was learned, also when the idea failed.
-
-With your yes, it copies one script, `experiments.py`, into the project. The script keeps one
-note for each experiment in `experiments/` and builds an overview of all of them. Add
-`python3 experiments/experiments.py check` to the project's verify command: it fails when a
-finished note has gaps, when an idea is kept without passing its checks, when the pass rule
-changed after the start, or when the overview is out of date. It runs in CI without rstaff.
-
-It cannot send a run to another machine. When the data is elsewhere, the skill gives you the
-commit and the command to run there. For a prompt, LLM or agent change, use
-`/rstaff-ai:experiment`.

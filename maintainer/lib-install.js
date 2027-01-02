@@ -15,15 +15,13 @@ const lib = require(path.join(__dirname, '..', 'plugins', 'rstaff', 'hooks', 'li
 const fs = lib.fs;
 
 const PLUGIN_ID = 'rstaff@rstaff';
-const COUNT_WORDS = Object.freeze({ 5: 'FIVE', 6: 'SIX', 7: 'SEVEN', 8: 'EIGHT' });
+const COUNT_WORDS = Object.freeze({ 3: 'THREE', 4: 'FOUR', 5: 'FIVE', 6: 'SIX', 7: 'SEVEN', 8: 'EIGHT' });
 const countWord = n => COUNT_WORDS[n] || String(n);
 
 const VERSION_LOCATIONS = Object.freeze({
-  count: countWord(6),
+  count: countWord(4),
   json: Object.freeze([
     'plugins/rstaff/.claude-plugin/plugin.json',
-    'plugins/rstaff-ds/.claude-plugin/plugin.json',
-    'plugins/rstaff-ai/.claude-plugin/plugin.json',
     '.claude-plugin/marketplace.json',
     'rstaff.json',
   ]),
@@ -155,7 +153,7 @@ function installedCopyDrift(home, installPath, sourceRoot = path.join(home, 'plu
 // that. `make release` applies the repair: the bump PR, then the reinstall after its merge.
 function driftVerdict({ sourceVersion, installedVersion, notInstalled, sha, drift, copy, pluginId = PLUGIN_ID, versionLocationsText = VERSION_LOCATIONS_TEXT }) {
   const bumpInstruction = ` — nothing can pick the change up until the version is bumped in ${versionLocationsText}. Run: make release (it opens the bump PR; run it again after the merge to reinstall)`;
-  // Never installed (on purpose, e.g. under --core-only): nothing runs from a stale
+  // Never installed: nothing runs from a stale
   // copy, so there is no drift to report. An unreadable record stays WARN below.
   if (notInstalled && sourceVersion) {
     return { status: 'PASS', action: null, note: `not installed (v${sourceVersion} in this repo) — nothing to compare` };

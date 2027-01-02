@@ -6,9 +6,12 @@ const path = require('node:path');
 const { manifestPath } = require('./lib-eval-copy.js');
 
 // Trigger cases run beside the skills a real install competes with: every plugin in
-// this repo's marketplace plus every peer any rstaff manifest lists in `dependencies`,
-// minus the plugin under test. Marketplace plugins with a local source resolve from
+// this repo's marketplace, every peer any rstaff manifest lists in `dependencies`, and
+// every peer a case names in a `sibling:<plugin>:<skill>` tag, minus the plugin under test. Marketplace plugins with a local source resolve from
 // this tree; peers resolve from the Claude plugin cache. A missing one fails the run.
+
+// Where a peer named only in a sibling tag comes from.
+const PEER_MARKETPLACES = { superpowers: 'superpowers-marketplace', pstack: 'cursor-plugins' };
 
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
@@ -38,6 +41,15 @@ function competitorSet(repo, underTest) {
     for (const dep of readJson(path.join(pluginsDir, d, '.claude-plugin', 'plugin.json'))?.dependencies || []) {
       const [name, marketplace = market.name] = String(dep).split('@');
       if (marketplace !== market.name) add(name, marketplace);
+    }
+  }
+  const local = new Set([...dirs, ...market.plugins.map((p) => p.name)]);
+  for (const file of fs.globSync('plugins/*/evals/*/*/case.yaml', { cwd: repo })) {
+    for (const tag of readJson(path.join(repo, file))?.tags || []) {
+      const [, name] = /^sibling:([^:]+):/.exec(tag) || [];
+      if (!name || local.has(name)) continue;
+      if (!PEER_MARKETPLACES[name]) throw new Error(`competitors: ${file} has the tag ${tag}, but PEER_MARKETPLACES does not say where ${name} comes from`);
+      add(name, PEER_MARKETPLACES[name]);
     }
   }
   return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));

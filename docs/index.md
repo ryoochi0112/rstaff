@@ -30,4 +30,4 @@ It is **not a security boundary**. It catches honest mistakes, not deliberate ev
 ## Where to go next
 
 - Read the [README](https://github.com/ryoochi0112/rstaff#readme) for installation steps.
-- See how the plugins work in [ARCHITECTURE.md](ARCHITECTURE.md).
+- See how the plugin works in [ARCHITECTURE.md](ARCHITECTURE.md).

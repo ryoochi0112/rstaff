@@ -43,12 +43,6 @@ Each command was sent as a PreToolUse event to `guard-bash.js`. The first ten ro
 | `printf 'rm -rf <control>/var' \| sh` | **pass** |
 | `echo <control>/var \| xargs rm -rf` | **pass** |
 
-## Notebook verify alias
-
-A profile may name `rstaff:nbgate` as its verify command. It is a name, not a command: `/rstaff:review` and the `data-science` skill run `scripts/nbgate.js` from the installed core for it. When Python lacks `nbconvert` or `ipykernel` and `uv` is on `PATH`, the gate downloads the current releases of both, unpinned, from the package index uv is configured with, into uv's cache. The notebook run executes the notebooks' own code in a temporary copy, with your user's permissions; it is not a sandbox.
-
-nbgate's result depends on inputs an agent controls: the Python it runs (`RSTAFF_NBGATE_PYTHON`), the `uv` on `PATH` and its configuration, the skip list (`.rstaff-nbignore`), and the notebook files it checks. By changing them in the same command that runs the gate, an agent can make nbgate exit 0 even when the notebooks do not run cleanly. A change it undoes in that command leaves nothing in the diff. Like a Makefile target, these are policy guards: rstaff documents this residual and does not try to block it.
-
 ## Reporting a vulnerability
 
 Please open a private GitHub security advisory on this repository. Do not report vulnerabilities in public issues.
