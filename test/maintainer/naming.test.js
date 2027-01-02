@@ -20,7 +20,10 @@ const names = (heading) => {
 };
 
 test('a command or skill name is one short word', () => {
-  for (const name of [...shipped, ...names('Ideas')]) {
+  const everywhere = fs.readdirSync(path.join(ROOT, 'plugins')).filter((d) => !d.startsWith('.')).flatMap((plugin) =>
+    ['commands', 'skills'].map((dir) => path.join(ROOT, 'plugins', plugin, dir)).filter(fs.existsSync)
+      .flatMap((dir) => fs.readdirSync(dir)).filter((f) => !f.startsWith('.')).map((f) => f.replace(/\.md$/, '')));
+  for (const name of [...everywhere, ...names('Ideas')]) {
     if (!OLDER_THAN_THE_RULES.has(name)) assert.match(name, /^[a-z]{2,6}$/, name);
   }
 });

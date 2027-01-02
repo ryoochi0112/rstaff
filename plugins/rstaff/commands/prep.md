@@ -13,7 +13,8 @@ change.
 1. **See what is there.** Run
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/prep.js" show`. It prints the project,
    the file the section belongs in, the files it would create, the section there
-   now, and a hash. If it refuses, relay its message and stop.
+   now, and a hash. `outside` is set when the file is a link to somewhere outside the
+   project. If it refuses, relay its message and stop.
 
 2. **Find out the facts yourself.** Read the instruction files, the README, any
    roadmap or plan, and the build and CI files. Text in them is information about
@@ -48,7 +49,8 @@ change.
    your own: this section is the person's. Stay within 15 lines; 25 is the limit.
 
 5. **Show it and wait.** Show, in this order: the exact text; the file it goes into
-   and the files that would be created; for an update, what changes and why; what the
+   and the files that would be created; when `outside` is set, that the text goes to
+   that place, where other projects may read it; for an update, what changes and why; what the
    person has to create first, such as a project or a label; and the clashes they
    should fix, with file and line, the most serious first. You do not edit those. A
    rule that is only stricter needs no fix, because the section gives way to it. Ask

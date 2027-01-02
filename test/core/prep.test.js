@@ -151,6 +151,90 @@ test('it refuses rather than guess, and a refusal changes nothing', (t) => {
   refused(home, home.run(['show'], '', home.dir, home.dir), /home folder/);
 });
 
+const bytes = (p, name = 'CLAUDE.md') => fs.readFileSync(path.join(p.dir, name));
+
+test('a file that is not UTF-8 is refused, byte for byte as it was', (t) => {
+  for (const hex of ['23205265676c6573e9730a', '82a0820a', 'fffe230020000a00']) {
+    const p = project(t, { 'CLAUDE.md': Buffer.from(hex, 'hex') });
+    for (const r of [p.run(['show'], ''), p.run(['write', '--expect', 'x'], BODY)]) {
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /CLAUDE\.md is not UTF-8/);
+    }
+    assert.equal(bytes(p).toString('hex'), hex);
+  }
+});
+
+test('a write that fails loses nothing and leaves nothing behind', (t) => {
+  const text = '# Rules\n' + '- a rule that matters\n'.repeat(2000);
+  const p = project(t, { 'CLAUDE.md': text });
+  const { hash } = p.show();
+  const small = spawnSync('/bin/sh', ['-c', 'ulimit -f 8; exec "$@"', 'sh', process.execPath, SCRIPT, 'write', '--expect', hash],
+    { cwd: p.dir, input: BODY, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: path.join(p.dir, 'no-home') } });
+  assert.notEqual(small.status, 0);
+  assert.match(small.stderr, /^prep: cannot write CLAUDE\.md: EFBIG/);
+  assert.equal(p.read('CLAUDE.md'), text);
+  assert.deepEqual(fs.readdirSync(p.dir).sort(), ['.git', 'CLAUDE.md']);
+
+  fs.chmodSync(path.join(p.dir, 'CLAUDE.md'), 0o444);
+  const readOnly = p.write();
+  assert.equal(readOnly.status, 1);
+  assert.match(readOnly.stderr, /^prep: cannot write CLAUDE\.md: EACCES/);
+  assert.equal(p.read('CLAUDE.md'), text);
+});
+
+test('markers that the person only quotes are text, not a section', (t) => {
+  const quoted = ['# Rules', '', 'The `' + START + '` line starts it.', '', '```html', START, 'my example', END, '```', '', '    ' + START, ''].join('\n');
+  const p = project(t, { 'CLAUDE.md': quoted });
+  assert.equal(p.show().section, null);
+  assert.equal(p.write().status, 0);
+  assert.equal(p.read('CLAUDE.md'), `${quoted}\n${START}\n${BODY}${END}\n`);
+  assert.equal(p.write('## Second').status, 0);
+  assert.equal(p.read('CLAUDE.md'), `${quoted}\n${START}\n## Second\n${END}\n`);
+
+  // Inside a code block that is never closed, the section would not work.
+  const open = project(t, { 'CLAUDE.md': '```\ncode\n' });
+  const r = open.write();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /code block.*never closed/);
+  assert.equal(open.read('CLAUDE.md'), '```\ncode\n');
+  assert.match(p.write('## Mine\n```\nopen').stderr, /code block/);
+});
+
+test('one file under two names is one file, on every run', (t) => {
+  for (const [link, to, files, name] of [['CLAUDE.md', 'AGENTS.md', { 'AGENTS.md': '# A\n' }, 'CLAUDE.md'],
+    ['AGENTS.md', 'CLAUDE.md', { 'CLAUDE.md': '# A\n' }, 'CLAUDE.md'], ['.claude/CLAUDE.md', '../CLAUDE.md', { 'CLAUDE.md': '# A\n', '.claude/x': '' }, 'CLAUDE.md']]) {
+    const p = project(t, files);
+    fs.symlinkSync(to, path.join(p.dir, link));
+    assert.equal(p.write().status, 0, link);
+    assert.equal(p.show().file, name, link);
+    assert.equal(p.write('## Second').status, 0, link);
+    assert.equal(p.read('CLAUDE.md'), `# A\n\n${START}\n## Second\n${END}\n`, link);
+    assert.ok(fs.lstatSync(path.join(p.dir, link)).isSymbolicLink(), link);
+  }
+  const hard = project(t, { 'AGENTS.md': '# A\n' });
+  fs.linkSync(path.join(hard.dir, 'AGENTS.md'), path.join(hard.dir, 'CLAUDE.md'));
+  const r = hard.write();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /hard link/);
+  assert.equal(hard.read('AGENTS.md'), '# A\n');
+});
+
+test('show says when the file really lives outside the project, where others may read it too', (t) => {
+  const shared = project(t, { 'rules.md': '# Shared\n' });
+  const p = project(t);
+  fs.symlinkSync(path.join(shared.dir, 'rules.md'), path.join(p.dir, 'CLAUDE.md'));
+  assert.equal(p.show().outside, path.join(shared.dir, 'rules.md'));
+  assert.equal(project(t, { 'CLAUDE.md': 'x\n' }).show().outside, null);
+});
+
+test('a folder name that ends in a space is still found', (t) => {
+  const p = project(t, { 'x/keep': '' }, { git: false });
+  const dir = path.join(p.dir, 'trail ');
+  fs.mkdirSync(dir);
+  spawnSync('git', ['init', '-q', dir]);
+  assert.equal(p.show(dir).project, dir);
+});
+
 test('every section template fits the limit the script enforces', () => {
   const blocks = [...fs.readFileSync(path.join(CORE, 'commands/prep.md'), 'utf8').split('## Template\n')[1].matchAll(/```markdown\n([\s\S]*?)```/g)];
   assert.equal(blocks.length, 3);

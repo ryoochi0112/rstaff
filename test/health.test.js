@@ -403,6 +403,9 @@ test('health says whether this project has the prep section, and when it is from
   assert.equal(old.status, 'WARN');
   assert.match(old.note, /CLAUDE\.md.*v0.*\/rstaff:prep/);
   assert.equal(row(section(99)).status, 'INFO', 'a newer rstaff wrote it: nothing to fix here');
+  assert.equal(row('# Mine\n<!-- rstaff:prep start v1 -->\n<!-- rstaff:prep end -->\n').status, 'INFO', 'an emptied section is none');
+  fs.writeFileSync(file, Buffer.from([0x52, 0xe9, 0x0a]));
+  assert.equal(row().status, 'WARN', 'a file it cannot read never stops health');
   const damaged = row('<!-- rstaff:prep start v1 -->\n');
   assert.equal(damaged.status, 'WARN');
   assert.match(damaged.note, /damaged/);

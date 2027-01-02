@@ -4,9 +4,9 @@ This page covers the Claude Code plugin. To decide what to work on and hand it o
 
 ## Set up a project
 
-Open Claude Code in the project and type `/rstaff:prep`. It reads the project, asks at most three questions, and shows you a short section: what needs a ticket, where work is tracked, what approval means, the check command and which tools to use. It also points out rules in the project that the section clashes with. After your yes it writes the section into `CLAUDE.md`, or into `AGENTS.md` when `CLAUDE.md` only points there. It never changes your own text and does not commit.
+Open Claude Code in the project and type `/rstaff:prep`. It reads the project, asks at most three questions, and shows you a short section: what needs a ticket, where work is tracked, what approval means, the check command and which tools to use. It also points out rules in the project that the section clashes with. After your yes it writes the section into `CLAUDE.md`, or into `AGENTS.md` when `CLAUDE.md` only points there. With no such file it creates `AGENTS.md`, and a `CLAUDE.md` that points to it. It never changes your own text and does not commit.
 
-Run it again when something changes, or say what to change: `/rstaff:prep we moved to GitHub issues`. To undo it, delete the lines between the two `rstaff:prep` markers.
+Run it again when something changes, or say what to change: `/rstaff:prep we moved to GitHub issues`. To undo it, delete the two `rstaff:prep` markers and everything between them.
 
 ## Review and merge a change
 

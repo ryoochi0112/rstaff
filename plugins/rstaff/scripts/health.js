@@ -354,7 +354,6 @@ if (!STATIC) {
       else if (version > current) row = ['INFO', `${file} has v${version}, written by a newer rstaff than this one (v${current})`];
       else row = ['PASS', `${file}, v${version}`];
     } catch (e) {
-      if (!(e instanceof prep.Refusal)) throw e;
       row = [process.cwd() === os.homedir() ? 'INFO' : 'WARN', e.message];
     }
     add('project section (cwd)', ...row);

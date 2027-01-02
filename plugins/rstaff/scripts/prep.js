@@ -15,24 +15,60 @@ const path = require('path');
 const VERSION = 1;
 const START = `<!-- rstaff:prep start v${VERSION} -->`;
 const END = '<!-- rstaff:prep end -->';
-const ANY_START = /<!-- rstaff:prep start\b(?: v(\d+))?[^\n]*?-->/g;
+// A marker counts only alone on its line and outside code blocks: elsewhere it is a quotation.
+const START_LINE = /^ {0,3}<!-- rstaff:prep start(?: v(\d+))? -->[ \t]*$/;
+const END_LINE = /^ {0,3}<!-- rstaff:prep end -->[ \t]*$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ANY_MARKER = /<!-- rstaff:prep\b/;
 const MAX_LINES = 25; // every session reads the section, so it stays short
 
 class Refusal extends Error {}
-// The text of a file in the project, or null when there is no such file.
+// The text of a file in the project, or null when there is no such file. A file that does
+// not survive decoding is refused, because writing it back would damage the person's text.
 function read(root, name) {
   const file = path.join(root, name);
-  try { return fs.readFileSync(file, 'utf8'); } catch (e) {
+  let raw;
+  try { raw = fs.readFileSync(file); } catch (e) {
     if (e.code !== 'ENOENT') throw new Refusal(`cannot read ${name}: ${e.code}`);
     if (fs.lstatSync(file, { throwIfNoEntry: false })) throw new Refusal(`${name} is a link to a missing file: fix or remove it first`);
     return null;
+  }
+  const text = raw.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(raw)) throw new Refusal(`${name} is not UTF-8: convert it first, because writing it would damage your text`);
+  return text;
+}
+
+// Replaces the file in one step, so a full disk or a crash leaves the old one whole.
+function replaceFile(root, name, text) {
+  const target = path.join(root, name);
+  let temp;
+  try {
+    const old = fs.statSync(target, { throwIfNoEntry: false });
+    const real = old ? fs.realpathSync(target) : target;
+    if (old && old.nlink > 1) throw new Refusal(`${name} has a hard link to another file, which a safe write would break: replace it with a symbolic link first`);
+    // A rename would also replace a read-only file, so ask first.
+    if (old) fs.accessSync(real, fs.constants.W_OK);
+    const draft = path.join(path.dirname(real), `.${path.basename(real)}.rstaff-${process.pid}`);
+    const fd = fs.openSync(draft, 'wx', old ? old.mode & 0o777 : 0o666);
+    temp = draft;
+    try {
+      fs.writeFileSync(fd, text);
+      if (old) fs.fchmodSync(fd, old.mode & 0o777);
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    fs.renameSync(draft, real);
+    temp = null;
+  } catch (e) {
+    if (temp) fs.rmSync(temp, { force: true });
+    if (e instanceof Refusal) throw e;
+    throw new Refusal(`cannot write ${name}: ${e.code || e.message}. Nothing in it was changed`);
   }
 }
 
 function projectRoot(cwd) {
   const git = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
-  const root = fs.realpathSync(git.status === 0 ? git.stdout.trim() : cwd);
+  let root = git.status === 0 ? git.stdout.replace(/\r?\n$/, '') : cwd;
+  try { root = fs.realpathSync(root); } catch (e) { throw new Refusal(`cannot open ${root}: ${e.code}`); }
   let home = os.homedir();
   try { home = fs.realpathSync(home); } catch (_) {}
   if (root === home) throw new Refusal('this is your home folder, not a project: open Claude Code in the project and run it again');
@@ -42,10 +78,12 @@ function projectRoot(cwd) {
 // Claude Code reads CLAUDE.md and other tools read AGENTS.md. Keep the layout that is there;
 // with neither file, put the text in AGENTS.md and let CLAUDE.md point to it.
 function layout(root) {
-  const held = ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md'].filter((name) => ANY_MARKER.test(read(root, name) || ''));
+  const real = (name) => fs.realpathSync(path.join(root, name));
+  const held = ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md'].filter((name) => locateSection(read(root, name) || '', name))
+    .filter((name, i, all) => all.findIndex((other) => real(other) === real(name)) === i);
   if (held.length > 1) throw new Refusal(`the rstaff:prep section is in more than one file: ${held.join(', ')}. Remove all but one, then run it again`);
   const fresh = freshLayout(root);
-  if (!held.length || held[0] === fresh.file) return fresh;
+  if (!held.length || (read(root, fresh.file) !== null && real(held[0]) === real(fresh.file))) return fresh;
   // The section is somewhere else than a new one would go. It stays, if Claude Code reads it.
   if (held[0] === 'AGENTS.md' && !/(^|\s)@(?:\.\.?\/)?AGENTS\.md\b/.test(read(root, fresh.file))) {
     throw new Refusal(`the rstaff:prep section is in AGENTS.md, but ${fresh.file} does not import that file, so Claude Code does not read it. Remove the section, then run it again`);
@@ -61,18 +99,28 @@ function freshLayout(root) {
   return { file: 'AGENTS.md', creates: [...(hasAgents ? [] : ['AGENTS.md']), ...(claude ? [] : ['CLAUDE.md'])] };
 }
 
-// Where the section is in the text: { from, to, body }, or null when there is none.
+// Where the section is in the text: { from, to, body, version }, or null when there is none.
 function locateSection(text, file) {
-  const starts = [...text.matchAll(ANY_START)];
-  const ends = text.split(END).length - 1;
-  if (!starts.length && !ends) return null;
-  const from = starts.length ? starts[0].index : -1;
-  const end = text.indexOf(END);
-  if (starts.length !== 1 || ends !== 1 || end < from) {
+  const starts = [];
+  const ends = [];
+  let fence = null;
+  let at = 0;
+  for (const whole of text.split('\n')) {
+    const line = whole.replace(/\r$/, '').replace(/^\uFEFF/, '');
+    const mark = FENCE.exec(line);
+    if (fence) {
+      if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null;
+    } else if (mark && !(mark[1][0] === '`' && mark[2].includes('`'))) fence = mark[1];
+    else if (START_LINE.test(line)) starts.push({ from: at, body: at + whole.length + 1, version: Number(START_LINE.exec(line)[1] || 0) });
+    else if (END_LINE.test(line)) ends.push({ from: at, to: at + whole.replace(/\r$/, '').length });
+    at += whole.length + 1;
+  }
+  if (!starts.length && !ends.length) return null;
+  if (starts.length !== 1 || ends.length !== 1 || ends[0].from < starts[0].from) {
     throw new Refusal(`the rstaff:prep markers in ${file} are damaged or doubled: fix or remove them by hand, then run it again`);
   }
-  const body = text.slice(from + starts[0][0].length, end).replace(/^\r?\n/, '').replace(/\r\n/g, '\n');
-  return { from, to: end + END.length, body, version: Number(starts[0][1] || 0) };
+  const [start] = starts;
+  return { from: start.from, to: ends[0].to, body: text.slice(start.body, ends[0].from).replace(/\r\n/g, '\n'), version: start.version };
 }
 
 function state(cwd) {
@@ -80,13 +128,15 @@ function state(cwd) {
   const { file, creates } = layout(root);
   const text = read(root, file) || '';
   const found = locateSection(text, file);
-  return { root, file, creates, text, found, hash: crypto.createHash('sha256').update(`${file}\0${text}`).digest('hex').slice(0, 16) };
+  const real = creates.includes(file) ? null : fs.realpathSync(path.join(root, file));
+  const outside = real && path.relative(root, real).split(path.sep)[0] === '..' ? real : null;
+  return { root, file, creates, text, found, outside, hash: crypto.createHash('sha256').update(`${file}\0${text}`).digest('hex').slice(0, 16) };
 }
 
 // For /rstaff:health: { file, version, current }, with version null when there is no section.
 function status(cwd) {
   const { file, found } = state(cwd);
-  return { file, version: found ? found.version : null, current: VERSION };
+  return { file, version: found && found.body.trim() ? found.version : null, current: VERSION };
 }
 
 function write(cwd, body, expect) {
@@ -104,8 +154,16 @@ function write(cwd, body, expect) {
   if (now.found) next = now.text.slice(0, now.found.from) + block + now.text.slice(now.found.to);
   else if (!now.text) next = block + eol;
   else next = now.text + (now.text.endsWith('\n') ? '' : eol) + eol + block + eol;
-  fs.writeFileSync(path.join(now.root, now.file), next);
-  if (now.creates.includes('CLAUDE.md')) fs.writeFileSync(path.join(now.root, 'CLAUDE.md'), '@AGENTS.md\n', { flag: 'wx' });
+  // The next run has to find exactly this section. An open code block before or in it hides it.
+  let check = null;
+  try { check = locateSection(next, now.file); } catch (_) {}
+  if (!check || check.body.trim() !== section) throw new Refusal(`a code block in ${now.file} or in the section is never closed, so the section would not work: close it first`);
+  replaceFile(now.root, now.file, next);
+  if (now.creates.includes('CLAUDE.md')) {
+    try { fs.writeFileSync(path.join(now.root, 'CLAUDE.md'), '@AGENTS.md\n', { flag: 'wx' }); } catch (e) {
+      throw new Refusal(`the section is in ${now.file}, but CLAUDE.md could not be created (${e.code}): create it with the line @AGENTS.md`);
+    }
+  }
   return now;
 }
 
@@ -114,8 +172,8 @@ function main(argv) {
   const flag = argv.indexOf('--expect');
   try {
     if (command === 'show') {
-      const { root, file, creates, found, hash } = state(process.cwd());
-      console.log(JSON.stringify({ project: root, file, creates, section: found ? found.body : null, hash }, null, 2));
+      const { root, file, creates, found, outside, hash } = state(process.cwd());
+      console.log(JSON.stringify({ project: root, file, outside, creates, section: found ? found.body : null, hash }, null, 2));
     } else if (command === 'write') {
       const { file, creates, found } = write(process.cwd(), fs.readFileSync(0, 'utf8'), flag > 0 ? argv[flag + 1] : '');
       console.log(`${found ? 'Updated' : 'Added'} the rstaff section in ${file}${creates.length ? ` (created ${creates.join(' and ')})` : ''}. Nothing was committed.`);
