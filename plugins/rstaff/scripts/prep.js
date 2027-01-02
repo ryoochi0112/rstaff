@@ -15,10 +15,11 @@ const path = require('path');
 const VERSION = 1;
 const START = `<!-- rstaff:prep start v${VERSION} -->`;
 const END = '<!-- rstaff:prep end -->';
-// A marker counts only alone on its line and outside code blocks: elsewhere it is a quotation.
-const START_LINE = /^ {0,3}<!-- rstaff:prep start(?: v(\d+))? -->[ \t]*$/;
-const END_LINE = /^ {0,3}<!-- rstaff:prep end -->[ \t]*$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// A marker counts only alone on its line and at the start of it. Nothing here parses Markdown:
+// a wrong guess about a code block would hide the section or write a second one.
+const START_LINE = /^<!-- rstaff:prep start(?: v(\d+))? -->\s*$/;
+const END_LINE = /^<!-- rstaff:prep end -->\s*$/;
+const FENCE = /^( {0,3})(?:`{3,}([^`]*)|~{3,}(.*))$/;
 const ANY_MARKER = /<!-- rstaff:prep\b/;
 const MAX_LINES = 25; // every session reads the section, so it stays short
 
@@ -99,28 +100,42 @@ function freshLayout(root) {
   return { file: 'AGENTS.md', creates: [...(hasAgents ? [] : ['AGENTS.md']), ...(claude ? [] : ['CLAUDE.md'])] };
 }
 
+// Is the pair that starts at this offset an example in a code block? Only the line directly
+// above says so. A plain fence there may also close an earlier block, so unless it is the first
+// fence in the file the answer is unknown, and a guess could write a second section.
+function isExample(text, from, file) {
+  const above = text.slice(0, from).split('\n').slice(-2)[0].replace(/^\uFEFF/, '').trimEnd();
+  const fence = from > 0 && FENCE.exec(above);
+  if (!fence) return false;
+  const [, indent, ticks, tildes] = fence;
+  if (!indent && ((ticks || tildes || '').trim() || text.slice(0, from).match(/`{3,}|~{3,}/g).length === 1)) return true;
+  throw new Refusal(`cannot tell whether the rstaff:prep markers in ${file} are the section or an example in a code block. For the section, put an empty line above it. For an example, start its code block with \`\`\`html, not indented. Then run it again`);
+}
+
 // Where the section is in the text: { from, to, body, version }, or null when there is none.
 function locateSection(text, file) {
-  const starts = [];
-  const ends = [];
-  let fence = null;
+  const all = [];
   let at = 0;
   for (const whole of text.split('\n')) {
-    const line = whole.replace(/\r$/, '').replace(/^\uFEFF/, '');
-    const mark = FENCE.exec(line);
-    if (fence) {
-      if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null;
-    } else if (mark && !(mark[1][0] === '`' && mark[2].includes('`'))) fence = mark[1];
-    else if (START_LINE.test(line)) starts.push({ from: at, body: at + whole.length + 1, version: Number(START_LINE.exec(line)[1] || 0) });
-    else if (END_LINE.test(line)) ends.push({ from: at, to: at + whole.replace(/\r$/, '').length });
+    const line = whole.replace(/^\uFEFF/, '');
+    const from = at + whole.length - line.length;
+    const start = START_LINE.exec(line);
     at += whole.length + 1;
+    if (start) all.push({ start: true, from, body: at, version: Number(start[1] || 0) });
+    else if (END_LINE.test(line)) all.push({ start: false, from, to: from + END.length });
   }
-  if (!starts.length && !ends.length) return null;
-  if (starts.length !== 1 || ends.length !== 1 || ends[0].from < starts[0].from) {
+  const marks = [];
+  for (let i = 0; i < all.length; i += 1) {
+    const pair = all[i].start && all[i + 1] && !all[i + 1].start;
+    if (pair && isExample(text, all[i].from, file)) i += 1;
+    else marks.push(all[i]);
+  }
+  if (!marks.length) return null;
+  if (marks.length !== 2 || !marks[0].start || marks[1].start) {
     throw new Refusal(`the rstaff:prep markers in ${file} are damaged or doubled: fix or remove them by hand, then run it again`);
   }
-  const [start] = starts;
-  return { from: start.from, to: ends[0].to, body: text.slice(start.body, ends[0].from).replace(/\r\n/g, '\n'), version: start.version };
+  const [start, end] = marks;
+  return { from: start.from, to: end.to, body: text.slice(start.body, end.from).replace(/\r\n/g, '\n'), version: start.version };
 }
 
 function state(cwd) {
@@ -154,10 +169,6 @@ function write(cwd, body, expect) {
   if (now.found) next = now.text.slice(0, now.found.from) + block + now.text.slice(now.found.to);
   else if (!now.text) next = block + eol;
   else next = now.text + (now.text.endsWith('\n') ? '' : eol) + eol + block + eol;
-  // The next run has to find exactly this section. An open code block before or in it hides it.
-  let check = null;
-  try { check = locateSection(next, now.file); } catch (_) {}
-  if (!check || check.body.trim() !== section) throw new Refusal(`a code block in ${now.file} or in the section is never closed, so the section would not work: close it first`);
   replaceFile(now.root, now.file, next);
   if (now.creates.includes('CLAUDE.md')) {
     try { fs.writeFileSync(path.join(now.root, 'CLAUDE.md'), '@AGENTS.md\n', { flag: 'wx' }); } catch (e) {

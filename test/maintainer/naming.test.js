@@ -54,3 +54,16 @@ test('no plugin has more than eight commands and skills', () => {
     assert.ok(count <= 8, `${plugin} has ${count}: remove or merge one first`);
   }
 });
+
+test('what ships follows the page: no description opens with a role, and every plain name has a reason in rule 4', () => {
+  const files = [...fs.readdirSync(path.join(PLUGIN, 'commands')).filter((f) => f.endsWith('.md')).map((f) => path.join('commands', f)),
+    ...fs.readdirSync(path.join(PLUGIN, 'skills')).map((d) => path.join('skills', d, 'SKILL.md'))];
+  for (const file of files) {
+    const [, description] = /^description: *(.+)$/m.exec(fs.readFileSync(path.join(PLUGIN, file), 'utf8'));
+    assert.doesNotMatch(description, /^["']?\S+( \S+)? — /, `${file} opens with a label, not with what it does`);
+  }
+  const plainRule = page.split('\n').find((line) => line.startsWith('4. **Plain names'));
+  const reasons = [...page.split('## In use\n')[1].split('\n## ')[0].matchAll(/\| Plain: (.+?) \|$/gm)].map((m) => m[1]);
+  assert.equal(reasons.length, 3);
+  for (const reason of reasons) assert.ok(plainRule.includes(reason.replace(/^it /, '').replace('need it when', 'need when')), `rule 4 does not cover "${reason}"`);
+});

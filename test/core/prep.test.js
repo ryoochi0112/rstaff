@@ -190,14 +190,56 @@ test('markers that the person only quotes are text, not a section', (t) => {
   assert.equal(p.read('CLAUDE.md'), `${quoted}\n${START}\n${BODY}${END}\n`);
   assert.equal(p.write('## Second').status, 0);
   assert.equal(p.read('CLAUDE.md'), `${quoted}\n${START}\n## Second\n${END}\n`);
+});
 
-  // Inside a code block that is never closed, the section would not work.
-  const open = project(t, { 'CLAUDE.md': '```\ncode\n' });
-  const r = open.write();
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /code block.*never closed/);
-  assert.equal(open.read('CLAUDE.md'), '```\ncode\n');
-  assert.match(p.write('## Mine\n```\nopen').stderr, /code block/);
+test('a code block on a list line never hides the section or a quotation', (t) => {
+  const fence = '```';
+  for (const mine of [
+    ['1. ' + fence + 'bash', '   make', '   ' + fence, ''],
+    ['- ' + fence, '  make', '  ' + fence, '', fence, 'x', fence, ''],
+    ['- ~~~', '  make', '  ~~~', '', 'text', ''],
+    ['> ' + fence, '> x', '', 'text', ''],
+    ['1. ' + fence + 'html', '   ' + START, '   mine', '   ' + END, '   ' + fence, ''],
+    [fence, 'never closed', ''],
+  ].map((lines) => lines.join('\n'))) {
+    const p = project(t, { 'CLAUDE.md': mine });
+    assert.equal(p.write().status, 0, mine);
+    assert.equal(p.show().section, BODY, mine);
+    fs.appendFileSync(path.join(p.dir, 'CLAUDE.md'), mine);
+    assert.equal(p.write('## Second').status, 0, mine);
+    assert.equal(p.read('CLAUDE.md'), `${mine}\n${START}\n## Second\n${END}\n${mine}`);
+  }
+});
+
+test('a fence directly above the markers: an example is left alone, and a doubtful one is refused', (t) => {
+  const pair = [START, 'x', END].join('\n');
+  for (const example of ['```html\n' + pair + '\n```\n', '~~~ md\n' + pair + '\n~~~\n', '# A\n```\n' + pair + '\n```\n']) {
+    const p = project(t, { 'CLAUDE.md': example });
+    assert.equal(p.show().section, null, example);
+    assert.equal(p.write().status, 0);
+    assert.equal(p.write('## Second').status, 0);
+    assert.equal(p.read('CLAUDE.md'), `${example}\n${START}\n## Second\n${END}\n`);
+  }
+  // The fence may close an earlier block, and then this is the section: adding another would double it.
+  for (const doubtful of ['```\na\n```\n' + pair + '\n', '1. a\n   ```sh\n   b\n   ```\n' + pair + '\n', '- a\n  ```sh\n' + pair + '\n']) {
+    const p = project(t, { 'CLAUDE.md': doubtful });
+    const r = p.run(['show'], '');
+    assert.equal(r.status, 1, doubtful);
+    assert.match(r.stderr, /cannot tell.*empty line above/);
+    assert.equal(p.read('CLAUDE.md'), doubtful);
+  }
+  // Not a fence: inline code on a line of its own.
+  const inline = project(t, { 'CLAUDE.md': '```a```\n' + pair + '\n' });
+  assert.equal(inline.show().section, 'x\n');
+});
+
+test('an update keeps the bytes that touch the section: a byte-order mark before it, spaces after it', (t) => {
+  for (const [before, after] of [['\uFEFF', '\n'], ['\uFEFF', '\r\n'], ['# A\n\uFEFF', '\n'], ['', ' \t\nmine'], ['', '']]) {
+    const p = project(t, { 'CLAUDE.md': before + START + '\nold\n' + END + after });
+    assert.equal(p.write('new').status, 0);
+    const eol = after.startsWith('\r') ? '\r\n' : '\n';
+    assert.equal(p.read('CLAUDE.md'), before + [START, 'new', END].join(eol) + after);
+  }
 });
 
 test('one file under two names is one file, on every run', (t) => {

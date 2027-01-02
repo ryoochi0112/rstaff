@@ -29,7 +29,7 @@ Each job gets its own plugin, and each plugin names its skills from one theme. T
 1. **One short word.** At most six letters, easy to type and to say.
 2. **From the theme of its plugin,** and it should fit what the command does without an explanation. If you have to explain it twice, change it.
 3. **Fun name, plain description.** The description starts with what the command does, in words a newcomer would search for.
-4. **Plain names where it is serious, in every plugin.** Anything that cannot be undone, or that you need when something is broken, says exactly what it does.
+4. **Plain names where it is serious, in every plugin.** Anything that guards quality, that cannot be undone, or that you need when something is broken, says exactly what it does.
 5. **Never a built-in name** of Claude Code. `maintainer/builtin-names.json` lists them.
 6. **Rename only for a good reason.** People remember names. A rename goes in the changelog.
 

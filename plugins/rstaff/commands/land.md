@@ -1,5 +1,5 @@
 ---
-description: Release Manager — merge an approved PR, watch the deploy, and verify production health (canary). Human-gated before the merge. Follows the PR.
+description: Merge an approved PR, watch the deploy, and verify production health (canary). Human-gated before the merge. Follows the PR.
 argument-hint: [PR number] [prod-url]
 allowed-tools: Bash, Read, Grep, Glob, Skill
 ---

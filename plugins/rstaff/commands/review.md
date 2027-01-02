@@ -1,5 +1,5 @@
 ---
-description: Reviewer — run one review round on the current branch. Runs verify, has pstack:interrogate review the diff in a fresh subagent, and records the round for /rstaff:land. Enforces writer≠reviewer.
+description: Run one review round on the current branch. Runs verify, has pstack:interrogate review the diff in a fresh subagent, and records the round for /rstaff:land. Enforces writer≠reviewer.
 argument-hint: [base ref, optional]
 allowed-tools: Agent, Task, Bash, Read, Grep, Glob
 ---
