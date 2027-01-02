@@ -16,7 +16,7 @@ const { locate } = require('./locate.js');
 
 const SELF = 'scripts/hook-bridge.js';
 // The rstaff plugins that ship hooks. Other plugins' hooks are not rstaff's to run.
-const PLUGINS = ['rstaff', 'rstaff-usage', 'rstaff-engineer', 'rstaff-backlog'];
+const PLUGINS = ['rstaff'];
 // Resolved at run time through the plugin registry, so a new version needs no new entry.
 const COMMAND = 'node "$(jq -r \'.plugins["rstaff@rstaff"][0].installPath\' '
   + `"\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json")/${SELF}"`;

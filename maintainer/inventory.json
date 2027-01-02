@@ -277,8 +277,8 @@
   },
   {
    "from": "plugin/commands/cockpit.md",
-   "to": "plugins/rstaff-backlog/commands/cockpit.md",
-   "dest": "rstaff-backlog"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/codex.md",
@@ -297,8 +297,8 @@
   },
   {
    "from": "plugin/commands/doc.md",
-   "to": "plugins/rstaff-delegation/commands/doc.md",
-   "dest": "rstaff-delegation"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/doctor.md",
@@ -317,13 +317,13 @@
   },
   {
    "from": "plugin/commands/interview.md",
-   "to": "plugins/rstaff-pm/commands/interview.md",
-   "dest": "rstaff-pm"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/land.md",
-   "to": "plugins/rstaff-engineer/commands/land.md",
-   "dest": "rstaff-engineer"
+   "to": "plugins/rstaff/commands/land.md",
+   "dest": "rstaff"
   },
   {
    "from": "plugin/commands/plan.md",
@@ -332,8 +332,8 @@
   },
   {
    "from": "plugin/commands/qa.md",
-   "to": "plugins/rstaff-engineer/commands/qa.md",
-   "dest": "rstaff-engineer"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/replan.md",
@@ -342,8 +342,8 @@
   },
   {
    "from": "plugin/commands/research.md",
-   "to": "plugins/rstaff-engineer/commands/research.md",
-   "dest": "rstaff-engineer"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/review.md",
@@ -352,8 +352,8 @@
   },
   {
    "from": "plugin/commands/secaudit.md",
-   "to": "plugins/rstaff-engineer/commands/secaudit.md",
-   "dest": "rstaff-engineer"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/ship.md",
@@ -362,18 +362,18 @@
   },
   {
    "from": "plugin/commands/spec.md",
-   "to": "plugins/rstaff-pm/commands/spec.md",
-   "dest": "rstaff-pm"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/usage.md",
-   "to": "plugins/rstaff-usage/commands/spend.md",
-   "dest": "rstaff-usage"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/commands/write.md",
-   "to": "plugins/rstaff-delegation/commands/write.md",
-   "dest": "rstaff-delegation"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/guards/pii-denylist.sha256",
@@ -392,13 +392,13 @@
   },
   {
    "from": "plugin/hooks/guard-context.js",
-   "to": "plugins/rstaff-usage/hooks/guard-context.js",
-   "dest": "rstaff-usage"
+   "to": "plugins/rstaff/hooks/guard-context.js",
+   "dest": "rstaff"
   },
   {
    "from": "plugin/hooks/guard-skill.js",
-   "to": "plugins/rstaff-usage/hooks/guard-skill.js",
-   "dest": "rstaff-usage"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/hooks/hooks.json",
@@ -417,13 +417,13 @@
   },
   {
    "from": "plugin/hooks/session-start.js",
-   "to": "plugins/rstaff/hooks/session-start.js",
-   "dest": "rstaff"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/hooks/usage-capture.js",
-   "to": "plugins/rstaff-usage/hooks/usage-capture.js",
-   "dest": "rstaff-usage"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/hooks/verify-recorder.js",
@@ -447,13 +447,13 @@
   },
   {
    "from": "plugin/rules/git-workflow.md",
-   "to": "plugins/rstaff-engineer/rules/git-workflow.md",
-   "dest": "rstaff-engineer"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/rules/loop-brakes.md",
-   "to": "plugins/rstaff-engineer/rules/loop-brakes.md",
-   "dest": "rstaff-engineer"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/rules/peer-plugins.md",
@@ -462,8 +462,8 @@
   },
   {
    "from": "plugin/rules/review-severity.md",
-   "to": "plugins/rstaff-engineer/rules/review-severity.md",
-   "dest": "rstaff-engineer"
+   "to": "plugins/rstaff/rules/review-severity.md",
+   "dest": "rstaff"
   },
   {
    "from": "plugin/rules/security.md",
@@ -472,18 +472,18 @@
   },
   {
    "from": "plugin/rules/session-hygiene.md",
-   "to": "plugins/rstaff-engineer/rules/session-hygiene.md",
-   "dest": "rstaff-engineer"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/rules/surgical-changes.md",
-   "to": "plugins/rstaff-engineer/rules/surgical-changes.md",
-   "dest": "rstaff-engineer"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/rules/testing.md",
-   "to": "plugins/rstaff-engineer/rules/testing.md",
-   "dest": "rstaff-engineer"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/schemas/task-review.schema.json",
@@ -492,8 +492,8 @@
   },
   {
    "from": "plugin/scripts/cockpit.js",
-   "to": "plugins/rstaff-backlog/scripts/cockpit.js",
-   "dest": "rstaff-backlog"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/scripts/consult-astra.js",
@@ -507,8 +507,8 @@
   },
   {
    "from": "plugin/scripts/delegate.js",
-   "to": "plugins/rstaff-delegation/scripts/delegate.js",
-   "dest": "rstaff-delegation"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/scripts/doctor.js",
@@ -517,32 +517,12 @@
   },
   {
    "from": "plugin/scripts/lib-backlog.js",
-   "to": "plugins/rstaff/scripts/lib-backlog.js",
-   "dest": "rstaff"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": null,
    "to": "plugins/rstaff/scripts/hook-bridge.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/scripts/notes.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/templates/notes-page.html",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/scripts/repeats.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/scripts/repo-profile.js",
    "dest": "rstaff"
   },
   {
@@ -558,11 +538,6 @@
   {
    "from": null,
    "to": "plugins/rstaff/scripts/nbgate.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/scripts/nbgate-expand.js",
    "dest": "rstaff"
   },
   {
@@ -602,18 +577,18 @@
   },
   {
    "from": "plugin/scripts/lib-state.js",
-   "to": "plugins/rstaff-backlog/scripts/lib-state.js",
-   "dest": "rstaff-backlog"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/scripts/route.js",
-   "to": "plugins/rstaff-delegation/scripts/route.js",
-   "dest": "rstaff-delegation"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/scripts/usage.js",
-   "to": "plugins/rstaff-usage/scripts/usage.js",
-   "dest": "rstaff-usage"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/scripts/verify-run.js",
@@ -662,8 +637,8 @@
   },
   {
    "from": "plugin/skills/grilling/SKILL.md",
-   "to": "plugins/rstaff-pm/skills/grilling/SKILL.md",
-   "dest": "rstaff-pm"
+   "to": "plugins/rstaff/skills/grilling/SKILL.md",
+   "dest": "rstaff"
   },
   {
    "from": "plugin/skills/harness-validation/SKILL.md",
@@ -732,8 +707,8 @@
   },
   {
    "from": "plugin/templates/brief-doc.md",
-   "to": "plugins/rstaff-delegation/templates/brief-doc.md",
-   "dest": "rstaff-delegation"
+   "to": null,
+   "dest": "deleted"
   },
   {
    "from": "plugin/templates/experiment-record.md",
@@ -952,228 +927,58 @@
   },
   {
    "from": null,
-   "to": "plugins/rstaff-backlog/.claude-plugin/plugin.json",
-   "dest": "rstaff-backlog"
+   "to": "plugins/rstaff/commands/review.md",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-backlog/hooks/lib.js",
-   "dest": "rstaff-backlog"
+   "to": "plugins/rstaff/evals/grilling-compliance/one-question-before-design/case.yaml",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-backlog/scripts/locate.js",
-   "dest": "rstaff-backlog"
+   "to": "plugins/rstaff/evals/grilling-trigger/01/case.yaml",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-delegation/.claude-plugin/plugin.json",
-   "dest": "rstaff-delegation"
+   "to": "plugins/rstaff/evals/grilling-trigger/02/case.yaml",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-delegation/hooks/lib.js",
-   "dest": "rstaff-delegation"
+   "to": "plugins/rstaff/evals/grilling-trigger/03/case.yaml",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-delegation/scripts/locate.js",
-   "dest": "rstaff-delegation"
+   "to": "plugins/rstaff/evals/grilling-trigger/04/case.yaml",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-engineer/.claude-plugin/plugin.json",
-   "dest": "rstaff-engineer"
+   "to": "plugins/rstaff/evals/grilling-trigger/05/case.yaml",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-engineer/commands/review.md",
-   "dest": "rstaff-engineer"
+   "to": "plugins/rstaff/evals/grilling-trigger/06/case.yaml",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-compliance/interview-asks-nothing-when-settled/case.yaml",
-   "dest": "rstaff-pm"
+   "to": "plugins/rstaff/evals/grilling-trigger/07/case.yaml",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-compliance/interview-decides-design-picks/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-compliance/one-question-before-design/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-trigger/01/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-trigger/02/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-trigger/03/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-trigger/04/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-trigger/05/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-trigger/06/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-trigger/07/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/grilling-trigger/loss-probe/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/rules/pstack-precedence.md",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/rules/superpowers-precedence.md",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/scripts/locate.js",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-usage/.claude-plugin/plugin.json",
-   "dest": "rstaff-usage"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/hooks/guard-research.js",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/hooks/hooks.json",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/hooks/lib.js",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-usage/hooks/hooks.json",
-   "dest": "rstaff-usage"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-usage/hooks/lib.js",
-   "dest": "rstaff-usage"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-usage/scripts/locate.js",
-   "dest": "rstaff-usage"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/commands/setup.md",
+   "to": "plugins/rstaff/evals/grilling-trigger/loss-probe/case.yaml",
    "dest": "rstaff"
   },
   {
    "from": null,
    "to": "plugins/rstaff/scripts/locate.js",
    "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/scripts/setup.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/scripts/lib-memory.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/scripts/lib-recipes.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/recipes.md",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/hooks/route.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/route-corpus.tsv",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/hooks/session-end.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/hooks/store-snapshot.js",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/commands/note.md",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/commands/prune.md",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff/commands/repeats.md",
-   "dest": "rstaff"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/.claude-plugin/plugin.json",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/scripts/locate.js",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/agents/critic.md",
-   "dest": "rstaff-pm"
   },
   {
    "from": null,
@@ -1337,26 +1142,6 @@
   },
   {
    "from": null,
-   "to": "plugins/rstaff-engineer/samples/slugify/Makefile",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/samples/slugify/TASK.md",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/samples/slugify/slugify.js",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-engineer/samples/slugify/slugify.test.js",
-   "dest": "rstaff-engineer"
-  },
-  {
-   "from": null,
    "to": "maintainer/ablate/arms.js",
    "dest": "maintainer"
   },
@@ -1377,13 +1162,13 @@
   },
   {
    "from": null,
-   "to": "plugins/rstaff-pm/ablation/grilling/known-fail.md",
-   "dest": "rstaff-pm"
+   "to": "plugins/rstaff/ablation/grilling/known-fail.md",
+   "dest": "rstaff"
   },
   {
    "from": null,
-   "to": "plugins/rstaff-pm/ablation/grilling/ablation.json",
-   "dest": "rstaff-pm"
+   "to": "plugins/rstaff/ablation/grilling/ablation.json",
+   "dest": "rstaff"
   },
   {
    "from": null,
@@ -1404,161 +1189,6 @@
    "from": null,
    "to": "maintainer/community-content.js",
    "dest": "maintainer"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/commands/ticket.md",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/skills/staffing/SKILL.md",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-compliance/build-ticket-paste-line/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-compliance/build-tickets-one-go-line/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-trigger/01/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-trigger/02/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-trigger/03/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-trigger/04/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-trigger/05/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-trigger/06/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-pm/evals/staffing-trigger/07/case.yaml",
-   "dest": "rstaff-pm"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/scripts/lib-roadmap.js",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/skills/backlog-steward/SKILL.md",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-compliance/both-kinds/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-compliance/first-run-asks-goal/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-compliance/known-goal-no-question/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-trigger/01/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-trigger/02/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-trigger/03/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-trigger/04/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-trigger/05/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-trigger/06/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-trigger/07/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/scripts/lib-prune.js",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/scripts/lib-steward-pass.js",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/hooks/hooks.json",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/hooks/steward.js",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/scripts/lib-journal.js",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-trigger/08/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-compliance/idle-repo-asks-status/case.yaml",
-   "dest": "rstaff-backlog"
-  },
-  {
-   "from": null,
-   "to": "plugins/rstaff-backlog/evals/backlog-steward-compliance/retired-repo-no-question/case.yaml",
-   "dest": "rstaff-backlog"
   },
   {
    "from": null,
@@ -1682,8 +1312,8 @@
   },
   {
    "from": null,
-   "to": "plugins/rstaff-pm/scripts/spec-path.js",
-   "dest": "rstaff-pm"
+   "to": "plugins/rstaff/scripts/plugin-dir.js",
+   "dest": "rstaff"
   }
  ],
  "public_tests": [

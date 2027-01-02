@@ -23,6 +23,6 @@ test('README installs every plugin whose command it tells the user to run', () =
     stack.push(...dependencies(name));
   }
   const used = new Set([...readme.matchAll(/\/(rstaff(?:-[a-z]+)*):[a-z]/g)].map((m) => m[1]));
-  assert.ok(used.has('rstaff-backlog'), 'README names an rstaff-backlog command');
+  assert.ok(used.has('rstaff-ds'), 'README names an rstaff-ds command');
   assert.deepEqual([...used].filter((name) => !installed.has(name)).sort(), []);
 });

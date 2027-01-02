@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Online end-to-end install check (AC6'): core alone, then a layer plugin with its
-# superpowers (and, for engineer, pstack) dependency. Needs network and the claude CLI. NOT part of make verify.
+# superpowers dependency. Needs network and the claude CLI. NOT part of make verify.
 # Runs entirely in a temp HOME / CLAUDE_CONFIG_DIR; never touches the real ~/.claude.
 set -euo pipefail
 
 role=default
 if [ "$#" -ne 0 ]; then
-  if [ "$#" -eq 2 ] && [ "$1" = --role ] && { [ "$2" = pm ] || [ "$2" = ds ] || [ "$2" = ai ] || [ "$2" = engineer ]; }; then
+  if [ "$#" -eq 2 ] && [ "$1" = --role ] && { [ "$2" = ds ] || [ "$2" = ai ]; }; then
     role=$2
   else
-    echo "usage: e2e-install.sh [--role pm|ds|ai|engineer]" >&2
+    echo "usage: e2e-install.sh [--role ds|ai]" >&2
     exit 2
   fi
 fi
@@ -41,58 +41,6 @@ list_installed() {
     });'
 }
 
-if [ "$role" = pm ]; then
-  cd "$tmp/home"
-  echo "== step P1: core + PM =="
-  out=$(claude plugin marketplace add "$root" 2>&1) || { echo "$out" >&2; fail "P1 marketplace add" "could not add $root"; }
-  echo "$out"
-  if grep -qi "failed to load" <<<"$out"; then fail "P1 load" "marketplace output reports 'failed to load'"; fi
-  for p in rstaff rstaff-pm; do
-    out=$(claude plugin install "$p@rstaff" 2>&1) || { echo "$out" >&2; fail "P1 install $p" "install failed"; }
-    echo "$out"
-    if grep -qi "failed to load" <<<"$out"; then fail "P2 load" "install output reports 'failed to load'"; fi
-  done
-
-  echo "== step P2: only core + PM enabled =="
-  listP=$(list_installed)
-  echo "$listP"
-  for p in rstaff rstaff-pm; do
-    grep -q "^$p enabled " <<<"$listP" || fail "P2 enabled" "$p is not listed as enabled"
-  done
-  for p in superpowers rstaff-engineer rstaff-backlog; do
-    if grep -q "^$p " <<<"$listP"; then fail "P2 absent" "$p is installed for PM"; fi
-  done
-  out=$(claude plugin list 2>&1) || { echo "$out" >&2; fail "P2 list" "plugin list failed"; }
-  if grep -qi "failed to load" <<<"$out"; then fail "P2 load" "plugin list reports 'failed to load'"; fi
-
-  echo "== step P3: PM setup from installed core =="
-  core=$(node - <<'NODE'
-const fs = require('node:fs');
-const path = require('node:path');
-const registry = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR,
-  'plugins/installed_plugins.json'), 'utf8'));
-const entry = registry.plugins?.['rstaff@rstaff']?.find(p =>
-  typeof p.installPath === 'string' && fs.existsSync(path.join(p.installPath, 'scripts/setup.js')));
-if (!entry) throw new Error('P3: installed rstaff@rstaff core path not found');
-process.stdout.write(fs.realpathSync(entry.installPath));
-NODE
-  ) || fail "P3 core path" "cannot resolve installed core"
-  node "$core/scripts/setup.js" --home "$tmp/rstaff-home" --name acme > "$tmp/setup.json" || fail "P3 setup" "setup failed"
-  node - "$tmp/setup.json" "$tmp/rstaff-home" <<'NODE'
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const [output, home] = process.argv.slice(2);
-assert.equal(JSON.parse(fs.readFileSync(output, 'utf8')).mode, 'pm', 'P3: setup mode must be pm');
-assert.equal(fs.readFileSync(path.join(home, 'var/store/backlog/acme.md'), 'utf8'), '# Backlog — acme\n');
-assert.deepEqual(fs.readdirSync(path.join(home, 'profiles')).filter(p => p.endsWith('.md')), [],
-  'P3: PM setup must not create profiles');
-NODE
-
-  echo "e2e-install OK (pm)"
-  exit 0
-fi
-
 if [ "$role" = ds ]; then
   cd "$tmp/home"
   echo "== step S1: core + DS =="
@@ -114,7 +62,7 @@ if [ "$role" = ds ]; then
   python3 -c "import nbconvert, ipykernel" >/dev/null 2>&1 \
     || fail "S2 python deps" "nbconvert/ipykernel missing; run: python3 -m venv .venv && . .venv/bin/activate && pip install nbconvert ipykernel"
 
-  echo "== step S3: setup proposes rstaff:nbgate =="
+  echo "== step S3: sample analysis repo =="
   export GIT_CONFIG_GLOBAL=/dev/null
   repo="$tmp/analysis"
   cp -R "$root/plugins/rstaff-ds/samples/analysis" "$repo"
@@ -123,13 +71,6 @@ if [ "$role" = ds ]; then
   git -C "$repo" config user.email e2e@example.invalid
   git -C "$repo" add -A
   git -C "$repo" commit -q -m sample
-  node "$root/plugins/rstaff/scripts/setup.js" --home "$tmp/rstaff-home" --product "$repo" > "$tmp/setup-ds.json" \
-    || fail "S3 setup" "setup failed"
-  node - "$tmp/setup-ds.json" <<'NODE' || fail "S3 verify" "setup JSON does not say verify: rstaff:nbgate"
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-assert.equal(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).verify, 'rstaff:nbgate');
-NODE
 
   echo "== step S4: gate green on sample, red on seeded =="
   cd "$repo"
@@ -168,16 +109,13 @@ if [ "$role" = ai ]; then
   done
   grep -q '^superpowers ' <<<"$listS" || fail "S1 dependency" "superpowers did not arrive as a dependency"
 
-  echo "== step S2: setup declares label-exact-match =="
+  echo "== step S2: the adapter declares label-exact-match =="
   repo="$tmp/label-task"
   cp -R "$root/plugins/rstaff-ai/samples/label-task" "$repo"
-  node "$root/plugins/rstaff/scripts/setup.js" --home "$tmp/rstaff-home" --product "$repo" > "$tmp/setup-ai.json" \
-    || fail "S2 setup" "setup failed"
-  node - "$tmp/setup-ai.json" <<'NODE' || fail "S2 adapters" "setup JSON does not say adapters: [label-exact-match]"
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-assert.deepEqual(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).adapters, ['label-exact-match']);
-NODE
+  adapter="$root/plugins/rstaff-ai/scripts/adapter.js"
+  profile="$tmp/rstaff-home/profiles/label-task.md"
+  node "$adapter" declare "$repo" "$profile" || fail "S2 declare" "declare failed"
+  node "$adapter" "$profile" | grep -q '"name":"label-exact-match"' || fail "S2 adapters" "the profile does not declare label-exact-match"
 
   echo "== step S3: certify and grade offline without model calls =="
   cd "$repo"
@@ -231,141 +169,31 @@ NODE
   exit 0
 fi
 
-if [ "$role" = engineer ]; then
-  cd "$tmp/home"
-  echo "== step S1: core + engineer =="
-  for marketplace in "$root" obra/superpowers-marketplace cursor/plugins; do
-    out=$(claude plugin marketplace add "$marketplace" 2>&1) || { echo "$out" >&2; fail "S1 marketplace add" "could not add $marketplace"; }
-    echo "$out"
-    if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "marketplace output reports 'failed to load'"; fi
-  done
-  for p in rstaff rstaff-engineer; do
-    out=$(claude plugin install "$p@rstaff" 2>&1) || { echo "$out" >&2; fail "S1 install $p" "install failed"; }
-    echo "$out"
-    if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "install output reports 'failed to load'"; fi
-  done
-  listS=$(list_installed) || fail "S1 list" "cannot read installed plugins"
-  echo "$listS"
-  for p in rstaff rstaff-engineer rstaff-pm; do
-    grep -q "^$p enabled " <<<"$listS" || fail "S1 enabled" "$p is not listed as enabled"
-  done
-  grep -q '^superpowers ' <<<"$listS" || fail "S1 dependency" "superpowers did not arrive as a dependency"
-  grep -q '^pstack ' <<<"$listS" || fail "S1 dependency" "pstack did not arrive as a dependency"
-  out=$(claude plugin list 2>&1) || { echo "$out" >&2; fail "S1 list" "plugin list failed"; }
-  if grep -qi "failed to load" <<<"$out"; then fail "S1 load" "plugin list reports 'failed to load'"; fi
-
-  echo "== step S2: installed superpowers skills resolve =="
-  core=$(node - 2> "$tmp/skills-error.txt" <<'NODE'
-const fs = require('node:fs');
-const path = require('node:path');
-const plugins = path.join(process.env.CLAUDE_CONFIG_DIR, 'plugins');
-const cache = fs.realpathSync(path.join(plugins, 'cache'));
-const registry = JSON.parse(fs.readFileSync(path.join(plugins, 'installed_plugins.json'), 'utf8'));
-function installed(name) {
-  const entries = Object.entries(registry.plugins || {})
-    .filter(([id]) => id.split('@')[0] === name).flatMap(([, entries]) => entries);
-  for (const entry of entries) {
-    if (typeof entry.installPath !== 'string' || !fs.existsSync(entry.installPath)) continue;
-    const dir = fs.realpathSync(entry.installPath);
-    if (dir.startsWith(cache + path.sep) && fs.statSync(dir).isDirectory()) return dir;
-  }
-  throw new Error(`installed ${name} path not found under ${cache}`);
-}
-const names = new Set();
-function scan(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const file = path.join(dir, entry.name);
-    if (entry.isDirectory()) scan(file);
-    else if (entry.isFile()) {
-      for (const match of fs.readFileSync(file, 'utf8').matchAll(/superpowers:([a-zA-Z0-9_-]+)/g)) {
-        names.add(match[1]);
-      }
-    }
-  }
-}
-const core = installed('rstaff');
-for (const dir of [core, installed('rstaff-pm'), installed('rstaff-engineer')]) scan(dir);
-if (names.size === 0) throw new Error('no installed superpowers skill references found');
-const superpowers = installed('superpowers');
-const missing = [...names].sort().filter(name =>
-  !fs.existsSync(path.join(superpowers, 'skills', name, 'SKILL.md')));
-if (missing.length) throw new Error(`missing superpowers skills: ${missing.join(', ')}`);
-process.stdout.write(core);
-NODE
-  ) || fail "S2 skills" "$(cat "$tmp/skills-error.txt")"
-
-  echo "== step S3: setup proposes make verify =="
-  command -v make >/dev/null 2>&1 || fail "S3 make" "make missing; run: xcode-select --install"
-  export GIT_CONFIG_GLOBAL=/dev/null
-  repo="$tmp/slugify"
-  cp -R "$root/plugins/rstaff-engineer/samples/slugify" "$repo" || fail "S3 copy" "cannot copy slugify sample"
-  git -C "$repo" init -q || fail "S3 git init" "cannot initialize sample repo"
-  git -C "$repo" config user.name e2e || fail "S3 git config" "cannot set sample author"
-  git -C "$repo" config user.email e2e@example.invalid || fail "S3 git config" "cannot set sample email"
-  git -C "$repo" add -A || fail "S3 git add" "cannot stage sample"
-  git -C "$repo" commit -q -m sample || fail "S3 git commit" "cannot commit sample"
-  node "$core/scripts/setup.js" --home "$tmp/rstaff-home" --product "$repo" > "$tmp/setup-engineer.json" \
-    || fail "S3 setup" "setup failed"
-  node - "$tmp/setup-engineer.json" <<'NODE' || fail "S3 verify" "setup JSON does not say verify: make verify"
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-assert.equal(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).verify, 'make verify');
-NODE
-
-  echo "== step S4: sample red, fixed green =="
-  cd "$repo"
-  rc=0
-  make verify > "$tmp/verify-red.txt" 2>&1 || rc=$?
-  cat "$tmp/verify-red.txt"
-  [ "$rc" -ne 0 ] || fail "S4 red" "make verify must fail on the shipped sample"
-  cat > slugify.js <<'JS' || fail "S4 fix" "cannot write fixed source"
-'use strict';
-
-function slugify(text) {
-  return text.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-module.exports = { slugify };
-JS
-  make verify || fail "S4 green" "make verify must pass after the fix"
-
-  echo "e2e-install OK (engineer)"
-  exit 0
-fi
-
 echo "== step A: core alone =="
 claude plugin marketplace add "$root" || fail "A1 marketplace add (repo)" "could not add $root"
 claude plugin install rstaff@rstaff || fail "A2 install rstaff@rstaff" "install failed"
 listA=$(list_installed)
 echo "$listA"
 grep -q '^rstaff enabled ' <<<"$listA" || fail "A3 core enabled" "rstaff is not listed as enabled"
-for layer in rstaff-engineer rstaff-ai rstaff-delegation rstaff-backlog rstaff-usage rstaff-pm; do
+for layer in rstaff-ds rstaff-ai; do
   if grep -q "^$layer " <<<"$listA"; then fail "A4 core alone" "layer plugin $layer is installed after installing core only"; fi
 done
 if grep -q '^superpowers ' <<<"$listA"; then fail "A5 core alone" "superpowers present; core must not need it"; fi
 
-echo "== step B: rstaff-engineer pulls superpowers and pstack =="
+echo "== step B: rstaff-ai pulls superpowers =="
 claude plugin marketplace add obra/superpowers-marketplace || fail "B1 marketplace add (superpowers)" "could not add obra/superpowers-marketplace"
-claude plugin marketplace add cursor/plugins || fail "B1 marketplace add (pstack)" "could not add cursor/plugins"
-out=$(claude plugin install rstaff-engineer@rstaff 2>&1) || { echo "$out" >&2; fail "B2 install rstaff-engineer@rstaff" "install failed"; }
+out=$(claude plugin install rstaff-ai@rstaff 2>&1) || { echo "$out" >&2; fail "B2 install rstaff-ai@rstaff" "install failed"; }
 echo "$out"
 if grep -qi "failed to load" <<<"$out"; then fail "B3 load" "install output reports 'failed to load'"; fi
 listB=$(list_installed)
 echo "$listB"
 grep -q '^superpowers ' <<<"$listB" || fail "B4 dependency" "superpowers did not arrive as a dependency"
-grep -q '^pstack ' <<<"$listB" || fail "B4 dependency" "pstack did not arrive as a dependency"
-grep -q '^rstaff-engineer enabled ' <<<"$listB" || fail "B5 engineer enabled" "rstaff-engineer is not listed as enabled"
-grep -q '^rstaff-pm enabled ' <<<"$listB" || fail "B5 PM dependency" "rstaff-pm did not arrive as an engineer dependency"
+grep -q '^rstaff-ai enabled ' <<<"$listB" || fail "B5 ai enabled" "rstaff-ai is not listed as enabled"
 plugin_list=$(claude plugin list 2>&1) || true
 if grep -qi "failed to load" <<<"$plugin_list"; then fail "B6 load" "plugin list reports 'failed to load'"; fi
 
 # Steps C/D run install-apply.sh --install end to end, each in its own fresh
-# HOME + CLAUDE_CONFIG_DIR. A stub gemini on PATH stops the installer from running
-# a real global `npm i -g @google/gemini-cli` (a side effect outside the temp HOME).
-stub="$tmp/stub-bin"
-mkdir -p "$stub"
-printf '#!/bin/sh\nexit 0\n' > "$stub/gemini"
-chmod +x "$stub/gemini"
+# HOME + CLAUDE_CONFIG_DIR.
 fresh_env() {
   mkdir -p "$tmp/home-$1" "$tmp/claude-config-$1"
   export HOME="$tmp/home-$1" USERPROFILE="$tmp/home-$1" CLAUDE_CONFIG_DIR="$tmp/claude-config-$1"
@@ -373,20 +201,19 @@ fresh_env() {
 
 echo "== step C: install-apply.sh --install installs the default plugins =="
 fresh_env C
-outC=$(PATH="$stub:$PATH" bash "$root/install/install-apply.sh" --install 2>&1) || { echo "$outC" >&2; fail "C1 install-apply --install" "installer exited non-zero"; }
+outC=$(bash "$root/install/install-apply.sh" --install 2>&1) || { echo "$outC" >&2; fail "C1 install-apply --install" "installer exited non-zero"; }
 listC=$(list_installed)
 echo "$listC"
-for p in rstaff rstaff-pm rstaff-ds rstaff-engineer rstaff-ai rstaff-delegation rstaff-backlog rstaff-usage; do
+for p in rstaff rstaff-ds rstaff-ai; do
   grep -q "^$p enabled " <<<"$listC" || fail "C2 all enabled" "$p is not listed as enabled after --install"
 done
 grep -q '^superpowers ' <<<"$listC" || fail "C3 dependency" "superpowers did not arrive as a dependency"
-grep -q '^pstack ' <<<"$listC" || fail "C3 dependency" "pstack did not arrive as a dependency"
 plugin_list=$(claude plugin list 2>&1) || true
 if grep -qi "failed to load" <<<"$plugin_list"; then fail "C4 load" "plugin list reports 'failed to load'"; fi
 
 echo "== step D: install-apply.sh --install --core-only installs core only =="
 fresh_env D
-outD=$(PATH="$stub:$PATH" bash "$root/install/install-apply.sh" --install --core-only 2>&1) || { echo "$outD" >&2; fail "D1 install-apply --install --core-only" "installer exited non-zero"; }
+outD=$(bash "$root/install/install-apply.sh" --install --core-only 2>&1) || { echo "$outD" >&2; fail "D1 install-apply --install --core-only" "installer exited non-zero"; }
 listD=$(list_installed)
 echo "$listD"
 grep -q '^rstaff enabled ' <<<"$listD" || fail "D2 core enabled" "rstaff is not listed as enabled"

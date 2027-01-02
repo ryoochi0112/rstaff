@@ -230,17 +230,17 @@ test('CLI reports unknown and ambiguous adapter selections with exit 2', () => {
 test('CLI reports usage for an incomplete invocation', () => {
   const noProfile = runAdapter([]);
   assert.equal(noProfile.status, 2);
-  assert.equal(noProfile.stderr, 'usage: node adapter.js <profile.md> [--adapter <name>]\n');
+  assert.equal(noProfile.stderr, 'usage: node adapter.js <profile.md> [--adapter <name>] | declare <work-dir> <profile.md>\n');
 
   const noAdapterName = runAdapter(['/unused/profile.md', '--adapter']);
   assert.equal(noAdapterName.status, 2);
-  assert.equal(noAdapterName.stderr, 'usage: node adapter.js <profile.md> [--adapter <name>]\n');
+  assert.equal(noAdapterName.stderr, 'usage: node adapter.js <profile.md> [--adapter <name>] | declare <work-dir> <profile.md>\n');
 
   const unknownOption = runAdapter(['/unused/profile.md', '--unknown', 'name']);
   assert.equal(unknownOption.status, 2);
-  assert.equal(unknownOption.stderr, 'usage: node adapter.js <profile.md> [--adapter <name>]\n');
+  assert.equal(unknownOption.stderr, 'usage: node adapter.js <profile.md> [--adapter <name>] | declare <work-dir> <profile.md>\n');
 
   const extraArguments = runAdapter(['/unused/profile.md', '--adapter', 'name', 'extra']);
   assert.equal(extraArguments.status, 2);
-  assert.equal(extraArguments.stderr, 'usage: node adapter.js <profile.md> [--adapter <name>]\n');
+  assert.equal(extraArguments.stderr, 'usage: node adapter.js <profile.md> [--adapter <name>] | declare <work-dir> <profile.md>\n');
 });

@@ -4,14 +4,17 @@
   "owner": {
     "name": "ryo.ochi"
   },
-  "description": "rstaff — a Claude Code virtual engineering team. Memory, security hooks, and human gates (fresh-context writer≠reviewer review, QA, release) around the pstack and superpowers peer plugins, which do the engineering; see SECURITY.md for what each hook does and does not enforce. Refuses persona-sprawl and context bloat.",
-  "allowCrossMarketplaceDependenciesOn": ["superpowers-marketplace", "cursor-plugins"],
+  "description": "rstaff connects deciding what is worth doing with getting it done: two workflows, one shared work record, and one small Claude Code plugin with safety hooks and a fresh-context review, plus optional plugins for data science and AI work. See SECURITY.md for what each hook does and does not enforce.",
+  "allowCrossMarketplaceDependenciesOn": [
+    "superpowers-marketplace",
+    "cursor-plugins"
+  ],
   "plugins": [
     {
       "name": "rstaff",
       "source": "./plugins/rstaff",
-      "description": "Always-on memory and security hooks, the review-round breaker, and diagnostic commands.",
-      "version": "0.20.18",
+      "description": "Safety hooks, a fresh-context review, a human-gated merge, and the grilling and report skills.",
+      "version": "0.21.0",
       "author": {
         "name": "ryo.ochi"
       },
@@ -27,34 +30,16 @@
       "category": "workflow"
     },
     {
-      "name": "rstaff-pm",
-      "source": "./plugins/rstaff-pm",
-      "version": "0.20.18",
-      "description": "Product/PM toolkit: interview ideas into falsifiable tickets and tickets into specs, each judged by a fresh-context critic.",
-      "category": "workflow"
-    },
-    {
       "name": "rstaff-ds",
       "source": "./plugins/rstaff-ds",
-      "version": "0.20.18",
+      "version": "0.21.0",
       "description": "Data-science toolkit: notebook conventions and a fresh-context analysis reviewer; the notebook re-run gate lives in core.",
-      "category": "workflow"
-    },
-    {
-      "name": "rstaff-engineer",
-      "source": "./plugins/rstaff-engineer",
-      "version": "0.20.18",
-      "description": "Engineering release, QA, security-audit, and research commands with implementation conventions; pstack and superpowers drive the engineering.",
-      "author": {
-        "name": "ryo.ochi"
-      },
-      "license": "MIT",
       "category": "workflow"
     },
     {
       "name": "rstaff-ai",
       "source": "./plugins/rstaff-ai",
-      "version": "0.20.18",
+      "version": "0.21.0",
       "description": "Optional AI evaluation and controlled experimentation tools for agent-generated output.",
       "author": {
         "name": "ryo.ochi"
@@ -65,27 +50,6 @@
         "evaluation",
         "experimentation"
       ],
-      "category": "workflow"
-    },
-    {
-      "name": "rstaff-usage",
-      "source": "./plugins/rstaff-usage",
-      "version": "0.20.18",
-      "description": "Token usage accounting and context cost guards.",
-      "category": "workflow"
-    },
-    {
-      "name": "rstaff-backlog",
-      "source": "./plugins/rstaff-backlog",
-      "version": "0.20.18",
-      "description": "A live engineering dashboard, backlog upkeep (/ticket), and a backlog steward that orders each repo's backlog by a roadmap.",
-      "category": "workflow"
-    },
-    {
-      "name": "rstaff-delegation",
-      "source": "./plugins/rstaff-delegation",
-      "version": "0.20.18",
-      "description": "Routed task execution and document drafting.",
       "category": "workflow"
     }
   ]

@@ -44,7 +44,7 @@ test('e2e step C accepts the default installs and rejects one missing marketplac
   `;
   const { spawnSync } = require('node:child_process');
   const run = plugins => spawnSync('/bin/bash', ['-c', harness + step], {
-    encoding: 'utf8', env: { PATH: '/usr/bin:/bin', TEST_PLUGINS: plugins.join(' ') },
+    encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: os.tmpdir(), TEST_PLUGINS: plugins.join(' ') },
   });
   const all = run([...names, ...peers]);
   assert.equal(all.status, 0, all.stdout + all.stderr);
@@ -65,13 +65,8 @@ function assertVersionsAgree(root) {
   const locations = I.versionLocations(root);
   const checkedLocations = new Map([
     ['plugins/rstaff/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-pm/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-ds/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-engineer/.claude-plugin/plugin.json', (json) => json.version],
     ['plugins/rstaff-ai/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-usage/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-backlog/.claude-plugin/plugin.json', (json) => json.version],
-    ['plugins/rstaff-delegation/.claude-plugin/plugin.json', (json) => json.version],
     ['rstaff.json', (json) => json.version],
     ['.claude-plugin/marketplace.json', (json) => json.plugins[0].version],
   ]);
@@ -108,7 +103,7 @@ function assertVersionsAgree(root) {
     'exported JSON version locations must equal checked version locations');
   assert.equal(I.VERSION_LOCATIONS.heading.file, 'docs/ARCHITECTURE.md');
   for (const text of [
-    locations.count === 11 ? 'ELEVEN' : 'TEN',
+    locations.count === 6 ? 'SIX' : 'FIVE',
     'plugins/rstaff/.claude-plugin/plugin.json',
     'plugins/rstaff-ai/.claude-plugin/plugin.json',
     '.claude-plugin/marketplace.json',
@@ -176,29 +171,29 @@ function fixtureBumpNote(root) {
   return verdict.note;
 }
 
-test('version agreement passes without a tracked control manifest and checks ten locations', t => {
+test('version agreement passes without a tracked control manifest and checks five locations', t => {
   const root = mkVersionFixture(t);
   assertVersionsAgree(root);
-  assert.equal(I.versionLocations(root).count, 10);
+  assert.equal(I.versionLocations(root).count, 5);
   const note = fixtureBumpNote(root);
-  assert.match(note, /all TEN declared locations/);
+  assert.match(note, /all FIVE declared locations/);
   assert.doesNotMatch(note, /rstaff\.json/);
   assert.doesNotMatch(I.versionLocations(root).text, /rstaff\.json/);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '9.9.9' }));
   assertVersionsAgree(root);
-  assert.equal(I.versionLocations(root).count, 10);
+  assert.equal(I.versionLocations(root).count, 5);
 });
 
-test('version agreement rejects a mismatched tracked control manifest and checks eleven locations', t => {
+test('version agreement rejects a mismatched tracked control manifest and checks six locations', t => {
   const root = mkVersionFixture(t);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '9.9.9' }));
   execFileSync('git', ['add', 'rstaff.json'], { cwd: root });
-  assert.equal(I.versionLocations(root).count, 11);
-  assert.match(I.versionLocations(root).text, /ELEVEN.*rstaff\.json/);
+  assert.equal(I.versionLocations(root).count, 6);
+  assert.match(I.versionLocations(root).text, /SIX.*rstaff\.json/);
   assert.throws(() => assertVersionsAgree(root), /version mismatch:.*rstaff\.json=9\.9\.9/);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '1.2.3' }));
   assertVersionsAgree(root);
-  assert.match(fixtureBumpNote(root), /all ELEVEN declared locations.*rstaff\.json/);
+  assert.match(fixtureBumpNote(root), /all SIX declared locations.*rstaff\.json/);
 });
 
 test('driftVerdict: differing versions are a FAIL an update can fix', () => {
@@ -218,7 +213,7 @@ test('driftVerdict: same version + moved plugins/rstaff/ is the silent case — 
   assert.match(v.note, /differs from the installed copy \(ae8b513\) across 24 commit\(s\)/);
   assert.match(v.note, /version is bumped/);
   assert.match(v.note, /Run: make release/);
-  assert.match(v.note, /ELEVEN/);
+  assert.match(v.note, /SIX/);
   assert.match(v.note, /docs\/ARCHITECTURE\.md/);
 });
 
@@ -457,39 +452,13 @@ function mkDriftedHome(tag, declared, installed) {
   return { dir, fakeHome };
 }
 
-test('session-start surfaces install drift, in any repo', () => {
-  const { dir, fakeHome } = mkDriftedHome('drift-hook', '9.9.9', '0.0.1');
-  const r = execFileSync(process.execPath, [path.join(HOOKS, 'session-start.js')], {
-    input: JSON.stringify({ cwd: dir }),
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: fakeHome, RSTAFF_HOME: dir },
-  });
-  const ctx = JSON.parse(r).hookSpecificOutput.additionalContext;
-  assert.match(ctx, /install drift/i, 'a stale install must be announced at session start');
-  assert.match(ctx, /0\.0\.1/, 'must name the version actually running');
-  assert.match(ctx, /9\.9\.9/, 'must name the version this repo declares');
-});
-
-test('session-start stays quiet when the install is current', () => {
-  const { dir, fakeHome } = mkDriftedHome('drift-clean', '1.2.3', '1.2.3');
-  const r = execFileSync(process.execPath, [path.join(HOOKS, 'session-start.js')], {
-    input: JSON.stringify({ cwd: dir }),
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: fakeHome, RSTAFF_HOME: dir },
-  });
-  // A matching version must raise no drift alarm. The recipe map prints in
-  // every session, so the output is not empty; it must not name drift.
-  const ctx = JSON.parse(r).hookSpecificOutput.additionalContext;
-  assert.doesNotMatch(ctx, /install drift/i, `expected no drift alarm, got: ${ctx}`);
-});
-
 test('health never reports "all green" while a WARN is present', () => {
   // rstaff.json present but no profiles/ dir → check 4 WARNs in --static mode.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-health-warn-'));
   fs.writeFileSync(path.join(dir, 'rstaff.json'), '{"rstaff":"control-repo"}');
   const out = execFileSync(process.execPath, [HEALTH, '--static', '--json'], {
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, RSTAFF_HOME: dir, RSTAFF_GEMINI_PROJECT: 'fixture-project' },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir(), RSTAFF_HOME: dir, RSTAFF_GEMINI_PROJECT: 'fixture-project' },
   });
   const report = JSON.parse(out);
   const warns = report.results.filter((r) => r.status === 'WARN');
@@ -509,7 +478,7 @@ test('health still says all green when everything passes', () => {
   fs.mkdirSync(path.join(dir, 'profiles'));
   const out = execFileSync(process.execPath, [HEALTH, '--static', '--json'], {
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, RSTAFF_HOME: dir, RSTAFF_GEMINI_PROJECT: 'fixture-project' },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir(), RSTAFF_HOME: dir, RSTAFF_GEMINI_PROJECT: 'fixture-project' },
   });
   const report = JSON.parse(out);
   assert.deepEqual(report.results.filter((r) => r.status !== 'PASS'), [], 'fixture must be all-PASS');
@@ -537,14 +506,49 @@ test('drift notes name plugins/<id>/, never the bare plugin/ directory', () => {
   }
 });
 
-test('session-start drift message says edits to plugins/, not plugin/', () => {
-  const { dir, fakeHome } = mkDriftedHome('drift-dir', '9.9.9', '0.0.1');
-  const r = execFileSync(process.execPath, [path.join(HOOKS, 'session-start.js')], {
-    input: JSON.stringify({ cwd: dir }),
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: fakeHome, RSTAFF_HOME: dir },
-  });
-  const ctx = JSON.parse(r).hookSpecificOutput.additionalContext;
-  assert.match(ctx, /edits to plugins\//, 'must point at plugins/');
-  assert.doesNotMatch(ctx, BARE_PLUGIN_DIR);
+test('health checks the folder a local install loads from, not the cached copy', t => {
+  const root = path.join(__dirname, '..', '..');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-in-place-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const clone = path.join(home, 'clone');
+  for (const dir of ['plugins', 'maintainer', '.claude-plugin']) fs.cpSync(path.join(root, dir), path.join(clone, dir), { recursive: true });
+  const folder = path.join(clone, 'plugins', 'rstaff');
+  const cache = path.join(home, 'cache', 'rstaff');
+  fs.cpSync(folder, cache, { recursive: true });
+  const config = path.join(home, '.claude');
+  fs.mkdirSync(path.join(config, 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(config, 'plugins', 'known_marketplaces.json'), JSON.stringify({ rstaff: { source: { source: 'directory', path: clone } } }));
+  fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'rstaff@rstaff': [{ version: '0.0.1', installPath: cache }] } }));
+  const bin = path.join(home, 'bin');
+  fs.mkdirSync(bin);
+  const health = (readFromFolder, extra = {}) => {
+    fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}
+console.log(JSON.stringify(process.argv[3] === 'marketplace' ? [{ name: 'rstaff' }]
+  : [{ id: 'rstaff@rstaff', enabled: true, installPath: ${JSON.stringify(cache)}, readFromFolder: ${JSON.stringify(readFromFolder)} }]));
+`, { mode: 0o755 });
+    const r = execFileSync('/bin/bash', ['-c', '"$0" "$1" --json || true', process.execPath, path.join(folder, 'scripts', 'health.js')],
+      { cwd: home, encoding: 'utf8', env: { HOME: home, CLAUDE_CONFIG_DIR: config, PATH: `${bin}:/usr/bin:/bin`, ...extra } });
+    return Object.fromEntries(JSON.parse(r).results.map(row => [row.check, row]));
+  };
+  const good = health(folder);
+  // The registry still says 0.0.1, but that copy does not run.
+  assert.equal(good['installed copy current'].status, 'PASS', good['installed copy current'].note);
+  assert.match(good['installed copy current'].note, /loads in place from .*clone\/plugins\/rstaff/);
+  assert.equal(good['guard self-test (installed copy)'].status, 'PASS');
+  fs.writeFileSync(path.join(folder, 'hooks', 'guard-bash.js'), 'process.exit(0);\n');
+  const broken = health(folder)['guard self-test (installed copy)'];
+  assert.equal(broken.status, 'FAIL', 'the running guard is broken');
+  assert.match(broken.note, /fix: the hooks run from this folder, so correct or restore them there/);
+  assert.doesNotMatch(broken.note, /make release/);
+  // Under a policy that blocks plugin hooks, the hook bridge runs the cached copy instead.
+  const policy = path.join(home, 'managed.json');
+  fs.writeFileSync(policy, '{"allowManagedHooksOnly":true}');
+  const bridged = health(folder, { RSTAFF_MANAGED_SETTINGS: policy });
+  assert.equal(bridged['installed copy current'].status, 'FAIL', bridged['installed copy current'].note);
+  assert.match(bridged['installed copy current'].note, /claude plugin update rstaff@rstaff/);
+  assert.ok(bridged['guard self-test (installed copy)'].note.includes(cache));
+  // A copy that does load from the cache keeps the version check.
+  const cached = health(undefined);
+  assert.equal(cached['installed copy current'].status, 'FAIL');
+  assert.equal(cached['guard self-test (installed copy)'].status, 'PASS');
 });

@@ -12,18 +12,15 @@ const MAX_LINES = 500;
 // all skill directories under plugins/*/skills/.
 const SKILL_ROSTER = [
   'agent-evaluation',
-  'backlog-steward',
   'data-science',
   'experiment-design',
   'grilling',
   'harness-validation',
   'model-experiment',
   'report',
-  'staffing',
 ];
 
 // Pinned superpowers skills rstaff may cite; changes are conscious convention decisions.
-// Keep in sync with Required disciplines in engineer rules/superpowers-precedence.md.
 const PEER_TABLE_SKILLS = [
   'superpowers:test-driven-development',
   'superpowers:systematic-debugging',
@@ -37,10 +34,6 @@ const PEER_TABLE_SKILLS = [
 const PEER_EXTRA_SKILLS = [
   // Planning discipline; kept pinned for prose that names it.
   'superpowers:writing-plans',
-  // superpowers-precedence.md names this sibling explicitly.
-  'superpowers:subagent-driven-development',
-  // session-hygiene.md routes parallel fan-out here, next to pstack:swarm.
-  'superpowers:dispatching-parallel-agents',
 ];
 
 // Retain the T2 interface name as the table pin; R3 checks the table plus extras.
@@ -48,10 +41,7 @@ const PEER_SKILL_ALLOWLIST = PEER_TABLE_SKILLS;
 
 // Edits must be conscious convention decisions.
 const EXTERNAL_COMMAND_ALLOWLIST = [
-  // Host browser tooling supplies this command; the QA description references it.
-  '/browse',
-  // The pstack peer plugin (pstack@cursor-plugins) supplies these; see
-  // engineer rules/pstack-precedence.md.
+  // The pstack peer plugin (pstack@cursor-plugins) supplies these.
   '/pstack:poteto-mode',
   '/pstack:figure-it-out',
   '/pstack:interrogate',

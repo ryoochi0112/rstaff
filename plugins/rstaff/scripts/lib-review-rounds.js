@@ -9,9 +9,7 @@ const path = require('path');
 const os = require('os');
 const { spawnSync } = require('child_process');
 const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
-const { render } = require('./lib-recipes.js');
-const usageRoot = require('./locate.js').locate('rstaff-usage');
-const usage = usageRoot ? require(path.join(usageRoot, 'scripts', 'usage.js')) : null;
+const { pluginDir } = require('./plugin-dir.js');
 const fs = lib.fs;
 
 const COMMANDS = new Set(['status', 'record', 'reset', 'stepback']);
@@ -189,9 +187,8 @@ function currency(state, cwd) {
   return { ...result, current, moved, reason: `working tree changed since round ${round.n}` };
 }
 
-// A task verdict carries the writer's delegate label and
-// ledger attempt, so /rstaff-usage:spend can join it to the writer row and report pass rate per
-// model@effort. Both or neither; untagged records behave exactly as before.
+// A task verdict can name the writer's label and attempt, kept with the round as
+// evidence. Both or neither; untagged records behave exactly as before.
 function verdictTag({ mode, label, attempt }) {
   const hasLabel = label !== undefined && label !== null;
   const hasAttempt = attempt !== undefined && attempt !== null;
@@ -211,10 +208,10 @@ function record(home, repo, branch, details, options = {}) {
   try {
     tag = verdictTag(details || {});
   } catch (e) {
-    // The CLI is the review gate's evidence step: a bad telemetry tag must not
+    // The CLI is the review gate's evidence step: a bad tag must not
     // lose the verdict, so it falls back to an untagged round with a warning.
     if (!options.lenientTag) throw e;
-    lib.warn(`review verdict recorded without usage tag: ${e.message}`);
+    lib.warn(`review verdict recorded without its tag: ${e.message}`);
     tag = null;
   }
   const state = read(home, repo, branch);
@@ -227,20 +224,7 @@ function record(home, repo, branch, details, options = {}) {
   if (mode === 'whole' && verdict === 'block') state.streak += 1;
   if (mode === 'whole' && verdict === 'pass') state.streak = 0;
   state.tripped = state.streak >= 2;
-  const written = write(state, home, repo, branch);
-  // Telemetry never blocks the review gate: the round is already durable.
-  if (tag && usage) {
-    try {
-      usage.appendRecord(path.join(home, 'var', 'usage.jsonl'), {
-        id: `verdict:${tag.label}:${tag.attempt}:${round.ts}`, timestamp: round.ts,
-        adapter: 'review', mode: 'verdict', model: '-', label: tag.label,
-        attempt: tag.attempt, verdict, measured: false,
-      });
-    } catch (e) {
-      lib.warn(`review verdict not appended to usage log: ${e.message}`);
-    }
-  }
-  return written;
+  return write(state, home, repo, branch);
 }
 
 // A tripped breaker owes a step-back: a figure-it-out decision log (stepback)
@@ -269,7 +253,7 @@ const isDecisionRow = (line) => {
 // --home makes the printed commands act on this record's state file from any
 // directory; the receipt path is absolute, so stepback needs no --cwd.
 function stepBackRefusal(home, repo, branch) {
-  const skill = render('~/.claude/plugins/cache/*/pstack/*/skills/figure-it-out/SKILL.md');
+  const skill = `${pluginDir('pstack') || '~/.claude/plugins/cache/*/pstack/*'}/skills/figure-it-out/SKILL.md`;
   const abs = path.resolve(home);
   return [
     `review circuit breaker is tripped on ${repo}/${branch}; nothing was recorded.`,

@@ -17,6 +17,7 @@ install/
 maintainer/
 plugins/
 test/
+workflows/
 !docs/research/
 !maintainer/public-overlay/
 # Explicit file registrations below are covered by the maintainer/ and test/ prefixes.

@@ -85,36 +85,17 @@ test('plugins have no static maintainer require and dynamic loads are existence 
     const calls = source.match(/require\s*\([^;\n]*\)/g) || [];
     for (const call of calls) assert.doesNotMatch(call, /maintainer/, `${file}: ${call}`);
     if (!source.includes("'maintainer'")) continue;
-    assert.ok(['hooks/session-start.js', 'scripts/health.js'].some(suffix => file === path.join(ROOT, 'plugins/rstaff', suffix)), file);
+    assert.equal(file, path.join(ROOT, 'plugins/rstaff/scripts/health.js'));
     assert.match(source, /if \((?:fs\.existsSync|exists)\(installCheck\)\)\s*\{\s*const v = require\(installCheck\)/, file);
-    if (file.endsWith('health.js')) {
-      assert.match(source, /if \(exists\(selfTest\) && exists\(corpus\)\)/);
-    }
+    assert.match(source, /if \(exists\(selfTest\) && exists\(corpus\)\)/);
   }
 });
 
-test('core session-start without maintainer skips its load silently and preserves the profile', t => {
-  const home = temporary(t);
-  const core = path.join(home, 'plugins/rstaff');
-  fs.cpSync(path.join(ROOT, 'plugins/rstaff'), core, { recursive: true });
-  write(path.join(home, 'rstaff.json'), '{}');
-  write(path.join(home, 'profiles', `${require('../../plugins/rstaff/hooks/lib.js').slug(home)}.md`), '# Profile sentinel\n');
-  // Observe load attempts as well as errors: the hook catches failures, so stderr
-  // alone cannot prove that the missing module was skipped before require.
-  const preload = path.join(home, 'observe.js');
-  write(preload, `const Module = require('node:module');
-const original = Module._load;
-Module._load = function(request, ...args) {
-  if (request.includes('lib-install.js')) process.stderr.write('INSTALL_LOAD_ATTEMPT');
-  return original.call(this, request, ...args);
-};\n`);
-  const result = spawnSync(process.execPath, ['--require', preload, path.join(core, 'hooks/session-start.js')], {
-    input: JSON.stringify({ cwd: home }), encoding: 'utf8', cwd: home,
-    env: { PATH: process.env.PATH, HOME: home, RSTAFF_HOME: home, CLAUDE_CONFIG_DIR: path.join(home, 'config') },
-  });
-  assert.equal(result.status, 0);
-  assert.equal(result.stderr, '');
-  const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
-  assert.match(context, /Profile sentinel/);
-  assert.doesNotMatch(context, /install drift/);
+// Without HOME, node falls back to the account's real home folder, so a hook under test
+// writes into the developer's own ~/.rstaff and /rstaff:health then sees live hooks.
+test('a test that builds its own environment for a child process sets HOME', () => {
+  const bare = walk(path.join(ROOT, 'test')).filter(file => file.endsWith('.js')).flatMap(file =>
+    fs.readFileSync(file, 'utf8').split('\n').flatMap((line, i) =>
+      /env: \{ PATH:/.test(line) && !/(?<![_A-Z])HOME:/.test(line) ? [`${path.relative(ROOT, file)}:${i + 1}`] : []));
+  assert.deepEqual(bare, []);
 });

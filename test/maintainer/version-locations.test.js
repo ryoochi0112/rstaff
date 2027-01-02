@@ -45,8 +45,8 @@ function fixtureBumpNote(root) {
 
 function assertKept(v) {
   assert.ok(v.json.includes('rstaff.json'));
-  assert.equal(v.count, 11);
-  assert.match(v.text, /ELEVEN/);
+  assert.equal(v.count, 6);
+  assert.match(v.text, /SIX/);
   assert.match(v.text, /rstaff\.json/);
 }
 
@@ -91,21 +91,21 @@ test('a git error keeps rstaff.json in the checked locations', t => {
 test('an untracked rstaff.json is still dropped when git succeeds', t => {
   const root = mkVersionFixture(t);
   const v = I.versionLocations(root);
-  assert.equal(v.count, 10);
-  assert.match(v.text, /all TEN declared/);
+  assert.equal(v.count, 5);
+  assert.match(v.text, /all FIVE declared/);
   assert.doesNotMatch(v.text, /rstaff\.json/);
-  assert.match(fixtureBumpNote(root), /all TEN declared/);
+  assert.match(fixtureBumpNote(root), /all FIVE declared/);
 });
 
 test('the count word follows the list length through the locations parameter', t => {
   const root = mkVersionFixture(t);
   const mk = n => Array.from({ length: n }, (_, i) => `f${i}.json`);
   // n files plus the heading the text always names.
-  for (const [n, want] of [[9, 'TEN'], [12, 'THIRTEEN'], [19, '20']]) {
+  for (const [n, want] of [[4, 'FIVE'], [7, 'EIGHT'], [19, '20']]) {
     const v = I.versionLocations(root, undefined, mk(n));
     assert.equal(v.count, n + 1);
     assert.match(v.text, new RegExp(`all ${want} declared`));
-    assert.doesNotMatch(v.text, /ELEVEN|TWELVE/);
+    assert.doesNotMatch(v.text, /SIX|SEVEN/);
   }
 });
 
@@ -118,7 +118,7 @@ test('a copy of the default list counts the same as the default', t => {
   assert.equal(byDefault.text, I.VERSION_LOCATIONS_TEXT);
 });
 
-test('a tracked rstaff.json gives eleven locations', t => {
+test('a tracked rstaff.json gives six locations', t => {
   const root = mkVersionFixture(t);
   fs.writeFileSync(path.join(root, 'rstaff.json'), JSON.stringify({ version: '1.2.3' }));
   execFileSync('git', ['add', 'rstaff.json'], { cwd: root });

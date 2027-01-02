@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Skill-diff eval gate: `make evals SKILL=<s>` for every skill the branch touches, and
 # `make evals SKILL=<s> CASE=<case>` for every eval case whose own files or invoked command it touches.
-# A command maps to the cases whose prompt starts with it (/rstaff-pm:interview ...); a command
+# A command maps to the cases whose prompt starts with it (/rstaff:review ...); a command
 # no case invokes runs nothing. A file directly in a suite dir runs the whole suite; a gone case is skipped.
 # Usage: make evals-changed, or maintainer/skill-diff-evals.sh [changed path ...].
 # With no arguments it diffs HEAD against the real base, origin/<origin HEAD>.

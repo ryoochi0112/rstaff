@@ -13,8 +13,7 @@ const ROOT = path.join(__dirname, '..');
 // same invisible-delivery failure in a different costume.
 const NOT_HOOKS = new Set(['lib.js', 'secret-patterns.js']);
 
-// rstaff-backlog ships one hook, the always-on steward.
-for (const [plugin, minHooks] of [['rstaff', 3], ['rstaff-usage', 3], ['rstaff-backlog', 1], ['rstaff-engineer', 1]]) {
+for (const [plugin, minHooks] of [['rstaff', 3]]) {
 
   test(`${plugin}: every hook module is wired in hooks.json`, () => {
     const manifest = fs.readFileSync(path.join(ROOT, 'plugins', plugin, 'hooks', 'hooks.json'), 'utf8');
@@ -93,10 +92,13 @@ function mkCloneWithPluginManifest(tag) {
 }
 
 test('health reports plugin guard delivery with freshness and invocation counts', () => {
-  const dir = mkClone('deliver-plugin');
-  const { find } = healthFull(dir);
+  const without = healthFull(mkClone('deliver-plugin')).find;
+  assert.equal(without('installed copy current'), undefined);
+  assert.doesNotMatch(without('guard delivery: plugin').note, /installed copy current/, 'no pointer to a row that is not printed');
+  const { find } = healthFull(mkCloneWithPluginManifest('deliver-plugin-source'));
   const plugin = find('guard delivery: plugin');
-  assert.match(plugin.note, /version-keyed/, 'the plugin path must be labelled version-keyed');
+  assert.ok(find('installed copy current'));
+  assert.match(plugin.note, /installed copy current/, 'the row must point at the check that knows which copy runs');
   assert.match(plugin.note, /module\(s\).*invocation\(s\)/, 'modules and invocations must be distinguished');
 });
 

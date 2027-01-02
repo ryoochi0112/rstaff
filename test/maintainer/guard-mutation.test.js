@@ -38,7 +38,7 @@ function decide(dir, script, args, event, timeout) {
   const started = performance.now();
   const r = spawnSyncFileStdin(process.execPath, [path.join(dir, script), ...(args || [])], {
     input: typeof event === 'string' ? event : JSON.stringify(event || {}),
-    encoding: 'utf8', env: { PATH: process.env.PATH }, timeout,
+    encoding: 'utf8', env: { PATH: process.env.PATH, HOME: os.tmpdir() }, timeout,
   });
   let output = {};
   try { output = JSON.parse(r.stdout); } catch (_) {}

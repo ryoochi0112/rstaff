@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// PreToolUse(Bash): block CI-bypass flags and unrouted writer dispatches; ask
-// before clearly destructive commands.
+// PreToolUse(Bash): block CI-bypass flags; ask before clearly destructive commands.
 // Mirrors ECC's "no --no-verify" guard. Conservative: deny only the bypass,
 // "ask" (not deny) for destructive patterns so the human stays sovereign.
 'use strict';
@@ -18,7 +17,7 @@ process.on('uncaughtException', (e) => {
 });
 const fs = require('fs');
 const path = require('path');
-const { readEventStrict, denyTool, askTool, pass, resolveHome } = require('./lib');
+const { readEventStrict, denyTool, askTool, pass } = require('./lib');
 
 const { event: ev, malformed } = readEventStrict();
 if (malformed) askTool('rstaff: malformed event input; confirm the Bash tool request before continuing.');
@@ -245,47 +244,6 @@ denyBypasses([top]);
 
 const commands = normalizedCommands(cmd, top);
 denyBypasses(commands.slice(1));
-
-// Hard deny: dispatching an external writer for a ledger task whose route was
-// never resolved. `route.js` is what turns a risk band into a real backend/model/
-// effort choice; a task dispatched with `route: pending` bypassed it entirely, so
-// the tier is fiction and the run can't be replayed on resume. The `--label`
-// carries `<repo>/<slug>/<task-id>/implement`, which is exactly the ledger
-// coordinates needed to check — and a shell dispatch is the one writer path a
-// PreToolUse hook can see. Fails OPEN when the ledger can't be located (a label
-// that isn't a ledger task); CLOSED once it can, because at that point a
-// missing route is unambiguous.
-if (/delegate\.js/.test(cmd) && /\bexecute\b/.test(cmd)) {
-  const m = /--label[=\s]\s*(?:'([^']*)'|"([^"]*)"|(\S+))/.exec(cmd);
-  const parts = String((m && (m[1] || m[2] || m[3])) || '').split('/');
-  // Plain path segments only — the label comes off a shell command line, and
-  // `..` in it must not steer the ledger lookup out of var/specs/.
-  const plain = (s) => /^[\w.-]+$/.test(s) && s !== '.' && s !== '..';
-  if (parts.length === 4 && parts[3] === 'implement' && parts.slice(0, 3).every(plain)) {
-    const [repo, slug, taskId] = parts;
-    // Load the router and the ledger separately from the check: a broken module
-    // or an absent ledger is this hook's bug or none of its business, and must
-    // fail OPEN. Only a ledger that exists and answers "no route" denies.
-    let route = null;
-    let ledger = null;
-    try {
-      const delegationRoot = require('../scripts/locate.js').locate('rstaff-delegation');
-      if (delegationRoot) route = require(path.join(delegationRoot, 'scripts', 'route.js'));
-      ledger = fs.readFileSync(
-        path.join(resolveHome(ev.cwd), 'var', 'specs', repo, `${slug}.tasks.md`), 'utf8',
-      );
-    } catch (_) { /* not a locatable ledger task — leave it alone */ }
-    if (route && ledger) {
-      try {
-        route.requireRoute(ledger, taskId);
-      } catch (e) {
-        denyTool(`Blocked an unrouted writer dispatch for ${repo}/${slug}/${taskId}. ${e.message}`
-          + ' route.js decides the backend, model, and reasoning tier — dispatching around it'
-          + ' makes the risk band fiction and the run unreplayable on resume.');
-      }
-    }
-  }
-}
 
 // `git push` may carry global options first (`git -c a=b push`, `git -C dir
 // push`, `git --no-pager push`): a dash token, optionally followed by one

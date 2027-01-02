@@ -36,7 +36,7 @@ function readEventStrict() {
   }
 }
 
-// Resolve the rstaff CONTROL repo (where profiles/, LEARNINGS.md, var/ live).
+// Resolve the rstaff CONTROL repo (where profiles/ and var/ live).
 // Marked by an `rstaff.json` file at the repo root.
 // Priority: $RSTAFF_HOME -> walk up from cwd for a dir containing rstaff.json -> ~/.rstaff
 function resolveHome(cwd) {

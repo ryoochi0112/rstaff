@@ -13,10 +13,7 @@ const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 
 const HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff', 'hooks');
-const USAGE_HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff-usage', 'hooks');
-const ENGINEER_HOOKS = path.join(__dirname, '..', 'plugins', 'rstaff-engineer', 'hooks');
-const hookPath = script => path.join(['guard-context.js', 'guard-skill.js', 'usage-capture.js'].includes(script) ? USAGE_HOOKS
-  : script === 'guard-research.js' ? ENGINEER_HOOKS : HOOKS, script);
+const hookPath = script => path.join(HOOKS, script);
 const lib = require(path.join(HOOKS, 'lib.js'));
 const payloads = require(path.join(__dirname, '..', 'maintainer', 'lib-guard-payloads.js'));
 const { rowEvent, fillDirs, makeGuardDirs } = require(path.join(__dirname, '..', 'maintainer', 'lib-guard-selftest.js'));
@@ -31,7 +28,7 @@ function runHookRaw(script, args, input, env, cwd, timeout) {
   const r = spawnSync(process.execPath, [hookPath(script), ...(args || [])], {
     input,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, ...(env || {}) },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir(), ...(env || {}) },
     cwd,
     timeout,
   });
@@ -73,7 +70,7 @@ function runHookCpu(hookFile, args, event) {
     process.execPath, '--require', CPU_PRELOAD, hookFile, ...args], {
     input: JSON.stringify(event),
     encoding: 'utf8',
-    env: { PATH: process.env.PATH },
+    env: { PATH: process.env.PATH, HOME: os.tmpdir() },
     timeout: HOOK_WALL_KILL_MS,
     stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
   });
@@ -134,10 +131,9 @@ test('guard payload corpus is populated and rot-pinned', () => {
 });
 
 test('deny-tier hook set is explicit, non-empty, and uses the strict event reader', () => {
-  const expected = new Set(['guard-bash.js', 'secret-scan.js', 'guard-skill.js', 'guard-research.js']);
-  const sources = new Map([HOOKS, USAGE_HOOKS, ENGINEER_HOOKS].flatMap(root => fs.readdirSync(root)
-    .filter(file => file.endsWith('.js'))
-    .map(file => [file, fs.readFileSync(path.join(root, file), 'utf8')])));
+  const expected = new Set(['guard-bash.js', 'secret-scan.js']);
+  const sources = new Map(fs.readdirSync(HOOKS).filter(file => file.endsWith('.js'))
+    .map(file => [file, fs.readFileSync(path.join(HOOKS, file), 'utf8')]));
   const actual = new Set([...sources]
     .filter(([file, source]) => file !== 'lib.js' && /\b(?:denyTool|askTool|blockPrompt)\b/.test(source))
     .map(([file]) => file));
@@ -157,9 +153,6 @@ test('malformed events ask in every deny-tier PreToolUse hook', () => {
   const cases = [
     ['A32 guard-bash', 'guard-bash.js', []],
     ['A33 secret-scan file', 'secret-scan.js', ['file']],
-    ['A33 guard-skill', 'guard-skill.js', []],
-    ['guard-research tool', 'guard-research.js', ['tool']],
-    ['guard-research skill', 'guard-research.js', ['skill']],
   ];
   for (const [label, script, args] of cases) {
     const r = runHookRaw(script, args, '{"tool_input":');
@@ -180,12 +173,6 @@ test('non-object JSON asks in every deny-tier PreToolUse hook', () => {
     ['secret-scan file array', 'secret-scan.js', ['file'], '[]'],
     ['secret-scan file number', 'secret-scan.js', ['file'], '123'],
     ['secret-scan file string', 'secret-scan.js', ['file'], '"x"'],
-    ['guard-skill null', 'guard-skill.js', [], 'null'],
-    ['guard-skill array', 'guard-skill.js', [], '[]'],
-    ['guard-skill number', 'guard-skill.js', [], '123'],
-    ['guard-skill string', 'guard-skill.js', [], '"x"'],
-    ['guard-research tool null', 'guard-research.js', ['tool'], 'null'],
-    ['guard-research skill string', 'guard-research.js', ['skill'], '"x"'],
   ];
   for (const [label, script, args, input] of cases) {
     const r = runHookRaw(script, args, input);
@@ -197,16 +184,11 @@ test('non-object JSON asks in every deny-tier PreToolUse hook', () => {
 test('valid non-object JSON does not crash context hooks', () => {
   const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-non-object-event-cwd-'));
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-non-object-event-home-'));
-  const hooks = [
-    ['session-start.js', []],
-    ['guard-context.js', []],
-    ['usage-capture.js', []],
-  ];
+  const hooks = [['guard-context.js', []]];
   try {
     for (const input of ['null', '[]', '123', '"x"']) {
       for (const [script, args] of hooks) {
-        const r = runHookRaw(script, args, input,
-          { HOME: fakeHome, RSTAFF_QUIET: '1' }, lonely);
+        const r = runHookRaw(script, args, input, { HOME: fakeHome }, lonely);
         assert.equal(r.status, 0,
           `${script} must exit zero on raw input ${JSON.stringify(input)}; stderr=${JSON.stringify(r.stderr)}`);
       }
@@ -271,16 +253,13 @@ test('P43 empty or whitespace stdin passes silently in strict and lenient reader
   const hooks = [
     ['guard-bash.js', []],
     ['secret-scan.js', ['file']],
-    ['guard-skill.js', []],
-    ['session-start.js', []],
     ['guard-context.js', []],
-    ['usage-capture.js', []],
   ];
   try {
     for (const input of ['', ' \n\t']) {
       for (const [script, args] of hooks) {
         const r = runHookRaw(script, args, input,
-          { HOME: fakeHome, RSTAFF_QUIET: '1' }, lonely);
+          { HOME: fakeHome }, lonely);
         assert.equal(r.status, 0, `${script} must exit zero on ${JSON.stringify(input)}`);
         assert.equal(r.stdout, '', `${script} must pass silently on ${JSON.stringify(input)}`);
       }
@@ -288,26 +267,6 @@ test('P43 empty or whitespace stdin passes silently in strict and lenient reader
   } finally {
     fs.rmSync(lonely, { recursive: true, force: true });
     fs.rmSync(fakeHome, { recursive: true, force: true });
-  }
-});
-
-test('session-start emits well-formed context on empty stdin with a control repo', () => {
-  const ctrl = mkctrl('empty-event-session-start');
-  const proj = path.join(ctrl, 'fixapp'); fs.mkdirSync(proj);
-  try {
-    const profiles = path.join(ctrl, 'profiles');
-    fs.mkdirSync(profiles, { recursive: true });
-    fs.writeFileSync(path.join(profiles, 'fixapp.md'), '# Fixture profile\n');
-
-    const r = runHookRaw('session-start.js', [], '', { RSTAFF_HOME: ctrl }, proj);
-    assert.equal(r.status, 0, `session-start must exit zero; stderr=${JSON.stringify(r.stderr)}`);
-    const output = JSON.parse(r.stdout);
-    assert.equal(output.hookSpecificOutput.hookEventName, 'SessionStart');
-    assert.ok(typeof output.hookSpecificOutput.additionalContext === 'string'
-      && output.hookSpecificOutput.additionalContext.length > 0,
-    'session-start must emit non-empty additionalContext');
-  } finally {
-    fs.rmSync(ctrl, { recursive: true, force: true });
   }
 });
 
@@ -513,7 +472,7 @@ test('guard-bash scan stays inside the hooks.json timeout on 200 KB push lines',
     const started = performance.now();
     const r = spawnSyncFileStdin(process.execPath, [path.join(HOOKS, 'guard-bash.js')], {
       input: JSON.stringify(bash(command)), encoding: 'utf8',
-      env: { PATH: process.env.PATH }, timeout: budgetMs,
+      env: { PATH: process.env.PATH, HOME: os.tmpdir() }, timeout: budgetMs,
     });
     const elapsed = performance.now() - started;
     assert.equal(r.status, 0,
@@ -534,7 +493,7 @@ test('hooks read a large event that arrives in chunks through a pipe', () => {
     const event = bash(`git push --no-verify #${'x'.repeat(200000)}`);
     fs.writeFileSync(file, JSON.stringify(event));
     const piped = (...args) => spawnSync('/bin/sh', ['-c', 'file=$1; shift; cat "$file" | "$@"', 'sh', file, process.execPath, ...args],
-      { encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 5000 });
+      { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: os.tmpdir() }, timeout: 5000 });
     const guard = piped(path.join(HOOKS, 'guard-bash.js'));
     assert.equal(guard.status, 0, guard.stderr);
     assert.equal(JSON.parse(guard.stdout).hookSpecificOutput.permissionDecision, 'deny');
@@ -614,56 +573,6 @@ test('guard-bash shell-body extraction stays linear on pathological input', () =
     assert.equal(actual, expected, `${label} must ${expected}`);
     assertCpuBudget(r, label);
   }
-});
-
-// A shelled Codex writer is the one dispatch path a PreToolUse hook can see, so
-// it is where "route.js is not optional" gets teeth. The label carries the ledger
-// coordinates; the hook resolves the ledger from $RSTAFF_HOME and reads the row.
-const dispatch = (label) => `node "$P/scripts/delegate.js" codex execute --cwd /w`
-  + ` --prompt-file /tmp/b.md --model gpt-5.6-sol --label "${label}"`;
-const withLedger = (tag, body) => {
-  const ctrl = mkctrl(tag);
-  fs.mkdirSync(path.join(ctrl, 'var', 'specs', 'demo-repo'), { recursive: true });
-  fs.writeFileSync(path.join(ctrl, 'var', 'specs', 'demo-repo', 'feat.tasks.md'), body);
-  return ctrl;
-};
-const LEDGER = `# Tasks — feat
-impl: auto
-
-## T1: Unrouted
-- status: pending
-- risk: high
-- route: pending
-
-## T2: Routed
-- status: pending
-- risk: medium
-- route: codex/gpt-5.6-sol@medium -> claude/inherited
-`;
-
-test('guard-bash denies a writer dispatched with no persisted route', () => {
-  const ctrl = withLedger('route-deny', LEDGER);
-  const r = runHook('guard-bash.js', [], bash(dispatch('demo-repo/feat/T1/implement')), { RSTAFF_HOME: ctrl });
-  assert.equal(decision(r), 'deny');
-  assert.match(r.stdout, /unrouted writer dispatch for demo-repo\/feat\/T1/);
-  // A label naming a task the ledger doesn't have is a mislabelled dispatch.
-  assert.equal(decision(runHook('guard-bash.js', [], bash(dispatch('demo-repo/feat/T9/implement')), { RSTAFF_HOME: ctrl })), 'deny');
-});
-
-test('guard-bash lets a routed writer through, and stays out of the way otherwise', () => {
-  const ctrl = withLedger('route-pass', LEDGER);
-  const ok = (cmd) => {
-    const r = runHook('guard-bash.js', [], bash(cmd), { RSTAFF_HOME: ctrl });
-    assert.equal(r.stdout, '', `expected silent pass: ${cmd}`);
-    assert.equal(r.status, 0);
-  };
-  ok(dispatch('demo-repo/feat/T2/implement'));
-  // Fails OPEN when the label isn't a locatable ledger task:
-  // advisor, /sweep, and review labels are none of this hook's business.
-  ok(dispatch('other-repo/feat/T1/implement'));
-  ok(dispatch('demo-repo/feat/T1/review'));
-  ok(dispatch('adhoc-question'));
-  ok('node "$P/scripts/delegate.js" gemini draft --brief /tmp/q.md');
 });
 
 // --- secret-scan ---------------------------------------------------------
@@ -780,301 +689,9 @@ test('isControlRepo: rstaff.json, marketplace manifest, or RSTAFF_HOME match', (
   }
 });
 
-// --- session-start --------------------------------------------------------
-const backlogSection = (id, fields = {}) => {
-  const v = {
-    title: 'Do the work', status: 'open', pri: 'P1', route: 'plan', deps: '-',
-    source: 'hand', filed: '2026-08-01', falsifier: '-', 'cheapest-test': '-',
-    links: '-', context: 'Enough context to act.', ...fields,
-  };
-  return `## ${id}: ${v.title}\n- status: ${v.status}\n- pri: ${v.pri}\n- route: ${v.route}\n- deps: ${v.deps}\n- source: ${v.source}\n- filed: ${v.filed}\n- falsifier: ${v.falsifier}\n- cheapest-test: ${v['cheapest-test']}\n- links: ${v.links}\n- context: ${v.context}\n`;
-};
-
-test('session-start injects memory and writes the liveness marker', () => {
-  const ctrl = mkctrl('ss');
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  fs.writeFileSync(path.join(ctrl, 'profiles', `${lib.slug(ctrl)}.md`), '# Fixture profile\n');
-  fs.writeFileSync(path.join(ctrl, 'LEARNINGS.md'),
-    '# LEARNINGS\n## L01 — t\n- **Date:** 2026-07-01\n- **Type:** preference\n- **Statement:** commit small and often\n- **Scope:** global\n- **Confidence:** high\n- **Status:** ACTIVE\n- **Review by:** 2026-12-01\n');
-  const r = runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl });
-  const ctx = r.out.hookSpecificOutput && r.out.hookSpecificOutput.additionalContext;
-  assert.match(ctx || '', /rstaff memory/);
-  assert.doesNotMatch(ctx || '', /commit small and often/);
-  // AC6 (gemini doc adapter): the propose-/write rule must reach every managed repo,
-  // not only the control repo's CLAUDE.md.
-  assert.match(ctx || '', /propose `\/rstaff-delegation:write` in one line/);
-  const marker = path.join(ctrl, 'var', 'sessions', '.last-session-start.json');
-  assert.ok(fs.existsSync(marker), 'liveness marker written under var/sessions');
-  const m = JSON.parse(fs.readFileSync(marker, 'utf8'));
-  assert.equal(m.home, ctrl);
-});
-test('session-start injects the product profile for the repo', () => {
-  const ctrl = mkctrl('ssp');
-  const proj = path.join(ctrl, 'myapp'); fs.mkdirSync(proj);
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  fs.writeFileSync(path.join(ctrl, 'profiles', 'myapp.md'), '# myapp\n**Verify:** `make verify`\n');
-  const r = runHook('session-start.js', [], { cwd: proj }, { RSTAFF_HOME: ctrl });
-  const ctx = r.out.hookSpecificOutput.additionalContext;
-  assert.match(ctx, /Product profile — myapp/);
-  assert.match(ctx, /make verify/);
-});
-test('session-start warns about an expired/soon dev credential (non-blocking)', () => {
-  const ctrl = mkctrl('cred');
-  const proj = path.join(ctrl, 'credapp'); fs.mkdirSync(proj);
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  const soon = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
-  fs.writeFileSync(path.join(ctrl, 'profiles', 'credapp.md'),
-    '# credapp\n**Repo:** `/tmp/credapp`\n\n## credentials\n' +
-    '- `OLD_TOKEN` — persona: member — expires: 2020-01-01 — refresh: re-login\n' +
-    `- \`SOON_TOKEN\` — persona: owner — expires: ${soon} — refresh: re-login\n` +
-    '- `FRESH_TOKEN` — persona: member — expires: 2099-01-01 — refresh: re-login\n');
-  const r = runHook('session-start.js', [], { cwd: proj }, { RSTAFF_HOME: ctrl });
-  assert.equal(r.status, 0, 'never blocks the session');
-  const ctx = r.out.hookSpecificOutput.additionalContext;
-  const pf = (ctx.match(/## [^\n]*Credential preflight[\s\S]*?(?=\n## |$)/) || [''])[0];
-  assert.match(pf, /OLD_TOKEN[^\n]*EXPIRED/, 'expired token flagged');
-  assert.match(pf, /SOON_TOKEN[^\n]*left/, 'soon-to-expire token flagged');
-  assert.ok(!/FRESH_TOKEN/.test(pf), 'fresh token not warned');
-});
-// Shipped commands are plugin-namespaced; a bare name like /build does not resolve
-// for a marketplace user. Run the real hook against a fixture so every printed
-// section (header, profile, credential preflight) is covered.
-const BARE_COMMAND = /(^|[\s(`'"])\/(build|qa|write|review|land|cockpit|dispatch|health|ship|design|spec)\b/m;
-test('session-start output names commands with their plugin prefix', () => {
-  const ctrl = mkctrl('prefix');
-  const proj = path.join(ctrl, 'prefixapp'); fs.mkdirSync(proj);
-  spawnSync('git', ['init', '-q'], { cwd: proj });
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  fs.writeFileSync(path.join(ctrl, 'profiles', 'prefixapp.md'),
-    '# prefixapp\n**Verify (DoD):** `make verify`\n\n## credentials\n- `DEMO_TOKEN` expires: 2020-01-01\n');
-  const r = runHookRaw('session-start.js', [], JSON.stringify({ cwd: proj }), { RSTAFF_HOME: ctrl }, proj);
-  assert.equal(r.status, 0);
-  const ctx = r.out.hookSpecificOutput.additionalContext;
-  assert.match(ctx, /DEMO_TOKEN[^\n]*EXPIRED/, 'credential preflight printed');
-  assert.match(ctx, /Human-read docs/, 'header printed');
-  assert.doesNotMatch(r.stdout, BARE_COMMAND);
-});
-test('session-start warns LOUDLY when no control repo resolves', () => {
-  const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-lonely-'));
-  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-home-'));
-  const r = runHook('session-start.js', [], { cwd: lonely }, { HOME: fakeHome });
-  assert.equal(r.status, 0, 'never blocks the session');
-  assert.match(r.stderr, /control repo NOT found/);
-  const ctx = r.out.hookSpecificOutput && r.out.hookSpecificOutput.additionalContext;
-  assert.match(ctx || '', /control repo NOT found/);
-  // The fix must be runnable by a marketplace user, who has no source checkout.
-  assert.doesNotMatch(r.stderr + (ctx || ''), /install-apply\.sh/);
-  assert.match(ctx || '', /export RSTAFF_HOME=/);
-});
-test('session-start says memory is off in a cloud session without asking for a repo, and leaves its marker there', () => {
-  const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-lonely-cloud-'));
-  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-home-cloud-'));
-  const marker = path.join(fakeHome, '.rstaff', 'var', 'sessions', '.last-session-start.json');
-  const env = { HOME: fakeHome, CLAUDE_CODE_REMOTE: 'true' };
-  const ctx = runHook('session-start.js', [], { cwd: lonely }, env).out.hookSpecificOutput.additionalContext;
-  assert.match(ctx, /memory is OFF in this cloud session/);
-  assert.match(ctx, /nothing to fix/);
-  // Not every cloud session belongs to a project, so the pointer is conditional.
-  assert.match(ctx, /If this session is in a claude\.ai project/);
-  assert.doesNotMatch(ctx, /NOT found|private|RSTAFF_HOME|shell profile/);
-  const bad = runHook('session-start.js', [], { cwd: lonely }, { ...env, RSTAFF_HOME: '/nonexistent-xyz' }).out.hookSpecificOutput.additionalContext;
-  assert.match(bad, /RSTAFF_HOME=\/nonexistent-xyz is invalid/);
-  assert.match(bad, /Fix: .*cloud environment's settings/);
-  assert.ok(fs.existsSync(marker));
-  fs.rmSync(marker);
-  assert.equal(runHook('session-start.js', [], { cwd: lonely }, { ...env, RSTAFF_QUIET: '1' }).stdout, '');
-  assert.ok(fs.existsSync(marker), 'quiet mode still leaves the marker');
-});
-test('session-start mentions an invalid RSTAFF_HOME by value', () => {
-  const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-lonely2-'));
-  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-home2-'));
-  const r = runHook('session-start.js', [], { cwd: lonely }, { HOME: fakeHome, RSTAFF_HOME: '/nonexistent-xyz' });
-  assert.match(r.stderr, /RSTAFF_HOME=\/nonexistent-xyz is invalid/);
-});
-test('RSTAFF_QUIET=1 restores silence', () => {
-  const lonely = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-lonely3-'));
-  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rstaff-home3-'));
-  const r = runHook('session-start.js', [], { cwd: lonely }, { HOME: fakeHome, RSTAFF_QUIET: '1' });
-  assert.equal(r.stdout, '');
-  assert.equal(r.stderr, '');
-  assert.equal(r.status, 0);
-});
-
-// --- session-start learnings injection (engineering scopes) ---------------
-function writeLearnings(ctrl, body) { fs.writeFileSync(path.join(ctrl, 'LEARNINGS.md'), body); }
-const L = (id, type, scope, conf, stmt, status = 'ACTIVE', date = '2026-07-01') =>
-  `## ${id} — t\n- **Date:** ${date}\n- **Type:** ${type}\n- **Statement:** ${stmt}\n- **Source:** user-correction\n- **Scope:** ${scope}\n- **Confidence:** ${conf}\n- **Status:** ${status}\n- **Review by:** 2026-12-01\n`;
-
-test('session-start does not inject ACTIVE learnings (global + eng)', () => {
-  const ctrl = mkctrl('ln');
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  fs.writeFileSync(path.join(ctrl, 'profiles', `${lib.slug(ctrl)}.md`), '# Fixture profile\n');
-  writeLearnings(ctrl, '# LEARNINGS\n' + [
-    L('L01', 'preference', 'global', 'high', 'GLOBAL always applies'),
-    L('L02', 'lesson', 'eng', 'high', 'ENG applies across rstaff'),
-    L('L03', 'lesson', 'repo:other', 'high', 'OTHER repo should not appear'),
-    L('L05', 'lesson', 'global', 'low', 'RETIRED must not appear', 'RETIRED(2026-07-02 — x)'),
-  ].join(''));
-  const r = runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl });
-  const ctx = r.out.hookSpecificOutput.additionalContext;
-  assert.doesNotMatch(ctx, /Learnings & code preferences/);
-  assert.doesNotMatch(ctx, /GLOBAL always applies/);
-  assert.doesNotMatch(ctx, /ENG applies across rstaff/);
-  assert.ok(!/OTHER repo/.test(ctx), 'repo:other excluded');
-  assert.ok(!/RETIRED must not appear/.test(ctx), 'RETIRED excluded');
-  assert.doesNotMatch(ctx, /Log durable corrections via \/learn/, 'nudge line absent');
-});
-
-test('session-start does not inject product-repo learnings', () => {
-  const ctrl = mkctrl('ln2');
-  const proj = path.join(ctrl, 'myapp'); fs.mkdirSync(proj);
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  fs.writeFileSync(path.join(ctrl, 'profiles', 'myapp.md'), '# Fixture profile\n');
-  writeLearnings(ctrl, '# LEARNINGS\n' + [
-    L('L01', 'preference', 'global', 'high', 'GLOBAL applies everywhere'),
-    L('L03', 'lesson', 'repo:myapp', 'medium', 'MYAPP repo pref'),
-    L('L04', 'lesson', 'repo:other', 'high', 'OTHER repo excluded'),
-    L('L06', 'lesson', 'eng', 'medium', 'ENG applies in product repos'),
-  ].join(''));
-  const r = runHook('session-start.js', [], { cwd: proj }, { RSTAFF_HOME: ctrl });
-  const ctx = r.out.hookSpecificOutput.additionalContext;
-  assert.doesNotMatch(ctx, /Learnings & code preferences/);
-  assert.doesNotMatch(ctx, /GLOBAL applies everywhere/);
-  assert.doesNotMatch(ctx, /MYAPP repo pref/);
-  assert.doesNotMatch(ctx, /ENG applies in product repos/);
-  assert.ok(!/OTHER repo excluded/.test(ctx), 'repo:other excluded in a product repo');
-});
-
-test('session-start adds no backlog line when there is no open ticket', () => {
-  const ctrl = mkctrl('ln3');   // rstaff.json only: no profile, no learnings, no checkpoint
-  const run = () => additionalContext(runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl }),
-    'the recipe map prints in every session');
-  const noBacklogLine = (ctx, why) => assert.doesNotMatch(ctx, /^Backlog:|open across/m, why);
-  noBacklogLine(run(), 'missing backlog adds no line');
-
-  fs.mkdirSync(path.join(ctrl, 'var', 'store', 'backlog'), { recursive: true });
-  noBacklogLine(run(), 'empty backlog adds no line');
-
-  fs.writeFileSync(path.join(ctrl, 'var', 'store', 'backlog', 'alpha.md'),
-    backlogSection('DONE-001', { status: 'done', pri: 'P0' }));
-  noBacklogLine(run(), 'backlog with no open tickets adds no line');
-});
-
-test('session-start names migrate-store in one line while only the legacy backlog/ exists', () => {
-  const ctrl = mkctrl('backlog-legacy');
-  fs.mkdirSync(path.join(ctrl, 'backlog'));
-  fs.writeFileSync(path.join(ctrl, 'backlog', 'alpha.md'), backlogSection('ALPHA-001', { pri: 'P0' }));
-  const run = () => runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl });
-  const legacy = additionalContext(run(), 'an unmigrated store must be named');
-  const hint = legacy.split('\n').filter((line) => /migrate-store/.test(line));
-  assert.equal(hint.length, 1, legacy);
-  assert.match(hint[0], /^Backlog: the backlog is not migrated to var\/store\/ yet: in the control repo, on its default branch and pulled, run node ".*lib-backlog\.js" migrate-store$/);
-  assert.doesNotMatch(legacy, /open across/, 'no counts from a store nothing writes to');
-  fs.mkdirSync(path.join(ctrl, 'var', 'store', 'backlog'), { recursive: true });
-  fs.copyFileSync(path.join(ctrl, 'backlog', 'alpha.md'), path.join(ctrl, 'var', 'store', 'backlog', 'alpha.md'));
-  fs.writeFileSync(path.join(ctrl, 'var', 'store', '.migrated'), '{"from":null,"at":"2026-11-25T00:00:00Z"}\n');
-  const migrated = additionalContext(run(), 'the migrated store gives counts');
-  assert.doesNotMatch(migrated, /migrate-store/);
-  assert.match(migrated, /1 P0 · 1 open across 1 repos/);
-});
-
-test('session-start adds only a bounded backlog count and /cockpit pointer', () => {
-  const ctrl = mkctrl('backlog-count');
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  fs.writeFileSync(path.join(ctrl, 'profiles', `${lib.slug(ctrl)}.md`),
-    '# Fixture profile\n**Verify:** `make verify`\n');
-
-  const withoutBacklog = runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl });
-  assert.equal(withoutBacklog.status, 0);
-  const baseline = additionalContext(withoutBacklog, 'profile fixture must establish baseline context');
-
-  fs.mkdirSync(path.join(ctrl, 'var', 'store', 'backlog'), { recursive: true });
-  fs.writeFileSync(path.join(ctrl, 'var', 'store', 'backlog', 'alpha.md'),
-    backlogSection('ALPHA-001', { pri: 'P0' })
-    + backlogSection('ALPHA-002', { pri: 'P2', status: 'done' })
-    + backlogSection('ALPHA-003', { pri: 'P2' }));
-  fs.writeFileSync(path.join(ctrl, 'var', 'store', 'backlog', 'beta.md'),
-    backlogSection('BETA-001', { pri: 'P0' }));
-  fs.writeFileSync(path.join(ctrl, 'var', 'store', 'backlog', 'gamma.md'),
-    backlogSection('GAMMA-001', { pri: 'P1' })
-    + backlogSection('GAMMA-002', { pri: 'P0', status: 'blocked' }));
-
-  const withBacklog = runHook('session-start.js', [], { cwd: ctrl }, { RSTAFF_HOME: ctrl });
-  assert.equal(withBacklog.status, 0);
-  const context = additionalContext(withBacklog, 'profile and backlog fixture must emit context');
-  assert.deepEqual(context.split('\n').filter((line) => line.includes('/rstaff-backlog:cockpit')),
-    ['2 P0 · 4 open across 3 repos — /rstaff-backlog:cockpit']);
-
-  const delta = Buffer.byteLength(context) - Buffer.byteLength(baseline);
-  assert.ok(delta > 0, `backlog line must add bytes, got ${delta}`);
-  assert.ok(delta <= 200, `backlog line must add <=200 bytes, got ${delta}`);
-
-  const source = fs.readFileSync(path.join(HOOKS, 'session-start.js'), 'utf8');
-  const backlogPart = (source.match(/\/\/ Backlog stays pull-only[\s\S]*?\} catch \(_\) \{\}/) || [''])[0];
-  assert.match(backlogPart, /\.parseDir\(home\)/, 'count comes from parseDir(home)');
-  assert.doesNotMatch(backlogPart, /\brank\b/, 'SessionStart count must not rank the queue');
-});
-
-test('session-start backlog failure never blocks or hides other sections', () => {
-  const ctrl = mkctrl('backlog-failure');
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  fs.writeFileSync(path.join(ctrl, 'profiles', `${lib.slug(ctrl)}.md`),
-    '# Still visible\n**Verify:** `node --test`\n');
-  const preload = path.join(ctrl, 'throwing-backlog.js');
-  fs.writeFileSync(preload,
-    "const Module = require('node:module');\n"
-    + 'const original = Module._load;\n'
-    + 'Module._load = function (request, parent, isMain) {\n'
-    + "  if (request.endsWith('/scripts/lib-backlog.js')) return { parseDir() { throw new Error('unreadable backlog'); } };\n"
-    + '  return original.call(this, request, parent, isMain);\n'
-    + '};\n');
-
-  const r = runHook('session-start.js', [], { cwd: ctrl }, {
-    RSTAFF_HOME: ctrl,
-    NODE_OPTIONS: requireFlag(preload),
-  });
-  assert.equal(r.status, 0, 'backlog read failure never blocks the session');
-  const context = additionalContext(r, 'profile must remain visible after backlog failure');
-  assert.match(context, /Still visible/);
-  assert.doesNotMatch(context, /\/rstaff-backlog:cockpit/);
-});
-
-test('session-start adds no always-on rule or always-loaded skill', () => {
-  const plugin = path.join(HOOKS, '..');
-  const expectedRules = ['security.md'];
-  const actualRules = fs.readdirSync(path.join(plugin, 'rules'), { withFileTypes: true })
-    .filter((entry) => entry.isFile()).map((entry) => entry.name).sort();
-  assert.ok(actualRules.length > 0, 'rules listing must not pass vacuously');
-  assert.deepEqual(actualRules, expectedRules, 'always-on rule surface is an explicit contract');
-  assert.ok(fs.existsSync(path.join(plugin, '..', 'rstaff-engineer', 'rules', 'superpowers-precedence.md')),
-    'composition precedence belongs to the engineer role');
-
-  const hooks = JSON.parse(fs.readFileSync(path.join(HOOKS, 'hooks.json'), 'utf8'));
-  const sessionStartHooks = JSON.stringify(hooks.hooks.SessionStart || []);
-  const sessionStartSource = fs.readFileSync(path.join(HOOKS, 'session-start.js'), 'utf8');
-  assert.doesNotMatch(sessionStartHooks + sessionStartSource, /(?:skills[\\/]|SKILL\.md)/,
-    'SessionStart must not load a skill body; skills stay invocation-only');
-});
-
-test('session-start does not inject per-project session checkpoints', () => {
-  const ctrl = mkctrl('cpn');
-  const proj = path.join(ctrl, 'myapp');
-  fs.mkdirSync(proj);
-  const sessions = path.join(ctrl, 'var', 'sessions');
-  fs.mkdirSync(sessions, { recursive: true });
-  fs.writeFileSync(path.join(sessions, 'myapp.md'),
-    '# Session log — myapp\n\n---\n### 2026-10-04T00:00:00.000Z — retro\n' +
-    '- what changed: CHECKPOINT_SENTINEL_MUST_NOT_BE_INJECTED\n');
-
-  const r = runHook('session-start.js', [], { cwd: proj }, { RSTAFF_HOME: ctrl });
-  const ctx = (r.out.hookSpecificOutput || {}).additionalContext || '';
-  assert.doesNotMatch(ctx, /CHECKPOINT_SENTINEL_MUST_NOT_BE_INJECTED/,
-    'per-project checkpoint files are not injected');
-});
-
 // --- failure-mode coverage -----------------------------------------------
 // Each older hook's failure mode is the one SECURITY.md states. A throwing
-// dependency is injected with a --require preload, as in the backlog test above.
+// dependency is injected with a --require preload.
 // NODE_OPTIONS splits on spaces; Node accepts a double-quoted value with backslash escapes.
 function requireFlag(file) {
   return `--require="${file.replace(/[\\"]/g, '\\$&')}"`;
@@ -1132,18 +749,6 @@ test('secret-scan does not call a Bash call a "file tool" request when it asks',
   }
 });
 
-test('guard-bash route check fails open when route.js cannot load', () => {
-  const ctrl = withLedger('route-unloadable', LEDGER);
-  const cmd = dispatch('demo-repo/feat/T1/implement');
-  assert.equal(decision(runHook('guard-bash.js', [], bash(cmd), { RSTAFF_HOME: ctrl })), 'deny',
-    'positive control: the unrouted task denies when route.js loads');
-  const r = runHook('guard-bash.js', [], bash(cmd), {
-    RSTAFF_HOME: ctrl, NODE_OPTIONS: throwingPreload(ctrl, 'route.js', 'synthetic route failure'),
-  });
-  assert.equal(r.status, 0);
-  assert.equal(r.stdout, '', 'an unloadable router passes silently');
-});
-
 test('guard-context is silent on non-JSON stdin and still warns when tier state cannot be written', () => {
   const quiet = runHookRaw('guard-context.js', [], 'not json at all');
   assert.equal(quiet.status, 0);
@@ -1162,20 +767,3 @@ test('guard-context is silent on non-JSON stdin and still warns when tier state 
   assert.match(r.stderr, /cannot write/);
 });
 
-test('session-start keeps the profile on non-JSON stdin and on a throwing install check', () => {
-  const ctrl = mkctrl('ss-fail');
-  fs.mkdirSync(path.join(ctrl, 'profiles'));
-  fs.writeFileSync(path.join(ctrl, 'profiles', `${lib.slug(ctrl)}.md`), '# Still visible\n');
-  const bad = runHookRaw('session-start.js', [], 'not json at all', { RSTAFF_HOME: ctrl }, ctrl);
-  assert.equal(bad.status, 0);
-  assert.match(additionalContext(bad, 'profile after non-JSON stdin'), /Still visible/);
-  fs.mkdirSync(path.join(ctrl, 'plugins', 'rstaff', '.claude-plugin'), { recursive: true });
-  fs.writeFileSync(path.join(ctrl, 'plugins', 'rstaff', '.claude-plugin', 'plugin.json'), '{}');
-  fs.mkdirSync(path.join(ctrl, 'maintainer'));
-  fs.writeFileSync(path.join(ctrl, 'maintainer', 'lib-install.js'), '');
-  const r = runHook('session-start.js', [], { cwd: ctrl }, {
-    RSTAFF_HOME: ctrl, NODE_OPTIONS: throwingPreload(ctrl, 'lib-install.js', 'synthetic install failure'),
-  });
-  assert.equal(r.status, 0, 'an install-check failure never blocks the session');
-  assert.match(additionalContext(r, 'profile after install-check failure'), /Still visible/);
-});

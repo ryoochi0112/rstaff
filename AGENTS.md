@@ -1,37 +1,13 @@
-# rstaff — external-agent routing guidance
+# rstaff — guidance for other coding agents
 
-rstaff supports two Codex modes:
+Use this file when you open this repo in a coding agent other than Claude Code.
 
-1. **Interactive host:** when the human opens this repo in ChatGPT/Codex, use repository tests and gates directly. rstaff's hooks are Claude-hosted and do not run here.
-2. **Delegated worker:** when Claude Code invokes `codex exec`, act only as the
-   executor described below. Registered adapters live in
-   `plugins/rstaff-delegation/scripts/delegate.js`.
-
-## If you are an executor
-Invoked when Claude Code runs `delegate.js codex execute` to implement one
-task inside a given worktree. No rstaff command does this by default since
-0.14.0. Hard expectations:
-- Write **only inside the given worktree.** **codex** runs there in the
-  workspace-write sandbox (`--approve-for-me -C <worktree>`): a command that
-  asks to leave the sandbox goes to codex's automatic reviewer, never to a
-  human. Never `danger-full-access` / `--dangerously-bypass-*`.
-- `make verify` is the quality gate and must pass.
-- You do **not** self-approve. External writers are always reviewed by fresh
-  Claude. You never commit.
-- Never bypass hooks; never `--no-verify`.
-- Keep the diff surgical and on-scope to the task brief you were given.
-- Return a compact status; put detailed evidence in the report file named by the
-  brief. rstaff captures `codex exec --json` usage separately, so never dump the
-  raw event stream into the report.
-
-## Durable context
-- rstaff is an **engineering** team. Per-repo operating context lives in the
-  control repo's `profiles/<repo>.md` (verify/run/QA commands + focus); provisional
-  engineering learnings in `LEARNINGS.md`. Company strategy is not part of rstaff
-  (see `docs/ARCHITECTURE.md`).
-- Conventions: `plugins/rstaff/rules/security.md`, `plugins/rstaff-engineer/rules/{testing,git-workflow}.md`.
-
-## Install / wiring
-- `codex exec` reads this file as project guidance.
-- In delegated mode, Claude Code stays primary. The human owns irreversible
-  decisions.
+- Follow [workflows/inner-loop.md](workflows/inner-loop.md) for a piece of work, and
+  [workflows/work-record.md](workflows/work-record.md) when it is tracked.
+- `make verify` is the quality gate and must pass. Never use `--no-verify`.
+- rstaff's hooks run only in Claude Code, so nothing here stops you from making a
+  mistake they would catch. Do not write secrets, and ask before destructive commands.
+- You do not approve your own work. A fresh session or a person reviews it.
+- Keep the diff to what the task needs.
+- The human owns merge, deploy, publish and every other irreversible step.
+- Conventions: `plugins/rstaff/rules/security.md` and `CLAUDE.md`.

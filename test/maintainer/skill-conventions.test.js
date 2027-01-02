@@ -60,19 +60,6 @@ function assertOnlyCode(root, code, offendingFile, includeRoster = false) {
   assert.equal(path.resolve(violations[0].file), path.resolve(offendingFile));
 }
 
-function parseRequiredDisciplines(text) {
-  const section = text.replace(/\r\n/g, '\n').split('## Required disciplines\n')[1]?.split('\n## ')[0];
-  assert.ok(section, 'required disciplines section must be present');
-  const skills = new Set([...section.matchAll(/`(superpowers:[a-z][a-z0-9-]*)`/g)].map(match => match[1]));
-  assert.ok(skills.size > 0, 'required disciplines must pin at least one skill');
-  return skills;
-}
-
-function assertSetEquality(left, right) {
-  assert.deepEqual([...left].sort(), [...right].sort());
-  assert.deepEqual([...right].sort(), [...left].sort());
-}
-
 test('F1 rejects duplicate, unterminated, and multiline frontmatter', () => {
   const cases = [
     ['duplicate', '---\nname: fixture\ndescription: one\nname: duplicate\n---\nbody\n'],
@@ -443,16 +430,6 @@ test('S2 live-tree falsifier: deleting every real skill stays red', () => {
       JSON.stringify(violations, null, 2),
     );
 
-    if (name === 'grilling') {
-      assert.ok(
-        violations.some((item) => (
-          item.code === 'R4' && /body/.test(item.detail)
-            && item.file.endsWith(path.join('commands', 'spec.md'))
-        )),
-        JSON.stringify(violations, null, 2),
-      );
-    }
-
     fs.cpSync(path.join(source, 'skills', name), path.join(owner, 'skills', name), {
       recursive: true,
     });
@@ -489,23 +466,8 @@ test('R5 skips placeholder paths by token in prose', () => {
   assert.deepEqual(fixtureViolations(root), []);
 });
 
-test('the peer skill pins equal engineer required disciplines in both directions', () => {
-  assert.ok(Array.isArray(PEER_TABLE_SKILLS), 'peer table pins must be exported');
-  assert.ok(PEER_TABLE_SKILLS.length > 0, 'peer table pins must be non-empty');
-  assert.equal(
-    new Set(PEER_TABLE_SKILLS).size,
-    PEER_TABLE_SKILLS.length,
-    'peer table pins must not contain duplicate pins',
-  );
-  const table = parseRequiredDisciplines(
-    fs.readFileSync(path.join(ROOT, 'plugins', 'rstaff-engineer', 'rules', 'superpowers-precedence.md'), 'utf8'),
-  );
-  assertSetEquality(new Set(PEER_TABLE_SKILLS), table);
-  assertSetEquality(new Set(PEER_SKILL_ALLOWLIST), table);
-});
-
 test('external command pins are explicit and hand-editable', () => {
-  assert.ok(EXTERNAL_COMMAND_ALLOWLIST.includes('/browse'));
+  assert.ok(EXTERNAL_COMMAND_ALLOWLIST.includes('/pstack:figure-it-out'));
 });
 
 test('the live plugin tree is clean for structural convention codes', () => {
@@ -559,7 +521,7 @@ test('CLI rejects missing and empty roots with an error', () => {
 
 test('health --static leaves skill lint to maintainer verify', () => {
   const result = spawnSync(process.execPath, [HEALTH, '--static'], {
-    cwd: ROOT, encoding: 'utf8', env: { PATH: process.env.PATH, RSTAFF_HOME: ROOT },
+    cwd: ROOT, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: os.tmpdir(), RSTAFF_HOME: ROOT },
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout, /skill-lint/);
