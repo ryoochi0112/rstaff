@@ -18,10 +18,10 @@ test('health plugin loads PASS for loaded plugins and ignore other marketplaces'
     assert.deepEqual(args, ['plugin', 'list', '--json']);
     return { status: 0, stdout: JSON.stringify([
       { id: 'rstaff@rstaff', enabled: true },
-      { id: 'rstaff-engineer@rstaff', loaded: true },
+      { id: 'rstaff-ds@rstaff', loaded: true },
       { id: 'rstaff-ai@other', errors: ['broken'] },
       { id: 'other@rstaff', loaded: false },
-      { id: 'rstaff-backlog@rstaff', enabled: false },
+      { id: 'rstaff-ai@rstaff', enabled: false },
     ]) };
   });
   assert.equal(result.status, 'PASS');
@@ -33,13 +33,23 @@ test('health plugin loads WARN with the failed plugin and marketplace fix', () =
     { status: 'failed to load' }, { status: 'not loaded' }]) {
     for (const wrapped of [false, true]) {
       const plugins = [{ id: 'rstaff@rstaff', enabled: true },
-        { id: 'rstaff-engineer@rstaff', enabled: true, ...failure }];
+        { id: 'rstaff-ai@rstaff', enabled: true, ...failure }];
       const result = checkPluginLoads(() => ({ status: 0,
         stdout: JSON.stringify(wrapped ? { plugins } : plugins) }));
       assert.equal(result.status, 'WARN', JSON.stringify(failure));
-      assert.equal(result.note, 'rstaff-engineer@rstaff failed to load — FIX: claude plugin marketplace add obra/superpowers-marketplace');
+      assert.equal(result.note, 'rstaff-ai@rstaff failed to load — FIX: claude plugin marketplace add obra/superpowers-marketplace');
     }
   }
+});
+
+test('a retired plugin that fails to load is left to the retired check, which has the right fix', () => {
+  const gone = { id: 'rstaff-pm@rstaff', errors: ['Plugin rstaff-pm not found in marketplace rstaff'] };
+  const list = plugins => () => ({ status: 0, stdout: JSON.stringify(plugins) });
+  const only = checkPluginLoads(list([{ id: 'rstaff@rstaff', enabled: true }, gone]));
+  assert.equal(only.status, 'PASS', only.note);
+  assert.match(only.note, /^1 installed/);
+  const both = checkPluginLoads(list([gone, { id: 'rstaff-ai@rstaff', errors: ['Dependency not installed'] }]));
+  assert.match(both.note, /^rstaff-ai@rstaff failed to load/);
 });
 
 test('health plugin loads INFO skip when claude is absent or output is unknown', () => {
@@ -279,9 +289,9 @@ test('health in a cloud session still fails on a hook that never ran and on a di
 
 test('health in a cloud session reports a synced plugin that failed to load, with its error', t => {
   const rows = cloudSession(t, { list: [{ id: 'rstaff@synced', enabled: true },
-    { id: 'rstaff-pm@synced', enabled: true, errors: ['Dependency "superpowers" is not installed'] }] }).rows();
+    { id: 'rstaff-ai@synced', enabled: true, errors: ['Dependency "superpowers" is not installed'] }] }).rows();
   assert.equal(rows['rstaff plugin loads'].status, 'WARN');
-  assert.match(rows['rstaff plugin loads'].note, /rstaff-pm@synced.*Dependency "superpowers" is not installed/);
+  assert.match(rows['rstaff plugin loads'].note, /rstaff-ai@synced.*Dependency "superpowers" is not installed/);
   assert.doesNotMatch(rows['rstaff plugin loads'].note, /marketplace add/);
 });
 
@@ -300,14 +310,27 @@ test('a local machine keeps its checks, advice, and marker rule', t => {
     env: { CLAUDE_CODE_REMOTE: '' },
   });
   local.start();
-  assert.equal(fs.existsSync(path.join(local.home, '.rstaff')), false, 'no marker outside a control repo');
   const rows = local.rows();
-  assert.deepEqual(FAILS(rows), ['control repo layout', 'marketplace registered', 'plugin installed + enabled',
-    'RSTAFF_HOME', 'hooks fired']);
+  assert.deepEqual(FAILS(rows), ['marketplace registered', 'plugin installed + enabled']);
+  assert.equal(rows['hooks fired'].status, 'PASS', 'one prompt is enough, with or without a control repo');
+  for (const check of ['control repo layout', 'RSTAFF_HOME']) assert.equal(rows[check].status, 'INFO', check);
   assert.match(rows['marketplace registered'].note, /claude plugin marketplace add/);
   assert.match(rows['plugin installed + enabled'].note, /claude plugin install rstaff@rstaff/);
-  assert.match(rows['control repo layout'].note, /or create one: mkdir -p ~\/rstaff-home\/profiles && /);
-  assert.match(rows.RSTAFF_HOME.note, /shell profile/);
+  assert.match(rows['control repo layout'].note, /create one: mkdir -p ~\/rstaff-home\/profiles && /);
+  assert.match(rows.RSTAFF_HOME.note, /optional/);
+});
+
+test('a local machine still fails on an RSTAFF_HOME that names no control repo, and on hooks that never ran', t => {
+  const rows = cloudSession(t, { env: { CLAUDE_CODE_REMOTE: '', RSTAFF_HOME: '/nonexistent-xyz' } }).rows();
+  for (const check of ['control repo layout', 'RSTAFF_HOME', 'hooks fired']) assert.equal(rows[check].status, 'FAIL', check);
+});
+
+test('a local control repo found only from this folder is a WARN, because other folders miss it', t => {
+  const local = cloudSession(t, { env: { CLAUDE_CODE_REMOTE: '' } });
+  fs.writeFileSync(path.join(local.home, 'project', 'rstaff.json'), '{}\n');
+  const row = local.rows().RSTAFF_HOME;
+  assert.equal(row.status, 'WARN');
+  assert.match(row.note, /this folder only.*shell profile/);
 });
 
 test('health in a cloud session recognises a plugin updated while the session was open', t => {
@@ -338,6 +361,10 @@ test('health names each retired rstaff plugin that is still installed, with the 
   assert.equal(found.status, 'WARN');
   // engineer depends on pm, so it has to go first.
   assert.match(found.note, /FIX: claude plugin uninstall rstaff-engineer@rstaff; claude plugin uninstall rstaff-pm@rstaff$/);
+  // The core and pstack may have arrived as dependencies of a retired plugin. Installing them
+  // again marks them as wanted, so `claude plugin prune` does not take the safety hooks away.
+  const kept = checkRetired(spawn([{ id: 'rstaff@rstaff' }, { id: 'pstack@cursor-plugins' }, { id: 'rstaff-pm@rstaff' }]));
+  assert.match(kept.note, /FIX: claude plugin install rstaff@rstaff; claude plugin install pstack@cursor-plugins; claude plugin uninstall rstaff-pm@rstaff$/);
   assert.match(checkRetired(spawn([{ id: 'rstaff-usage@synced' }])).note, /claude\.ai plugins$/);
   assert.equal(checkRetired(() => ({ status: 127, stdout: '' })).status, 'INFO');
   for (const name of RETIRED) assert.equal(fs.existsSync(path.join(ROOT, 'plugins', name)), false, name);
@@ -351,7 +378,7 @@ test('the command health prints to create a control repo makes one it accepts', 
   const layout = extra => JSON.parse(spawnSync(process.execPath, [script, '--json'],
     { cwd: home, encoding: 'utf8', env: { ...env, ...extra } }).stdout).results.find(row => row.check === 'control repo layout');
   const before = layout();
-  assert.equal(before.status, 'FAIL');
+  assert.equal(before.status, 'INFO');
   const command = before.note.slice(before.note.indexOf('mkdir -p'));
   const made = spawnSync('bash', ['-c', `${command} && printf %s "$RSTAFF_HOME"`], { encoding: 'utf8', env });
   assert.equal(made.status, 0, made.stderr);

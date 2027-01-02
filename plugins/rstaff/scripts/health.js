@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const lib = require(path.join(__dirname, '..', 'hooks', 'lib.js'));
-const { isCloud, CLOUD_NO_HOME, cloudHomeFix, cloudMarkerHome, syncedDir } = require('./cloud.js');
+const { isCloud, CLOUD_NO_HOME, cloudHomeFix, defaultHome, syncedDir } = require('./cloud.js');
 const { pluginDir } = require('./plugin-dir.js');
 const CREATE_HOME = "mkdir -p ~/rstaff-home/profiles && echo '{\"rstaff\":\"control-repo\"}' > ~/rstaff-home/rstaff.json && export RSTAFF_HOME=~/rstaff-home";
 
@@ -32,11 +32,16 @@ function pluginList(text) {
   return list;
 }
 
+// Plugins that left rstaff in 0.21.0. Claude Code stops loading an installed copy once the
+// marketplace is refreshed, and lists it as failed to load until it is uninstalled.
+const RETIRED = ['rstaff-engineer', 'rstaff-pm', 'rstaff-backlog', 'rstaff-delegation', 'rstaff-usage'];
+const isRetired = (id) => RETIRED.some((name) => id === `${name}@rstaff` || id === `${name}@synced`);
+
 function checkPluginLoads(spawn = spawnSync) {
   try {
     const result = spawn('claude', ['plugin', 'list', '--json'], { encoding: 'utf8', timeout: 10000 });
     if (result.status !== 0) return { status: 'INFO', note: 'claude unavailable — skipping plugin load checks' };
-    const list = pluginList(result.stdout).filter(p => /^rstaff(?:-[a-z0-9-]+)?@(?:rstaff|synced)$/.test(p.id));
+    const list = pluginList(result.stdout).filter(p => /^rstaff(?:-[a-z0-9-]+)?@(?:rstaff|synced)$/.test(p.id) && !isRetired(p.id));
     const failed = list.filter(p => p.loaded === false || p.status === 'failed to load'
       || p.status === 'not loaded' || (Array.isArray(p.errors) && p.errors.length > 0));
     if (failed.some(p => p.id.endsWith('@synced'))) return { status: 'WARN', note: `${failed.map(p => `${p.id} failed to load (${(p.errors || []).join('; ') || 'no error given'})`).join(', ')} — FIX: correct it in your claude.ai plugins (add a missing dependency there), then start a new session` };
@@ -47,22 +52,23 @@ function checkPluginLoads(spawn = spawnSync) {
   }
 }
 
-// Plugins that left rstaff in 0.21.0. An installed copy stays in Claude Code's cache and
-// its hooks keep running, so an update alone does not turn them off.
-const RETIRED = ['rstaff-engineer', 'rstaff-pm', 'rstaff-backlog', 'rstaff-delegation', 'rstaff-usage'];
+// What a retired plugin may have pulled in. Installing it again marks it as wanted, so the
+// `claude plugin prune` that the CLI suggests after an uninstall does not remove it.
+const KEEP = ['rstaff@rstaff', 'pstack@cursor-plugins'];
 function checkRetired(spawn = spawnSync) {
   try {
     const result = spawn('claude', ['plugin', 'list', '--json'], { encoding: 'utf8', timeout: 10000 });
     if (result.status !== 0) return { status: 'INFO', note: 'claude unavailable — skipped' };
-    const ids = [...new Set(pluginList(result.stdout).map((p) => p.id))]
-      .filter((id) => RETIRED.some((name) => id === `${name}@rstaff` || id === `${name}@synced`));
+    const all = [...new Set(pluginList(result.stdout).map((p) => p.id))];
+    const ids = all.filter(isRetired);
     if (!ids.length) return { status: 'PASS', note: 'none installed' };
     const local = ids.filter((id) => id.endsWith('@rstaff'));
     const fix = [
+      ...(local.length ? KEEP.filter((id) => all.includes(id)).map((id) => `claude plugin install ${id}`) : []),
       ...RETIRED.filter((name) => local.includes(`${name}@rstaff`)).map((name) => `claude plugin uninstall ${name}@rstaff`),
       ...(ids.length > local.length ? ['remove the @synced ones in your claude.ai plugins'] : []),
     ].join('; ');
-    return { status: 'WARN', note: `${ids.join(', ')} left rstaff in 0.21.0 but are still installed, hooks included — FIX: ${fix}` };
+    return { status: 'WARN', note: `${ids.join(', ')} left rstaff in 0.21.0 but are still installed — FIX: ${fix}` };
   } catch (_) {
     return { status: 'INFO', note: 'plugin list unavailable or unrecognized — skipped' };
   }
@@ -136,9 +142,11 @@ function sh(cmd, args) {
   const markerOk = exists(path.join(HOME, 'rstaff.json'));
   const profilesOk = exists(path.join(HOME, 'profiles'));
   const configured = (process.env.RSTAFF_HOME || '').trim();
-  const optional = isCloud() && !configured;
+  // Without one, review rounds and the hook marker go to ~/.rstaff.
+  const optional = !configured;
   add('control repo layout', markerOk ? (profilesOk ? 'PASS' : 'WARN') : (STATIC || optional ? 'INFO' : 'FAIL'),
-    !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : optional ? CLOUD_NO_HOME : `no rstaff.json at ${HOME} — ${isCloud() ? cloudHomeFix(configured) : `is this the control repo? export RSTAFF_HOME=<control repo path>, or create one: ${CREATE_HOME}`}`)
+    !markerOk ? (STATIC ? 'control repo absent — skipping control repo layout checks' : optional ? (isCloud() ? CLOUD_NO_HOME : `none, which is fine: review results go to ${HOME}. For profiles or rstaff-ai, create one: ${CREATE_HOME}`)
+      : `RSTAFF_HOME=${configured} has no rstaff.json — ${isCloud() ? cloudHomeFix(configured) : `point it at your control repo, or create one: ${CREATE_HOME}`}`)
       : (profilesOk ? 'rstaff.json + profiles/' : 'no profiles/ dir yet — add profiles/<repo>.md to manage a repo'));
 }
 
@@ -277,20 +285,23 @@ if (!STATIC) {
     const envHome = (process.env.RSTAFF_HOME || '').trim();
     const envOk = envHome && exists(path.join(envHome, 'rstaff.json'));
     const settingsHome = (settings && settings.env && settings.env.RSTAFF_HOME) || '';
+    const setBoth = 'export RSTAFF_HOME=<control repo path> in your shell profile and set env.RSTAFF_HOME in ~/.claude/settings.json';
     const settingsOk = settingsHome && exists(path.join(settingsHome, 'rstaff.json'));
     // One environment variable reaches every process of a cloud session, hooks included.
     if (isCloud() && envOk) add('RSTAFF_HOME', 'PASS', envHome);
     else if (isCloud() && exists(path.join(HOME, 'rstaff.json'))) add('RSTAFF_HOME', 'WARN', `unset/invalid; ${HOME} was found from this folder only — set RSTAFF_HOME=${HOME} as an environment variable in the cloud environment's settings, then start a new session`);
     else if (isCloud()) add('RSTAFF_HOME', envHome ? 'FAIL' : 'INFO', envHome ? cloudHomeFix(envHome) : 'unset — optional in a cloud session');
     else if (envOk && settingsOk && envHome !== settingsHome) add('RSTAFF_HOME', 'WARN', `shell (${envHome}) and settings.json (${settingsHome}) disagree`);
-    else if (envOk || settingsOk) add('RSTAFF_HOME', envOk && settingsOk ? 'PASS' : 'WARN', envOk && settingsOk ? envHome : `only ${envOk ? 'shell env' : 'settings.json'} sets it — set both: export RSTAFF_HOME in your shell profile and env.RSTAFF_HOME in ~/.claude/settings.json`);
-    else add('RSTAFF_HOME', 'FAIL', 'unset/invalid in both shell and ~/.claude/settings.json — export RSTAFF_HOME=<control repo path> in your shell profile and set env.RSTAFF_HOME in ~/.claude/settings.json');
+    else if (envOk || settingsOk) add('RSTAFF_HOME', envOk && settingsOk ? 'PASS' : 'WARN', envOk && settingsOk ? envHome : `only ${envOk ? 'shell env' : 'settings.json'} sets it — ${setBoth}`);
+    else if (envHome || settingsHome) add('RSTAFF_HOME', 'FAIL', `${envHome || settingsHome} has no rstaff.json — ${setBoth}, or unset it`);
+    else if (exists(path.join(HOME, 'rstaff.json')) && HOME !== defaultHome()) add('RSTAFF_HOME', 'WARN', `unset; ${HOME} was found from this folder only — ${setBoth}`);
+    else add('RSTAFF_HOME', 'INFO', `unset, so rstaff uses ${HOME} — optional`);
   }
 
   // 9. hooks live: the marker guard-context.js writes on every prompt --------------
   {
     // A cloud session starts on a fresh disk, so there a marker of any age is its own.
-    const marker = path.join(isCloud() ? cloudMarkerHome() : HOME, 'var', 'sessions', '.last-prompt.json');
+    const marker = path.join(isCloud() ? defaultHome() : HOME, 'var', 'sessions', '.last-prompt.json');
     const age = Date.now() - mtime(marker);
     const fresh = isCloud() || age < DAY;
     if (!exists(marker)) add('hooks fired', 'FAIL', 'no liveness marker yet — open a fresh Claude session, send one prompt, then re-run /rstaff:health');

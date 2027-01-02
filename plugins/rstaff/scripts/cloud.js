@@ -15,9 +15,9 @@ const CLOUD_NO_HOME = 'no control repo in this cloud session, and there is nothi
 const cloudHomeFix = (value) => `RSTAFF_HOME=${value} is invalid: remove it in the cloud environment's settings, `
   + 'or set it to the clone path of a repo that has rstaff.json, then start a new session';
 
-// The control repo is normally absent in a cloud session, so the hook marker
-// goes here, whatever folder the session or /health runs in.
-const cloudMarkerHome = () => path.join(os.homedir(), '.rstaff');
+// Where the hook marker goes without a control repo, and always in a cloud session,
+// whatever folder the session or /rstaff:health runs in.
+const defaultHome = () => path.join(os.homedir(), '.rstaff');
 
 // The rstaff folder synced from the user's claude.ai account, or null. Such a plugin has
 // no marketplace and no registry entry; when the registry lists rstaff, that install rules.
@@ -29,4 +29,4 @@ function syncedDir(configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.hom
     .find((dir) => dir && dir.startsWith(root + path.sep)) || null;
 }
 
-module.exports = { isCloud, CLOUD_NO_HOME, cloudHomeFix, cloudMarkerHome, syncedDir };
+module.exports = { isCloud, CLOUD_NO_HOME, cloudHomeFix, defaultHome, syncedDir };

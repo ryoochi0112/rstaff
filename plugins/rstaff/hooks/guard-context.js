@@ -19,7 +19,7 @@
 // into noise (see health.js printing "all green" over a WARN).
 'use strict';
 const { path, os, readEvent, resolveHome, isControlRepo, ensureDir, warn, emitContext, fs, pass } = require('./lib');
-const { isCloud, cloudMarkerHome } = require('../scripts/cloud.js');
+const { isCloud, defaultHome } = require('../scripts/cloud.js');
 
 // Thresholds. The 2026-08 defaults were 200k / 400k (context above 200k was 41% of a
 // measured 3-day spend). On 2026-11-09 the operator ruled that long-running sessions are
@@ -92,9 +92,9 @@ const ev = readEvent();
 const home = resolveHome(ev.cwd || process.cwd());
 
 // Liveness marker: proof for /rstaff:health that the plugin's hooks run. It is here because
-// this hook runs on every prompt and blocks nothing. Only written into a genuine control
-// repo; a cloud session usually has none, so there the marker also goes to ~/.rstaff.
-for (const dir of new Set([...(isControlRepo(home) ? [home] : []), ...(isCloud() ? [cloudMarkerHome()] : [])])) {
+// this hook runs on every prompt and blocks nothing. It goes into the control repo, and into
+// ~/.rstaff when there is none or in a cloud session, where /rstaff:health looks.
+for (const dir of new Set([...(isControlRepo(home) ? [home] : []), ...(isCloud() || !isControlRepo(home) ? [defaultHome()] : [])])) {
   try {
     const sessions = path.join(dir, 'var', 'sessions');
     ensureDir(sessions);

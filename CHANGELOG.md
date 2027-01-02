@@ -18,12 +18,19 @@ rstaff is now workflows first: tool-neutral documents that connect deciding what
 - `/rstaff-engineer:review` is now `/rstaff:review`, and `/rstaff-engineer:land` is now `/rstaff:land`
 - The `grilling` skill and the long-session warning moved into `rstaff`
 - `rstaff` no longer pulls in other plugins. `/rstaff:review` needs `pstack` and says so when it is missing
+- `/rstaff:health` no longer fails when there is no control repo, and sees that the hooks run without one
 
 ### Removed
 - Plugins `rstaff-engineer`, `rstaff-pm`, `rstaff-backlog`, `rstaff-delegation` and `rstaff-usage`
 - From `rstaff`: `/rstaff:setup`, `/rstaff:note`, `/rstaff:prune`, `/rstaff:repeats`, the memory store, the backlog store and its snapshots, and the hooks that added a skill table, a profile and skill suggestions to sessions
 
-**To update:** run `claude plugin update rstaff@rstaff`, then uninstall the five removed plugins. Their hooks keep running until you do. `/rstaff:health` prints each command. Your control repo is not touched: old backlog and notes files stay where they are. The last version with all eight plugins is commit `b2307a1`.
+**To update:**
+
+1. Run `claude plugin marketplace update rstaff && claude plugin update rstaff@rstaff`. The first half matters: without it, Claude Code may say the old version is the latest. Update `rstaff-ds@rstaff` and `rstaff-ai@rstaff` the same way if you have them.
+2. Before you uninstall anything, run `claude plugin install rstaff@rstaff`, and `claude plugin install pstack@cursor-plugins` if you use `/rstaff:review`. This marks them as yours. Otherwise Claude Code may offer to remove them together with the old plugins, and the safety hooks would go too. Do the same for any other plugin you want to keep, such as `superpowers`.
+3. Uninstall the five removed plugins. After step 1 they no longer load, so their commands and hooks have stopped, and Claude Code reports them as failed to load until they are gone. `/rstaff:health` prints each command.
+
+Your control repo is not touched: old backlog and notes files stay where they are. The last version with all eight plugins is commit `b2307a1`.
 
 ### Fixed
 - fix(rstaff): feed the memory model command from a file, and state what a hook timeout does (#24)

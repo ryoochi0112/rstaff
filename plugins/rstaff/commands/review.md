@@ -33,8 +33,11 @@ variables do not carry over between calls.
    repo, unless the review is of rstaff itself. If you cannot confirm that cwd is
    the product repo, warn and stop. Collect:
    - the diff: `git diff main...HEAD`, or `git diff $ARGUMENTS` when a base ref is given;
-   - the spec: `$CTRL/var/specs/<repo>/<slug>.md`, where `$CTRL` is
-     `$RSTAFF_HOME` or the walk-up to `rstaff.json`;
+   - the spec: the request in the work record the branch or PR names, such as
+     a tracker issue, and above all its **Done when**. With no record, use what
+     the human asked for;
+   - the control repo `$CTRL`: `$RSTAFF_HOME`, or the walk-up to
+     `rstaff.json`, or `~/.rstaff`;
    - the profile `$CTRL/profiles/<repo>.md` and its verify command
      (`make verify` when it names none; `rstaff:nbgate` means
      `node "${CLAUDE_PLUGIN_ROOT}/scripts/nbgate.js"`).

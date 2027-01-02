@@ -32,7 +32,7 @@ Open a new Claude Code session, send one prompt, then run `/rstaff:health`. It c
 claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins
 ```
 
-**Coming from 0.20 or older?** Five plugins are gone: `rstaff-engineer`, `rstaff-pm`, `rstaff-backlog`, `rstaff-delegation` and `rstaff-usage`. An installed copy keeps running its old hooks until you uninstall it. `/rstaff:health` names each one with the command. See [CHANGELOG.md](CHANGELOG.md).
+**Coming from 0.20 or older?** Five plugins are gone: `rstaff-engineer`, `rstaff-pm`, `rstaff-backlog`, `rstaff-delegation` and `rstaff-usage`. Follow the update steps in [CHANGELOG.md](CHANGELOG.md#0210---2027-01-02) in order, so that removing them does not remove the safety hooks.
 
 ## What the core plugin does
 

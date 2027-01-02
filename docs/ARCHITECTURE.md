@@ -41,7 +41,7 @@ No hook adds text to an ordinary session or chooses a skill for you.
 ### Where the hooks run from
 Claude Code runs hooks from its plugin cache, `~/.claude/plugins/cache/rstaff/rstaff/<version>/`, not from this checkout. The cache is keyed by **version**, so an edit goes live only after a version bump and an update. `/rstaff:health` reports a stale copy as `installed copy current`, and replays the guard tests against the installed copy.
 
-The same cache keeps plugins that left rstaff. Their hooks run until they are uninstalled, so `/rstaff:health` lists them as `retired rstaff plugins`.
+A plugin that left rstaff stays installed after an update, but Claude Code stops loading it once the marketplace is refreshed. `/rstaff:health` lists it as `retired rstaff plugins`, with the commands that remove it and keep the core.
 
 **When a policy blocks plugin hooks.** A managed `allowManagedHooksOnly` stops every
 plugin hook, so no rstaff guard runs. Some organizations' managed hooks run the hooks in
